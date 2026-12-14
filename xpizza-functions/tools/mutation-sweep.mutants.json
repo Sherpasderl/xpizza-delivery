@@ -56751,5 +56751,127 @@
   "kills_with": [
    "C4I-COLD-RUN routergone"
   ]
+ },
+ {
+  "id": "bs-idle-current",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "  if (driver && driver.current_task_id) return false;",
+  "to": "  if (false) return false;",
+  "label": "self-heal: a current task no longer blocks the refresh",
+  "kills_with": [
+   "🔴 BS-IDLE: a current task is work"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-loop",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    if (!tag || read() === tag) return;",
+  "to": "    if (!tag) return;",
+  "label": "self-heal: the once-per-(floor, build) memory dropped (reload loop)",
+  "kills_with": [
+   "🔴 BS-LOOP"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-first-install",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    onNewWorker({ hadController }) { if (hadController) newWorker = true; maybeRefresh(); },",
+  "to": "    onNewWorker({ hadController }) { newWorker = true; maybeRefresh(); },",
+  "label": "bootstrap: the first SW install reloads",
+  "kills_with": [
+   "🔴 BS-SW: the FIRST install"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-retry",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "    try { if (await report(shiftId)) reported = shiftId; } catch (_) { /* best-effort: retried on the next trigger */ }",
+  "to": "    reported = shiftId; try { await report(shiftId); } catch (_) { /* best-effort: retried on the next trigger */ }",
+  "label": "report: a failed report is marked done (never retried)",
+  "kills_with": [
+   "🔴 BS-RETRY"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-floor-int",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-sync.js",
+  "from": "export const floorOf = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);",
+  "to": "export const floorOf = (v) => (typeof v === 'number' ? v : null);",
+  "label": "self-heal: a malformed floor counts",
+  "kills_with": [
+   "🔴 BS-FLOOR"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "bs-pin-row",
+  "slice": "minver-client",
+  "file": "../xpizza-driver/build-code.pin.test.js",
+  "from": "  ['2.6.1', 1],",
+  "to": "  ['2.6.0', 1],",
+  "label": "pin: SYSTEM_VERSION without a {version → code} row",
+  "kills_with": [
+   "🔴 PIN-1"
+  ],
+  "command": [
+   "node",
+   "../xpizza-driver/build-code.pin.test.js"
+  ]
+ },
+ {
+  "id": "db-rules-shift",
+  "slice": "minver-rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"shift_id\": { \".validate\": \"newData.isString() && newData.val() === root.child('drivers').child($uid).child('current_shift_id').val()\" },",
+  "to": "\"shift_id\": { \".validate\": \"newData.isString()\" },",
+  "label": "rules: a report on a stale / absent shift is accepted",
+  "kills_with": [
+   "🔴 DB-SHIFT"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-build-rules"
+  ]
+ },
+ {
+  "id": "db-rules-code",
+  "slice": "minver-rules",
+  "file": "../xpizza-reference/database.rules.json",
+  "from": "\"build_code\": { \".validate\": \"newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 === 0\" },",
+  "to": "\"build_code\": { \".validate\": \"newData.isNumber()\" },",
+  "label": "rules: a non-positive / fractional build_code is accepted",
+  "kills_with": [
+   "🔴 DB-CODE"
+  ],
+  "command": [
+   "npm",
+   "run",
+   "test:driver-build-rules"
+  ]
  }
 ]

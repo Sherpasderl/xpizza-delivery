@@ -2400,6 +2400,7 @@ import { activeCardHtml, queueHtml, queueDetailHtml, incomingBannerHtml, phaseSt
          pickupToRestaurantHtml, pickupReviewHtml, soloPickupHeaderInfo, deliverySummaryHtml, readyTimeHHMM, contactRowHtml, waTemplatesHtml, offerExpiredBannerHtml, splashHtml } from './stacked-view.js';
 import { overviewMapSvg, isStaleFix } from './overview-map.js';
 import { cuentaHtml, navAppHtml } from './nav-view.js';   // R7 Cuenta + «App de navegación» pure builders
+import { makeBuildSync, reportDriverBuild, subscribeToDriverMinVersion } from './build-sync.js';   // PLAN-driver-min-version-gate A+C: the build report + the invisible self-heal
 
 // SLICE3:SPLASH — the launch splash (prototype S.splash). Mounted ONCE per launch (this module evaluates once),
 // here in the non-lifted sliver of the IMPORT region so the branch harness never executes it. Fire-and-forget:
@@ -3099,6 +3100,7 @@ function mountOfferTakeover(offer) {
       if (offerIsOffline()) { const e = new Error('offline'); e._userMessage = 'Sin conexión — aceptá al reconectar'; throw e; }   // recheck AT submit (acceptSecondOrder is runTransaction, not queued)
       const r = await XPD.acceptSecondOrder(currentUser.uid, offer.pickupTask.id);   // keeps current_task_id / the in-progress hub
       if (!(r && r.ok)) throw new Error('accept failed');   // attachSlideConfirm resets the slider on a throw
+      if (buildSync) buildSync.onAccept();   // min-version: re-report the live shift on accept
     });
     applyOfferSlideConn();   // initial state for this render's slide element
     if (!offerConnHandler) {
@@ -4137,6 +4139,9 @@ function renderNavApp() {
 // System version (bumped each release)
 // ============================================================
 const SYSTEM_VERSION = '2.6.1';
+// PLAN-driver-min-version-gate A: this build's monotonic integer code, reported to driver_build/{uid} and compared with the owner's
+// config/driver_min_version. Bumped whenever SYSTEM_VERSION changes (build-code.pin.test.js holds the {version → code} table).
+const BUILD_CODE = 1;
 document.querySelectorAll('[data-version-display]').forEach(el => {
   el.textContent = `v${SYSTEM_VERSION} · driver`;
 });
@@ -4233,6 +4238,7 @@ let allOrders = {};
 // listeners, both delivered-by history queries, the reconnect edge, and the own-driver listener (§7). It
 // publishes allTasks/allOrders/driverState + a CONTINUOUS readiness (feedReady) via emit callbacks.
 let driverFeed = null;
+let buildSync = null, buildFloorUnsub = null, buildNewWorker = false;   // PLAN-driver-min-version-gate: one build-sync per session; a new SW seen before it exists is replayed
 let authGen = 0;   // codex F2b #7: bumped on every auth transition; a boot continuation bails if superseded
 // Cuadre readiness: the clock-out cash must never be computed before the orders feed AND the money-grade
 // cutover config are ready, or the receipt would show a false L0 (the whole bug). feedReady is CONTINUOUS
@@ -4979,6 +4985,8 @@ async function boot() {
 // / uid change and at the top of (re)subscribeToFirebase so a new session never runs atop the old one (§7).
 function disposeDriverFeed() {
   if (driverFeed) { try { driverFeed.dispose(); } catch (_) {} driverFeed = null; }
+  if (buildFloorUnsub) { try { buildFloorUnsub(); } catch (_) {} buildFloorUnsub = null; }
+  buildSync = null;
   feedReady = false;
   allTasks = {};
   allOrders = {};
@@ -4988,10 +4996,12 @@ function disposeDriverFeed() {
 
 function subscribeToFirebase() {
   disposeDriverFeed();   // uid change without an explicit logout → dispose the prior session's feed first
+  startBuildSync();      // PLAN-driver-min-version-gate A+C (after the dispose: one per session)
   driverFeed = XPD.createLiveDriverFeed(currentUser.uid, {
     onDriver: (record) => {
       if (!currentUser) return;
       driverState = record || null;   // §8: own drivers/{uid} record directly (not a {uid: rec} map)
+      if (buildSync) buildSync.onDriver(driverState);   // min-version: report on the first / a new shift id; self-heal re-check
       // Server caught up to (or past) the optimistic guess → drop the override so RTDB is truth again.
       if (optimisticShift !== null && !!(driverState && driverState.active) === optimisticShift) {
         optimisticShift = null;
@@ -5003,6 +5013,7 @@ function subscribeToFirebase() {
     onTasks: (tasks) => {
       detectNewAssignments(tasks);
       allTasks = tasks || {};
+      if (buildSync) buildSync.onTasks(allTasks);   // min-version: the self-heal waits until off-task
       render();
     },
     onOrders: (orders) => {
@@ -6919,6 +6930,7 @@ function attachIncomingBannerHandlers(o) {
     // onConfirm catch runs: resets the slider (never leaves a failed accept looking .completed), toasts, and
     // the #4 accept-error path clears slidingEl + replays any deferred render.
     if (r && r.ok === false) throw new Error('Ese pedido ya no está disponible');
+    if (buildSync) buildSync.onAccept();   // min-version: re-report the live shift on accept
   });
 }
 
@@ -7126,6 +7138,7 @@ function attachActiveCardHandlers(o) {
         (e) => { clearTimeout(_diagPending); XPD.emitDiag({ type: 'accept_err', taskId: _diagTaskId, err: String((e && e.message) || e) }); }
       );
       await p;
+      if (buildSync) buildSync.onAccept();   // min-version: re-report the live shift on accept
       toast('Aceptado', 'success');
     });
   }
@@ -7490,8 +7503,36 @@ const VAPID_PUBLIC_KEY = 'BE5fD1EXpWBalKvLopadT1n7ffCE0o0vBDB-JCRIB9Lrn7AyrA953I
 
 let swRegistration = null;
 
+// PLAN-driver-min-version-gate A+C — the build report + the invisible self-heal. build-sync.js decides; this host does the I/O.
+function hardRefreshForBuild() {   // only ever called OFF-TASK, at most once per (floor, build) per session
+  (async () => {
+    try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (_) { /* best-effort */ }
+    try { if (swRegistration) await swRegistration.update(); } catch (_) { /* best-effort */ }
+    location.reload();
+  })();
+}
+function startBuildSync() {
+  if (!currentUser) return;
+  const fb = { ref: fbRef, update: fbUpdate, onValue: fbOnValue, serverTimestamp: fbServerTimestamp };
+  const db = XPD.getDb(); const uid = currentUser.uid;
+  let storage = null; try { storage = window.sessionStorage; } catch (_) { /* unavailable ⇒ no loop memory beyond this page */ }
+  buildSync = makeBuildSync({ buildCode: BUILD_CODE, uid, storage, hardRefresh: hardRefreshForBuild,
+    report: (shiftId) => reportDriverBuild(fb, db, uid, shiftId, BUILD_CODE) });
+  if (buildNewWorker) buildSync.onNewWorker({ hadController: true });
+  buildFloorUnsub = subscribeToDriverMinVersion(fb, db, (v) => { if (buildSync) buildSync.onFloor(v); });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && buildSync) buildSync.onForeground(); });
+
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then((reg) => {
+  // the bootstrap reload handler: a NEW worker taking control of an already-controlled page ⇒ build-sync refreshes when off-task.
+  // The first install (no prior controller) never reloads. The worker URL carries BUILD_CODE, so each build is a worker update.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    buildNewWorker = true;
+    if (buildSync) buildSync.onNewWorker({ hadController: true });
+  });
+  navigator.serviceWorker.register(`sw.js?b=${BUILD_CODE}`).then((reg) => {
     swRegistration = reg;
   }).catch((err) => {
     console.warn('SW registration failed:', err);

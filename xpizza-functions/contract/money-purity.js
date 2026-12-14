@@ -98,6 +98,7 @@ function purityProblems(file) {
 // relative paths exactly as `git ls-files` prints them.
 const PINNED_PRODUCTION = [
   'xpizza-driver/brand-helpers.js',
+  'xpizza-driver/build-sync.js',   // PLAN-driver-min-version-gate A+C: the build report + self-heal (no money)
   'xpizza-driver/capture-earnings.mjs',
   'xpizza-driver/cash-helpers.js',
   'xpizza-driver/delivery-pin.js',

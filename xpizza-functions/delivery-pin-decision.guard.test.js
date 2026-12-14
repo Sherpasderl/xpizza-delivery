@@ -59,9 +59,12 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
     // server-only). Proven the PURE merge-file(ours 81f8fcd5e, base 0ba19b623 = the true merge-base, 5f 925eb355f) == staged:
     // proofs/rules-asm18-5f.json; the narrow files equal tools/f2-narrow-rules.js --write. The asm18-3a blobs (f205b839 / acf9f811 /
     // b868d509) and 5f's LANE blobs (09685d35 / 4abb2a51 / ef52ddd6) are retired.
-    'xpizza-reference/database.rules.json': '190391d6f40ec73ab3048d6829dd9d0653c2fa1f',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '442bb543cdfdd5751edbe0ad1f7596b013ee81dc',
-    'xpizza-reference/f2-narrow/N-human.rules.json': '8cb943306f55564f2112ecad8efed8afa4d7ede2',
+    // REPLACED (3a min-version gate, PLAN-driver-min-version-gate r2): the asm18 blobs above (190391d6 / 442bb543 / 8cb94330) + ONLY
+    // the driver_build/{uid} node (own-uid live-shift build report) and the config/driver_min_version .validate (positive integer);
+    // narrow files = tools/f2-narrow-rules.js --write (proof: D4c-grill/NOTE-min-version-rules-pin.diff); 2e re-proves at compose.
+    'xpizza-reference/database.rules.json': '15465f79f03f30ee5f387ce416e9fffde9b22c9d',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '2dbc072f4c6907401b0a94b8d69530fb82caf76f',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '393de44d4224e6dd7b1509b2710dbc01223b64c1',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
@@ -78,7 +81,7 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   const raw = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(raw, base, 'non-vacuity — index.js carries the pin-rollout edits');
-  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', require('./tools/g6s1-module-inverse').unapplyG6S1('index.js', require('./tools/s1-module-inverse').unapplyS1Admission('index.js', require('./tools/d9-inverse').unapplyD9('index.js', raw)))))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
+  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', require('./tools/g6s1-module-inverse').unapplyG6S1('index.js', require('./tools/s1-module-inverse').unapplyS1Admission('index.js', require('./tools/d9-inverse').unapplyD9('index.js', require('./tools/minver-inverse').unapplyMinVersion('index.js', raw))))))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyPinRollout('index.js', raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
   ok(`index.js minus the ${INV.HUNKS.length} pin-rollout hunks is ${INV.BASE}:index.js byte-for-byte; a changed byte is refused`);
 }
