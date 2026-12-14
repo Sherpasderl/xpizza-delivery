@@ -48,6 +48,9 @@ const base = (status) => (req, u) => {
   }
   if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}/display_number.json`) { const n = trackingRec(status).display_number; return json(n == null ? null : n); }
   if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}.json`) return sse(trackingRec(status));
+  // the order screen's prep read (capp-shell-ui readPublic): no prep_stats written for the store — a real production state, as fixtures.mjs
+  // s2Extra serves it (the window then comes from the fallback)
+  if (u.host.endsWith('firebaseio.com') && /^\/restaurants\/[a-z0-9_-]+\/public\.json$/.test(u.pathname)) return json(null);
   return null;
 };
 const fx = (status) => () => ({ extra: chainExtra(base(status), memberExtra({ favorites: 'read_empty' })) });
