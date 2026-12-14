@@ -99,7 +99,7 @@
   "id": "t56-13",
   "slice": "t56",
   "label": "the build stops carrying extra_order",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  const structure = { schema_version: 2, item_order: items.map((i) => i.key), extra_order: extras.map((e) => e.key) };",
   "to": "  const structure = { schema_version: 2, item_order: items.map((i) => i.key) };"
  },
@@ -107,7 +107,7 @@
   "id": "t56-14",
   "slice": "t56",
   "label": "the bundle emits extras sorted by key instead of authored order",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  const extraOrder = (structure && structure.extra_order) || extras.map((e) => e.key);",
   "to": "  const extraOrder = extras.map((e) => e.key).slice().sort();"
  },
@@ -115,7 +115,7 @@
   "id": "t56-15",
   "slice": "t56",
   "label": "the desde is the launcher's own price",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  void launcher;                       // the launcher's own price is deliberately NOT an input",
   "to": "  if (launcher) return launcher.price;"
  },
@@ -474,7 +474,7 @@
   "id": "task8-16",
   "slice": "task8",
   "label": "the legacy maps go back to being carried beside the exposure",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  attachExposure(restaurantId, structure, items, {\n    byCategory: fd ? fd.extras_by_category : safeLiteral('EXTRAS_BY_CATEGORY'),\n    byItem: fd ? fd.extras_by_item : safeLiteral('EXTRAS_BY_ITEM'),\n  });",
   "to": "  carryStructure('extras_by_category', () => safeLiteral('EXTRAS_BY_CATEGORY'));\n  carryStructure('extras_by_item', () => safeLiteral('EXTRAS_BY_ITEM'));"
  },
@@ -18032,10 +18032,10 @@
   "slice": "membership",
   "label": "T-a G3: catalog.publish holders (dispatcher / staff) may send a publish request",
   "file": "catalog/publish-request.js",
-  "from": "  if (!canRequestPublish(a, rid)) return reply(403, { error: 'forbidden' });",
-  "to": "  if (!(a.caps || []).includes('catalog.publish')) return reply(403, { error: 'forbidden' });",
+  "from": "can(a, 'catalog.request_publish') && !can(a, 'catalog.publish');",
+  "to": "can(a, 'catalog.request_publish');",
   "kills_with": [
-   "catalog.publish alone is never enough"
+   "catalog.request_publish decides, and only without catalog.publish"
   ],
   "command": [
    "node",
@@ -18080,8 +18080,8 @@
   "slice": "membership",
   "label": "T-a G3: a non-owner editor also receives the publish request",
   "file": "catalog/portal-reads.js",
-  "from": "  if (can(auth, 'catalog.fiscal_ack') && usesPlatformFactura(rid)) {",
-  "to": "  if (usesPlatformFactura(rid)) {",
+  "from": "  if (can(auth, 'catalog.publish')) {\n    try {\n      publishRequest = await",
+  "to": "  if (true) {\n    try {\n      publishRequest = await",
   "kills_with": [
    "the manager never receives it"
   ],
@@ -19001,9 +19001,9 @@
   "id": "td-06",
   "slice": "td",
   "label": "T-d server: the send predicate ignores the per-manager menu permission",
-  "file": "catalog/publish-request.js",
-  "from": "f.manager === true && f.manager_menu === true && a.state === 'member';",
-  "to": "f.manager === true && a.state === 'member';",
+  "file": "access/membership.js",
+  "from": "if (facts.manager && facts.manager_menu && state === 'member') cols.push('manager_menu');",
+  "to": "if (facts.manager && state === 'member') cols.push('manager_menu');",
   "kills_with": [
    "no menu permission → no send"
   ],
@@ -19017,10 +19017,10 @@
   "slice": "td",
   "label": "T-d server: the owner pays the extra access resolve on every editor load",
   "file": "catalog/portal-reads.js",
-  "from": "  if (usesPlatformFactura(rid) && !can(auth, 'catalog.fiscal_ack') && typeof auth.uid === 'string') {",
-  "to": "  if (usesPlatformFactura(rid) && typeof auth.uid === 'string') {",
+  "from": "  if (publishViaRequest) {",
+  "to": "  if (true) {",
   "kills_with": [
-   "the owner: no extra read at all"
+   "the owner and a manager without the permission never receive it"
   ],
   "command": [
    "node",
@@ -28532,7 +28532,7 @@
   "id": "fb-4",
   "slice": "formbake",
   "label": "PLAN 4 §8.1: the store path stops carrying badge_priority into the built structure — a published version silently loses the priority",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  carryStructure('badge_priority', () => bootstrapStructure.badge_priority);",
   "to": "",
   "command": [
@@ -29416,8 +29416,8 @@
   "id": "fb-73",
   "slice": "formbake",
   "label": "PLAN 4 GATED (G1): the text bootstrap skips the reviewed rows — the committed forms lose reward icons / extras_policy / the badge order",
-  "file": "catalog/form-menu-source.js",
-  "from": "  const bootstrapStructure = fd ? {} : applyBootstrapRows(restaurantId, { items, extras });",
+  "file": "catalog/catalog-build.js",
+  "from": "  const bootstrapStructure = fd ? {} : text.bootstrapRows({ items, extras });",
   "to": "  const bootstrapStructure = {};",
   "command": [
    "node",
@@ -57012,7 +57012,7 @@
   "id": "b5pp-81",
   "slice": "b5-pricing-pair",
   "label": "the built structure drops the weekend statement",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "",
   "command": [
@@ -57027,7 +57027,7 @@
   "id": "b5pp-82",
   "slice": "b5-pricing-pair",
   "label": "the built draft drops the extras model",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "...(opts.extrasModel == null ? {} : { extras_model: opts.extrasModel }), ...(opts.frozenKeys == null",
   "to": "...(opts.frozenKeys == null",
   "command": [
@@ -57357,7 +57357,7 @@
   "id": "b5pp-121",
   "slice": "b5-pricing-pair",
   "label": "the weekend statement is carried inside a brand branch",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "  if (restaurantId === 'x_pizza' && fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "command": [
@@ -57372,7 +57372,7 @@
   "id": "b5pp-122",
   "slice": "b5-pricing-pair",
   "label": "the builder writes weekend_only_cats for a restaurant that had none",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "  if (fd && fd.weekend_policy !== undefined) { structure.weekend_policy = fd.weekend_policy; if (structure.weekend_only_cats === undefined) structure.weekend_only_cats = []; }\n",
   "command": [
