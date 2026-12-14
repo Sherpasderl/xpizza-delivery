@@ -13,6 +13,12 @@
 // The client headers are kept only as EVIDENCE; a contradiction between them and the mode marks `mismatch` (only a hand-made request
 // produces one) and the ledger quarantines the order.
 const FALLBACK = Object.freeze({ v: 1, mode: 'unknown' });
+// THE snapshot versions a reader may trust (S8b-L, advisor 12-04, rule 4): v1 (no lines) and v2 (+ the optional typed `lines`). EVERY
+// reader of alloc.v asks THIS predicate — the projector, S3's evidence, S4's matcher — and no file compares alloc.v to a literal
+// (guard: ledger/alloc-version.guard.test.js), so the next version is a one-line change here.
+const ALLOC_VERSIONS = Object.freeze([1, 2]);
+const allocVersionKnown = (v) => ALLOC_VERSIONS.includes(v);
+const ALLOC_V = 2;   // what snapshotOf writes
 const KEY_SAFE = /^[A-Za-z0-9._:-]{1,64}$/;
 const APP_DEPLOYMENT = 'orders-app';
 
@@ -52,8 +58,26 @@ function offerOf(o) {
   return out;
 }
 
+// PAYOUTS S8b-L (PLAN r5 §2 R2): the ONE array the snapshot may hold — `lines`, typed and bounded; arrays stay refused everywhere else.
+// Each line { qty: int 1..50, description: string ≤ 120 | null, line_gross_cents: safe int ≥ 0, item_key: string 1..120, comped?: true }.
+// (item_key is the catalog key that priced the line: a name-keyed menu keys by the item name, so it is a bounded string, not KEY_SAFE.)
+const MAX_ALLOC_LINES = 100;
+const LINE_KEYS = new Set(['qty', 'description', 'line_gross_cents', 'item_key', 'comped']);
+function validateLines(lines) {
+  if (!Array.isArray(lines) || !lines.length || lines.length > MAX_ALLOC_LINES) throw new Error('ledger snapshot: lines shape');
+  for (const l of lines) {
+    if (!l || typeof l !== 'object' || Array.isArray(l) || Object.keys(l).some((k) => !LINE_KEYS.has(k))) throw new Error('ledger snapshot: line keys');
+    if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > 50) throw new Error('ledger snapshot: line qty');
+    if (!(l.description === null || (typeof l.description === 'string' && l.description.length <= 120))) throw new Error('ledger snapshot: line description');
+    if (!Number.isSafeInteger(l.line_gross_cents) || l.line_gross_cents < 0) throw new Error('ledger snapshot: line gross');
+    if (typeof l.item_key !== 'string' || !l.item_key || l.item_key.length > 120) throw new Error('ledger snapshot: line key');
+    if (l.comped !== undefined && l.comped !== true) throw new Error('ledger snapshot: line comped');
+  }
+}
+
 function validate(v, at = 'snapshot') {
   if (at === 'snapshot.created_at' && isServerTimestamp(v)) return;   // the one place the server-timestamp sentinel is allowed
+  if (at === 'snapshot.lines') return validateLines(v);                // S8b-L: the one scoped array
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return;
   if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error(`ledger snapshot: ${at} is not finite`); return; }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`ledger snapshot: ${at} is ${Array.isArray(v) ? 'an array' : typeof v}`);
@@ -64,11 +88,13 @@ function validate(v, at = 'snapshot') {
 }
 
 // record = the order record this request is writing (or the pending order record a card checkout charges); m = modeOf(...)
-function snapshotOf(record, m) {
+// lines (S8b-L, PLAN r5 §2 R3): built by the CALLER in its own try (ledger/alloc-lines.js linesFor) and attached here ONLY after the
+// snapshot passed its own validation — a lines problem never makes the snapshot FALLBACK and never changes any other field
+function snapshotOf(record, m, lines = null) {
   try {
     if (!record || typeof record !== 'object' || !m || typeof m !== 'object') return FALLBACK;
     const snap = {
-      v: 1, mode: m.mode === 'sdk' || m.mode === 'app' || m.mode === 'direct' ? m.mode : 'unknown', mismatch: m.mismatch === true,
+      v: ALLOC_V, mode: m.mode === 'sdk' || m.mode === 'app' || m.mode === 'direct' ? m.mode : 'unknown', mismatch: m.mismatch === true,
       evidence: { client_app: keySafe(m.evidence && m.evidence.client_app), client_deployment: keySafe(m.evidence && m.evidence.client_deployment) },
       rid: keySafe(record.restaurant_id), created_at: createdAtOf(record.created_at), payment_method: keySafe(record.payment_method),
       order_type: keySafe(record.order_type), total_cents: req(record.total_cents),
@@ -79,6 +105,7 @@ function snapshotOf(record, m) {
       reward_discount_cents: record.redemption && typeof record.redemption === 'object' ? opt(record.redemption.discount_cents) : null,
     };
     validate(snap);
+    if (lines !== null && lines !== undefined) { try { validateLines(lines); snap.lines = lines; } catch (_) { /* lines absent; the snapshot stands */ } }
     return snap;
   } catch (_) {
     return FALLBACK;
@@ -93,4 +120,4 @@ function withCommittedCreatedAt(snap, committedAt) {
   return Number.isSafeInteger(committedAt) && committedAt > 0 ? { ...snap, created_at: committedAt } : FALLBACK;
 }
 
-module.exports = { modeOf, snapshotOf, validate, allocPath, withCommittedCreatedAt, FALLBACK };
+module.exports = { ALLOC_V, ALLOC_VERSIONS, allocVersionKnown, MAX_ALLOC_LINES, validateLines, modeOf, snapshotOf, validate, allocPath, withCommittedCreatedAt, FALLBACK };

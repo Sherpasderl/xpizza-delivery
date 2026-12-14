@@ -80,6 +80,7 @@
     "xpizza-functions/a1-wiring.guard.test.js",
     "xpizza-functions/access/membership-admin.test.js",
     "xpizza-functions/access/membership.test.js",
+    "xpizza-functions/access/platform-admin.test.js",
     "xpizza-functions/access/staged-access.test.js",
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
@@ -88,8 +89,13 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
+    "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
+    "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
+    "xpizza-functions/audience-wiring.guard.test.js",
     "xpizza-functions/avail-identity-wiring.guard.test.js",
+    "xpizza-functions/bdisc-wiring.guard.test.js",
     "xpizza-functions/branches-rules.guard.test.js",
     "xpizza-functions/brand-server-wiring.guard.test.js",
     "xpizza-functions/catalog-form-bundle.test.js",
@@ -239,6 +245,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -260,9 +267,13 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
+    "xpizza-functions/cpark-wiring.guard.test.js",
     "xpizza-functions/createorder-selfheal-client.test.js",
+    "xpizza-functions/d12-wiring.guard.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/d4-wiring.guard.test.js",
     "xpizza-functions/delivery-pin-admin.test.js",
+    "xpizza-functions/delivery-pin-decision.guard.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -274,13 +285,16 @@
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
     "xpizza-functions/directory/directory.test.js",
+    "xpizza-functions/dirwire-wiring.guard.test.js",
     "xpizza-functions/dlite-push-wiring.guard.test.js",
     "xpizza-functions/dpao-wiring.guard.test.js",
     "xpizza-functions/driver-ledger-wiring.guard.test.js",
     "xpizza-functions/drvc-wiring.guard.test.js",
     "xpizza-functions/drvf-wiring.guard.test.js",
+    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/envlim-wiring.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
+    "xpizza-functions/extrasflip-wiring.guard.test.js",
     "xpizza-functions/f2-client.test.js",
     "xpizza-functions/factura/factura-labels.test.js",
     "xpizza-functions/form-bundle-splice.test.js",
@@ -290,6 +304,7 @@
     "xpizza-functions/formbake-wiring.guard.test.js",
     "xpizza-functions/formsignal-wiring.guard.test.js",
     "xpizza-functions/frozenkeys-wiring.guard.test.js",
+    "xpizza-functions/grpid-wiring.guard.test.js",
     "xpizza-functions/h0-wiring.guard.test.js",
     "xpizza-functions/h1-wiring.guard.test.js",
     "xpizza-functions/h1c-wiring.guard.test.js",
@@ -299,6 +314,8 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -310,22 +327,30 @@
     "xpizza-functions/marketing/offer-wire.test.js",
     "xpizza-functions/marketing/offers-core.test.js",
     "xpizza-functions/marketing/sponsored-serve.test.js",
+    "xpizza-functions/memberreads-wiring.guard.test.js",
     "xpizza-functions/membership-wiring.guard.test.js",
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-parity.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
+    "xpizza-functions/mktprice-wiring.guard.test.js",
     "xpizza-functions/my-address.test.js",
     "xpizza-functions/n3-weekend-message.test.js",
     "xpizza-functions/n4-cancel-verify.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/order-form-location-escape.test.js",
+    "xpizza-functions/order-private-placement.test.js",
+    "xpizza-functions/p2aiso-wiring.guard.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-order-id.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -347,11 +372,15 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
+    "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/profile-named.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-order.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/merit-facts.test.js",
+    "xpizza-functions/ratt-wiring.guard.test.js",
     "xpizza-functions/recognized-entry.test.js",
     "xpizza-functions/release-race-wiring.guard.test.js",
     "xpizza-functions/resolvelines-wiring.guard.test.js",
@@ -362,6 +391,8 @@
     "xpizza-functions/s1srv-wiring.guard.test.js",
     "xpizza-functions/s2-wiring.guard.test.js",
     "xpizza-functions/s2app-wiring.guard.test.js",
+    "xpizza-functions/s2bext-wiring.guard.test.js",
+    "xpizza-functions/s2core-wiring.guard.test.js",
     "xpizza-functions/s2tip-wiring.guard.test.js",
     "xpizza-functions/s2tip.test.js",
     "xpizza-functions/s3a-wiring.guard.test.js",
@@ -384,6 +415,7 @@
     "xpizza-functions/stacked-tracker-wiring.guard.test.js",
     "xpizza-functions/stackseq-wiring.guard.test.js",
     "xpizza-functions/staff-push-delivery.test.js",
+    "xpizza-functions/statscmp-wiring.guard.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
     "xpizza-functions/test/account-delete-sdk.emulator.test.js",
@@ -396,6 +428,8 @@
     "xpizza-functions/test/add-product-intake.emulator.test.js",
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
+    "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
@@ -506,6 +540,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -516,6 +551,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -541,10 +577,13 @@
     "xpizza-functions/tools/extras-baseline-audit.test.js",
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
+    "xpizza-functions/tools/g6s1-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -568,6 +607,10 @@
     "xpizza-portal/branch-1b-logic.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-s10-parity.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
     "xpizza-portal/envio-map-deadline.test.mjs",
     "xpizza-portal/envio-server-parity.test.mjs",
@@ -577,12 +620,15 @@
     "xpizza-portal/inicio.test.mjs",
     "xpizza-portal/marketing-logic.test.mjs",
     "xpizza-portal/marketing.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
     "xpizza-portal/pin-logic.test.mjs",
     "xpizza-portal/pin-view.test.mjs",
     "xpizza-portal/rend-data.test.mjs",
     "xpizza-portal/review-lines.test.mjs",
     "xpizza-portal/structure-s3.test.mjs",
     "xpizza-portal/structure-s4-review.test.mjs",
+    "xpizza-portal/team.test.mjs",
     "xpizza-portal/ventas-tab.test.mjs",
     "xpizza-track/status-view-forms.test.js"
    ],
@@ -599,6 +645,7 @@
     "xpizza-functions/a1-wiring.guard.test.js",
     "xpizza-functions/access/membership-admin.test.js",
     "xpizza-functions/access/membership.test.js",
+    "xpizza-functions/access/platform-admin.test.js",
     "xpizza-functions/access/staged-access.test.js",
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
@@ -606,8 +653,13 @@
     "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
+    "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
+    "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
+    "xpizza-functions/audience-wiring.guard.test.js",
     "xpizza-functions/avail-identity-wiring.guard.test.js",
+    "xpizza-functions/bdisc-wiring.guard.test.js",
     "xpizza-functions/brand-server-wiring.guard.test.js",
     "xpizza-functions/catalog-kds-parity.test.mjs",
     "xpizza-functions/catalog/activation-eligibility.test.js",
@@ -739,6 +791,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -757,8 +810,12 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
+    "xpizza-functions/cpark-wiring.guard.test.js",
+    "xpizza-functions/d12-wiring.guard.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/d4-wiring.guard.test.js",
     "xpizza-functions/delivery-pin-admin.test.js",
+    "xpizza-functions/delivery-pin-decision.guard.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -770,16 +827,20 @@
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
     "xpizza-functions/directory/directory.test.js",
+    "xpizza-functions/dirwire-wiring.guard.test.js",
     "xpizza-functions/dlite-push-wiring.guard.test.js",
     "xpizza-functions/driver-ledger-wiring.guard.test.js",
     "xpizza-functions/drvc-wiring.guard.test.js",
     "xpizza-functions/drvf-wiring.guard.test.js",
+    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
+    "xpizza-functions/extrasflip-wiring.guard.test.js",
     "xpizza-functions/factura/factura-labels.test.js",
     "xpizza-functions/formbake-module-wiring.guard.test.js",
     "xpizza-functions/formbake-wiring.guard.test.js",
     "xpizza-functions/formsignal-wiring.guard.test.js",
     "xpizza-functions/frozenkeys-wiring.guard.test.js",
+    "xpizza-functions/grpid-wiring.guard.test.js",
     "xpizza-functions/h0-wiring.guard.test.js",
     "xpizza-functions/h1-wiring.guard.test.js",
     "xpizza-functions/h1c-wiring.guard.test.js",
@@ -789,6 +850,8 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -800,16 +863,24 @@
     "xpizza-functions/marketing/offer-wire.test.js",
     "xpizza-functions/marketing/offers-core.test.js",
     "xpizza-functions/marketing/sponsored-serve.test.js",
+    "xpizza-functions/memberreads-wiring.guard.test.js",
     "xpizza-functions/membership-wiring.guard.test.js",
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
+    "xpizza-functions/mktprice-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
+    "xpizza-functions/order-private-placement.test.js",
+    "xpizza-functions/p2aiso-wiring.guard.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -829,8 +900,12 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
+    "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/privacy-wiring.guard.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/merit-facts.test.js",
+    "xpizza-functions/ratt-wiring.guard.test.js",
     "xpizza-functions/release-race-wiring.guard.test.js",
     "xpizza-functions/s1a-wiring.guard.test.js",
     "xpizza-functions/s1b-wiring.guard.test.js",
@@ -838,6 +913,8 @@
     "xpizza-functions/s1srv-wiring.guard.test.js",
     "xpizza-functions/s2-wiring.guard.test.js",
     "xpizza-functions/s2app-wiring.guard.test.js",
+    "xpizza-functions/s2bext-wiring.guard.test.js",
+    "xpizza-functions/s2core-wiring.guard.test.js",
     "xpizza-functions/s2tip-wiring.guard.test.js",
     "xpizza-functions/s2tip.test.js",
     "xpizza-functions/s3a-wiring.guard.test.js",
@@ -858,6 +935,7 @@
     "xpizza-functions/stacked-tracker-wiring.guard.test.js",
     "xpizza-functions/stackseq-wiring.guard.test.js",
     "xpizza-functions/staff-push-delivery.test.js",
+    "xpizza-functions/statscmp-wiring.guard.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
     "xpizza-functions/test/account-delete-sdk.emulator.test.js",
@@ -870,6 +948,8 @@
     "xpizza-functions/test/add-product-intake.emulator.test.js",
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
+    "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -974,6 +1054,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2tip.emulator.test.js",
@@ -982,6 +1063,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1006,10 +1088,13 @@
     "xpizza-functions/tools/extras-baseline-audit.test.js",
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
+    "xpizza-functions/tools/g6s1-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -1019,6 +1104,10 @@
     "xpizza-portal/branch-1b-logic.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-s10-parity.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
     "xpizza-portal/envio-map-deadline.test.mjs",
     "xpizza-portal/envio-server-parity.test.mjs",
@@ -1027,12 +1116,15 @@
     "xpizza-portal/envio-zones-view.test.mjs",
     "xpizza-portal/marketing-logic.test.mjs",
     "xpizza-portal/marketing.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
     "xpizza-portal/pin-logic.test.mjs",
     "xpizza-portal/pin-view.test.mjs",
     "xpizza-portal/rend-data.test.mjs",
     "xpizza-portal/review-lines.test.mjs",
     "xpizza-portal/structure-s3.test.mjs",
     "xpizza-portal/structure-s4-review.test.mjs",
+    "xpizza-portal/team.test.mjs",
     "xpizza-portal/ventas-tab.test.mjs"
    ]
   },
@@ -1112,6 +1204,7 @@
     "xpizza-functions/a1-wiring.guard.test.js",
     "xpizza-functions/access/membership-admin.test.js",
     "xpizza-functions/access/membership.test.js",
+    "xpizza-functions/access/platform-admin.test.js",
     "xpizza-functions/access/staged-access.test.js",
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
@@ -1120,8 +1213,13 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
+    "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
+    "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
+    "xpizza-functions/audience-wiring.guard.test.js",
     "xpizza-functions/avail-identity-wiring.guard.test.js",
+    "xpizza-functions/bdisc-wiring.guard.test.js",
     "xpizza-functions/branches-rules.guard.test.js",
     "xpizza-functions/brand-server-wiring.guard.test.js",
     "xpizza-functions/catalog-form-bundle.test.js",
@@ -1270,6 +1368,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/matrix.guard.test.js",
@@ -1292,9 +1391,13 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
+    "xpizza-functions/cpark-wiring.guard.test.js",
     "xpizza-functions/createorder-selfheal-client.test.js",
+    "xpizza-functions/d12-wiring.guard.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/d4-wiring.guard.test.js",
     "xpizza-functions/delivery-pin-admin.test.js",
+    "xpizza-functions/delivery-pin-decision.guard.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -1306,13 +1409,16 @@
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
     "xpizza-functions/directory/directory.test.js",
+    "xpizza-functions/dirwire-wiring.guard.test.js",
     "xpizza-functions/dlite-push-wiring.guard.test.js",
     "xpizza-functions/dpao-wiring.guard.test.js",
     "xpizza-functions/driver-ledger-wiring.guard.test.js",
     "xpizza-functions/drvc-wiring.guard.test.js",
     "xpizza-functions/drvf-wiring.guard.test.js",
+    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/envlim-wiring.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
+    "xpizza-functions/extrasflip-wiring.guard.test.js",
     "xpizza-functions/f2-client.test.js",
     "xpizza-functions/factura/factura-labels.test.js",
     "xpizza-functions/form-bundle-splice.test.js",
@@ -1322,6 +1428,7 @@
     "xpizza-functions/formbake-wiring.guard.test.js",
     "xpizza-functions/formsignal-wiring.guard.test.js",
     "xpizza-functions/frozenkeys-wiring.guard.test.js",
+    "xpizza-functions/grpid-wiring.guard.test.js",
     "xpizza-functions/h0-wiring.guard.test.js",
     "xpizza-functions/h1-wiring.guard.test.js",
     "xpizza-functions/h1c-wiring.guard.test.js",
@@ -1331,6 +1438,8 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -1342,21 +1451,29 @@
     "xpizza-functions/marketing/offer-wire.test.js",
     "xpizza-functions/marketing/offers-core.test.js",
     "xpizza-functions/marketing/sponsored-serve.test.js",
+    "xpizza-functions/memberreads-wiring.guard.test.js",
     "xpizza-functions/membership-wiring.guard.test.js",
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-parity.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
+    "xpizza-functions/mktprice-wiring.guard.test.js",
     "xpizza-functions/n3-weekend-message.test.js",
     "xpizza-functions/n4-cancel-verify.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
     "xpizza-functions/order-form-location-escape.test.js",
+    "xpizza-functions/order-private-placement.test.js",
+    "xpizza-functions/p2aiso-wiring.guard.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-order-id.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -1378,11 +1495,15 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
+    "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/profile-named.test.js",
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-order.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/merit-facts.test.js",
+    "xpizza-functions/ratt-wiring.guard.test.js",
     "xpizza-functions/recognized-entry.test.js",
     "xpizza-functions/release-race-wiring.guard.test.js",
     "xpizza-functions/resolvelines-wiring.guard.test.js",
@@ -1393,6 +1514,8 @@
     "xpizza-functions/s1srv-wiring.guard.test.js",
     "xpizza-functions/s2-wiring.guard.test.js",
     "xpizza-functions/s2app-wiring.guard.test.js",
+    "xpizza-functions/s2bext-wiring.guard.test.js",
+    "xpizza-functions/s2core-wiring.guard.test.js",
     "xpizza-functions/s2tip-wiring.guard.test.js",
     "xpizza-functions/s2tip.test.js",
     "xpizza-functions/s3a-wiring.guard.test.js",
@@ -1414,6 +1537,7 @@
     "xpizza-functions/stacked-tracker-wiring.guard.test.js",
     "xpizza-functions/stackseq-wiring.guard.test.js",
     "xpizza-functions/staff-push-delivery.test.js",
+    "xpizza-functions/statscmp-wiring.guard.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
     "xpizza-functions/test/account-delete-sdk.emulator.test.js",
@@ -1426,6 +1550,8 @@
     "xpizza-functions/test/add-product-intake.emulator.test.js",
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
+    "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -1534,6 +1660,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -1544,6 +1671,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -1569,9 +1697,12 @@
     "xpizza-functions/tools/extras-baseline-audit.test.js",
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
+    "xpizza-functions/tools/g6s1-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -1589,6 +1720,10 @@
     "xpizza-portal/branch-1b-logic.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-s10-parity.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
     "xpizza-portal/envio-map-deadline.test.mjs",
     "xpizza-portal/envio-server-parity.test.mjs",
@@ -1598,12 +1733,15 @@
     "xpizza-portal/inicio.test.mjs",
     "xpizza-portal/marketing-logic.test.mjs",
     "xpizza-portal/marketing.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
     "xpizza-portal/pin-logic.test.mjs",
     "xpizza-portal/pin-view.test.mjs",
     "xpizza-portal/rend-data.test.mjs",
     "xpizza-portal/review-lines.test.mjs",
     "xpizza-portal/structure-s3.test.mjs",
     "xpizza-portal/structure-s4-review.test.mjs",
+    "xpizza-portal/team.test.mjs",
     "xpizza-portal/ventas-tab.test.mjs",
     "xpizza-track/status-view-forms.test.js"
    ],
@@ -1623,6 +1761,7 @@
     "xpizza-functions/a1-wiring.guard.test.js",
     "xpizza-functions/access/membership-admin.test.js",
     "xpizza-functions/access/membership.test.js",
+    "xpizza-functions/access/platform-admin.test.js",
     "xpizza-functions/access/staged-access.test.js",
     "xpizza-functions/access/team-http.test.js",
     "xpizza-functions/access/team-ui-server.test.js",
@@ -1630,8 +1769,13 @@
     "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
+    "xpizza-functions/admin/admin-reads.test.js",
+    "xpizza-functions/admin/admin-writes.test.js",
+    "xpizza-functions/alertsan-wiring.guard.test.js",
     "xpizza-functions/area-wiring.guard.test.js",
+    "xpizza-functions/audience-wiring.guard.test.js",
     "xpizza-functions/avail-identity-wiring.guard.test.js",
+    "xpizza-functions/bdisc-wiring.guard.test.js",
     "xpizza-functions/brand-server-wiring.guard.test.js",
     "xpizza-functions/catalog-kds-parity.test.mjs",
     "xpizza-functions/catalog/activation-eligibility.test.js",
@@ -1765,6 +1909,7 @@
     "xpizza-functions/contract/capp/provision-context.test.mjs",
     "xpizza-functions/contract/census.guard.test.js",
     "xpizza-functions/contract/census.negative.test.js",
+    "xpizza-functions/contract/discovery-computed.test.js",
     "xpizza-functions/contract/execution.guard.test.js",
     "xpizza-functions/contract/harness-capabilities.guard.test.js",
     "xpizza-functions/contract/now-clock.guard.test.js",
@@ -1786,8 +1931,12 @@
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/contract/version-witness.test.js",
     "xpizza-functions/cors-preflight.test.js",
+    "xpizza-functions/cpark-wiring.guard.test.js",
+    "xpizza-functions/d12-wiring.guard.test.js",
     "xpizza-functions/d12b-wiring.guard.test.js",
+    "xpizza-functions/d4-wiring.guard.test.js",
     "xpizza-functions/delivery-pin-admin.test.js",
+    "xpizza-functions/delivery-pin-decision.guard.test.js",
     "xpizza-functions/delivery/limits-charge.test.js",
     "xpizza-functions/delivery/limits.test.js",
     "xpizza-functions/delivery/pricing-admin.test.js",
@@ -1799,16 +1948,20 @@
     "xpizza-functions/directory/directory-offer.test.js",
     "xpizza-functions/directory/directory-sponsored.test.js",
     "xpizza-functions/directory/directory.test.js",
+    "xpizza-functions/dirwire-wiring.guard.test.js",
     "xpizza-functions/dlite-push-wiring.guard.test.js",
     "xpizza-functions/driver-ledger-wiring.guard.test.js",
     "xpizza-functions/drvc-wiring.guard.test.js",
     "xpizza-functions/drvf-wiring.guard.test.js",
+    "xpizza-functions/entry-mode-wiring.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
+    "xpizza-functions/extrasflip-wiring.guard.test.js",
     "xpizza-functions/factura/factura-labels.test.js",
     "xpizza-functions/formbake-module-wiring.guard.test.js",
     "xpizza-functions/formbake-wiring.guard.test.js",
     "xpizza-functions/formsignal-wiring.guard.test.js",
     "xpizza-functions/frozenkeys-wiring.guard.test.js",
+    "xpizza-functions/grpid-wiring.guard.test.js",
     "xpizza-functions/h0-wiring.guard.test.js",
     "xpizza-functions/h1-wiring.guard.test.js",
     "xpizza-functions/h1c-wiring.guard.test.js",
@@ -1818,6 +1971,8 @@
     "xpizza-functions/kds-manifest-writer.test.mjs",
     "xpizza-functions/kds-ticket-names.test.js",
     "xpizza-functions/keymode-wiring.guard.test.js",
+    "xpizza-functions/ledger/alloc-lines.test.js",
+    "xpizza-functions/ledgers1-wiring.guard.test.js",
     "xpizza-functions/lib/payment-alert.test.js",
     "xpizza-functions/marketing/anuncio-core.test.js",
     "xpizza-functions/marketing/audience-deletion.test.js",
@@ -1829,16 +1984,24 @@
     "xpizza-functions/marketing/offer-wire.test.js",
     "xpizza-functions/marketing/offers-core.test.js",
     "xpizza-functions/marketing/sponsored-serve.test.js",
+    "xpizza-functions/memberreads-wiring.guard.test.js",
     "xpizza-functions/membership-wiring.guard.test.js",
     "xpizza-functions/memory-floor.guard.test.js",
     "xpizza-functions/menu-warm-wiring.guard.test.js",
     "xpizza-functions/menus.test.mjs",
     "xpizza-functions/mirrorkeys-wiring.guard.test.js",
+    "xpizza-functions/mktprice-wiring.guard.test.js",
     "xpizza-functions/o1b-wiring.guard.test.js",
     "xpizza-functions/order-control-wiring.guard.test.js",
+    "xpizza-functions/order-private-placement.test.js",
+    "xpizza-functions/p2aiso-wiring.guard.test.js",
     "xpizza-functions/p5a-wiring.guard.test.js",
     "xpizza-functions/pausa-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/d4-endpoints.test.js",
     "xpizza-functions/payments/sdk/d4-stored-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
+    "xpizza-functions/payments/sdk/s1-config.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
     "xpizza-functions/photos-module-wiring.guard.test.js",
     "xpizza-functions/photos-wiring.guard.test.js",
     "xpizza-functions/photos/diff-photos.test.js",
@@ -1858,8 +2021,12 @@
     "xpizza-functions/portal/portal-split.test.js",
     "xpizza-functions/portal/sucursales-limit.test.js",
     "xpizza-functions/portalui-wiring.guard.test.js",
+    "xpizza-functions/post-asm11-layers.guard.test.js",
+    "xpizza-functions/privacy-wiring.guard.test.js",
+    "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/merit-facts.test.js",
+    "xpizza-functions/ratt-wiring.guard.test.js",
     "xpizza-functions/release-race-wiring.guard.test.js",
     "xpizza-functions/s1a-wiring.guard.test.js",
     "xpizza-functions/s1b-wiring.guard.test.js",
@@ -1867,6 +2034,8 @@
     "xpizza-functions/s1srv-wiring.guard.test.js",
     "xpizza-functions/s2-wiring.guard.test.js",
     "xpizza-functions/s2app-wiring.guard.test.js",
+    "xpizza-functions/s2bext-wiring.guard.test.js",
+    "xpizza-functions/s2core-wiring.guard.test.js",
     "xpizza-functions/s2tip-wiring.guard.test.js",
     "xpizza-functions/s2tip.test.js",
     "xpizza-functions/s3a-wiring.guard.test.js",
@@ -1887,6 +2056,7 @@
     "xpizza-functions/stacked-tracker-wiring.guard.test.js",
     "xpizza-functions/stackseq-wiring.guard.test.js",
     "xpizza-functions/staff-push-delivery.test.js",
+    "xpizza-functions/statscmp-wiring.guard.test.js",
     "xpizza-functions/test/_catalog-clock.test.js",
     "xpizza-functions/test/a1-readers.emulator.test.js",
     "xpizza-functions/test/account-delete-sdk.emulator.test.js",
@@ -1899,6 +2069,8 @@
     "xpizza-functions/test/add-product-intake.emulator.test.js",
     "xpizza-functions/test/add-product.emulator.test.js",
     "xpizza-functions/test/address-area.emulator.test.js",
+    "xpizza-functions/test/admin-reads.emulator.test.js",
+    "xpizza-functions/test/admin-writes.emulator.test.js",
     "xpizza-functions/test/backfill-identities.emulator.test.js",
     "xpizza-functions/test/brand-hub-assign.emulator.test.js",
     "xpizza-functions/test/c2a-addressing.emulator.test.js",
@@ -2003,6 +2175,7 @@
     "xpizza-functions/test/rtdb-gate.test.js",
     "xpizza-functions/test/rtdb-race-generic.test.js",
     "xpizza-functions/test/rtdb-race-sites.test.js",
+    "xpizza-functions/test/s1-eligibility.emulator.test.js",
     "xpizza-functions/test/s2-portal-claim.emulator.test.js",
     "xpizza-functions/test/s2b-intake.emulator.test.js",
     "xpizza-functions/test/s2core.emulator.test.js",
@@ -2012,6 +2185,7 @@
     "xpizza-functions/test/s4-schedule-only.emulator.test.js",
     "xpizza-functions/test/s4-sections.emulator.test.js",
     "xpizza-functions/test/s5-backend.emulator.test.js",
+    "xpizza-functions/test/s8bl-parity.emulator.test.js",
     "xpizza-functions/test/sdk-envlim.emulator.test.js",
     "xpizza-functions/test/sdk-fence.emulator.test.js",
     "xpizza-functions/test/sdk-hosted-parity.emulator.test.js",
@@ -2037,9 +2211,12 @@
     "xpizza-functions/tools/extras-baseline-audit.test.js",
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
+    "xpizza-functions/tools/g6s1-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
+    "xpizza-functions/tools/sdk-config-check.test.js",
+    "xpizza-functions/tools/sdk-config-set.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -2050,6 +2227,10 @@
     "xpizza-portal/branch-1b-logic.test.mjs",
     "xpizza-portal/calificaciones2-view.test.mjs",
     "xpizza-portal/calificaciones2.test.mjs",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-s10-parity.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
     "xpizza-portal/envio-limit.test.mjs",
     "xpizza-portal/envio-map-deadline.test.mjs",
     "xpizza-portal/envio-server-parity.test.mjs",
@@ -2058,12 +2239,15 @@
     "xpizza-portal/envio-zones-view.test.mjs",
     "xpizza-portal/marketing-logic.test.mjs",
     "xpizza-portal/marketing.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
     "xpizza-portal/pin-logic.test.mjs",
     "xpizza-portal/pin-view.test.mjs",
     "xpizza-portal/rend-data.test.mjs",
     "xpizza-portal/review-lines.test.mjs",
     "xpizza-portal/structure-s3.test.mjs",
     "xpizza-portal/structure-s4-review.test.mjs",
+    "xpizza-portal/team.test.mjs",
     "xpizza-portal/ventas-tab.test.mjs"
    ]
   },
@@ -2390,6 +2574,9 @@
     "xpizza-functions/ledger/seal-core.test.js",
     "xpizza-functions/ledger/seal-run.test.js",
     "xpizza-functions/pay-rate.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/ratings/rating-v2.test.js",
     "xpizza-functions/sequencing/tracker-parity.test.js",
     "xpizza-functions/test/brands-rules.emulator.test.js",
@@ -2400,13 +2587,21 @@
     "xpizza-functions/test/evidence-rules.emulator.test.js",
     "xpizza-functions/test/f2-driver-feed-lifecycle.emulator.test.js",
     "xpizza-functions/test/kds-legacy-intake-parity.emulator.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/web-sdk-loader.emulator.test.mjs",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/emulator-ports.guard.test.js",
     "xpizza-functions/tracking/driver-orders.guard.test.js",
-    "xpizza-functions/tracking/stacked-pickup-pointer-parity.test.js"
+    "xpizza-functions/tracking/stacked-pickup-pointer-parity.test.js",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-s10-parity.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
+    "xpizza-portal/team.test.mjs"
    ],
    "via_helper": [
     "xpizza-driver/oferta-offer.test.js",
@@ -2426,8 +2621,18 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
+    "xpizza-functions/payouts/dispute.test.js",
+    "xpizza-functions/payouts/pagos-reads.test.js",
+    "xpizza-functions/payouts/pay.test.js",
+    "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/tools/brand-census.test.js",
-    "xpizza-functions/tools/brand-literal.guard.test.js"
+    "xpizza-functions/tools/brand-literal.guard.test.js",
+    "xpizza-portal/disputa-api.test.mjs",
+    "xpizza-portal/disputa-logic.test.mjs",
+    "xpizza-portal/disputas-view.test.mjs",
+    "xpizza-portal/pagos-logic.test.mjs",
+    "xpizza-portal/pagos-view.test.mjs",
+    "xpizza-portal/team.test.mjs"
    ]
   },
   "xpizza-track": {
@@ -2573,8 +2778,15 @@
   "xpizza-driver/single-order-view.js",
   "xpizza-driver/stacked-view.js",
   "xpizza-functions/access/membership-admin-core.js",
+  "xpizza-functions/access/platform-admin.js",
   "xpizza-functions/access/team-http-core.js",
   "xpizza-functions/access/team-http.js",
+  "xpizza-functions/admin/branch-writes.js",
+  "xpizza-functions/admin/brand-reads.js",
+  "xpizza-functions/admin/config-writes.js",
+  "xpizza-functions/admin/endpoint.js",
+  "xpizza-functions/admin/preview-messages.js",
+  "xpizza-functions/admin/rename-writes.js",
   "xpizza-functions/catalog/add-product-io.js",
   "xpizza-functions/catalog/candidate-validate.js",
   "xpizza-functions/catalog/catalog-context.js",
@@ -2643,10 +2855,15 @@
   "xpizza-functions/marketing/offers-core.js",
   "xpizza-functions/marketing/sponsored-serve.js",
   "xpizza-functions/menu-extract.mjs",
+  "xpizza-functions/payments/sdk/endpoints.js",
+  "xpizza-functions/payments/sdk/functions.js",
+  "xpizza-functions/payments/sdk/readiness.js",
+  "xpizza-functions/payouts/dispute-core.js",
   "xpizza-functions/portal/branch-lifecycle-core.js",
   "xpizza-functions/portal/functions.js",
   "xpizza-functions/portal/ops-core.js",
   "xpizza-functions/portal/ops-functions.js",
+  "xpizza-functions/portal/sherpa-settings-core.js",
   "xpizza-functions/ratings/aggregate-producer.js",
   "xpizza-functions/seed-kitchen-staff.mjs",
   "xpizza-functions/test/_anuncio-world.js",
@@ -2654,6 +2871,9 @@
   "xpizza-functions/test/_c2b-fixture.js",
   "xpizza-functions/test/_kds-sdk-loader.mjs",
   "xpizza-functions/test/_marketing-price-seed.js",
+  "xpizza-functions/test/_pay-helpers.js",
+  "xpizza-functions/test/_payouts-recreate.js",
+  "xpizza-functions/test/_payouts-world.js",
   "xpizza-functions/test/_rtdb-race-harness.js",
   "xpizza-functions/test/_s2core-harness.js",
   "xpizza-functions/test/_s2core-scale.js",
@@ -2665,29 +2885,38 @@
   "xpizza-functions/tools/bake-form-bundle.js",
   "xpizza-functions/tools/brand-census.js",
   "xpizza-functions/tools/brand-literal-guard.js",
+  "xpizza-functions/tools/d9-inverse.js",
+  "xpizza-functions/tools/dispute-resume-held-core.js",
   "xpizza-functions/tools/draft-drift-report.js",
   "xpizza-functions/tools/envlim-module-inverse.js",
   "xpizza-functions/tools/extras-baseline-audit.js",
   "xpizza-functions/tools/form-bundle-live-check.js",
+  "xpizza-functions/tools/g6s1-module-inverse.js",
   "xpizza-functions/tools/generate-renderer-contract.js",
   "xpizza-functions/tools/identity-usable-check.js",
   "xpizza-functions/tools/keymode-module-inverse.js",
+  "xpizza-functions/tools/ledgers1-module-inverse.js",
   "xpizza-functions/tools/menus-divergence-report.js",
   "xpizza-functions/tools/migrate-catalog-display.js",
   "xpizza-functions/tools/migrate-menu-structure.js",
   "xpizza-functions/tools/migrations/gen-menu-structure-2026-10-26.js",
   "xpizza-functions/tools/platform-pending.js",
+  "xpizza-functions/tools/post-asm11-layers.js",
   "xpizza-functions/tools/pp-module-inverse.js",
   "xpizza-functions/tools/publish-version.js",
   "xpizza-functions/tools/record-evidence-boundary.js",
   "xpizza-functions/tools/registry-writers.js",
+  "xpizza-functions/tools/sdk-config-check.js",
+  "xpizza-functions/tools/sdk-config-set.js",
   "xpizza-functions/tools/seed-catalog.js",
   "xpizza-functions/tools/seed-source-store.js",
   "xpizza-functions/tools/splice-form-bundle.js",
   "xpizza-functions/tools/verify-first-group-core.js",
   "xpizza-portal/calificaciones2-harness.mjs",
+  "xpizza-portal/disputas-s10-world.mjs",
   "xpizza-portal/envio-harness.mjs",
   "xpizza-portal/marketing-harness.mjs",
+  "xpizza-portal/pagos-s10-world.mjs",
   "xpizza-portal/real-backend.mjs",
   "xpizza-portal/ref-tree.mjs",
   "xpizza-portal/stats-harness.mjs"
@@ -3084,6 +3313,7 @@
   "access/legacy-readers.js",
   "access/membership-admin-core.js",
   "access/membership.js",
+  "access/platform-admin.js",
   "access/portal-account.js",
   "access/roster.js",
   "access/team-core.js",
@@ -3094,6 +3324,15 @@
   "account-lib.js",
   "address-area.js",
   "address-book.js",
+  "admin/audit-proof.js",
+  "admin/audit.js",
+  "admin/branch-writes.js",
+  "admin/brand-reads.js",
+  "admin/config-writes.js",
+  "admin/endpoint.js",
+  "admin/functions.js",
+  "admin/preview-messages.js",
+  "admin/rename-writes.js",
   "alert-prune.js",
   "arrived-notify.js",
   "assign-hub.js",
@@ -3104,6 +3343,7 @@
   "branches/branch-store.js",
   "branches/branches-admin-core.js",
   "branches/drafts.js",
+  "branches/id-claims.js",
   "branches/identity-ownership.js",
   "branches/readiness-readers.js",
   "branches/rid-alloc.js",
@@ -3255,13 +3495,19 @@
   "factura/manual-core.js",
   "factura/pricing.js",
   "factura/print-recovery.js",
+  "factura/printable.js",
+  "fiscal/binding-verify.js",
+  "fiscal/render/version.js",
   "fiscal/sherpa-issuer.js",
   "food-total.js",
   "form-signal.js",
   "hosted-charge-flow.js",
   "inbound-redact.js",
   "index.js",
+  "ledger/_io-trace.js",
+  "ledger/alloc-lines.js",
   "ledger/alloc-snapshot.js",
+  "ledger/bundle-verify.js",
   "ledger/capture-evidence.js",
   "ledger/card-fee.js",
   "ledger/commission-rate.js",
@@ -3273,6 +3519,7 @@
   "ledger/payee-record.js",
   "ledger/projector.js",
   "ledger/rebuild.js",
+  "ledger/rtdb-stored.js",
   "ledger/seal-core.js",
   "ledger/seal-run.js",
   "lib/driver-admin-ops.js",
@@ -3337,6 +3584,7 @@
   "payments/manual-aging.js",
   "payments/review-attest.js",
   "payments/sdk/cards.js",
+  "payments/sdk/config-health.js",
   "payments/sdk/coordinator.js",
   "payments/sdk/decline-buckets.js",
   "payments/sdk/deps.js",
@@ -3354,6 +3602,7 @@
   "payments/sdk/order-id.js",
   "payments/sdk/pixelpay-adapter.js",
   "payments/sdk/psp-adapter.js",
+  "payments/sdk/readiness.js",
   "payments/sdk/record-token.js",
   "payments/sdk/record.js",
   "payments/sdk/recovery.js",
@@ -3371,8 +3620,21 @@
   "payments/sdk/token-queue.js",
   "payments/sdk/void-eligibility.js",
   "payments/sweep-exit.js",
+  "payouts/dispute-core.js",
+  "payouts/dispute-functions.js",
+  "payouts/dispute-model.js",
+  "payouts/dispute-photo.js",
   "payouts/evidence-callables.js",
+  "payouts/fiscal-function.js",
+  "payouts/fiscal-worker.js",
   "payouts/functions.js",
+  "payouts/held-reminder-function.js",
+  "payouts/held-reminder.js",
+  "payouts/pagos-access.js",
+  "payouts/pagos-core.js",
+  "payouts/pagos-functions.js",
+  "payouts/pay-calendar.js",
+  "payouts/pay-core.js",
   "payouts/seal-function.js",
   "phone-countries.js",
   "phone/e164.js",
@@ -3436,6 +3698,7 @@
   "portal/projection-publish.js",
   "portal/reset-draft.js",
   "portal/reset-list.js",
+  "portal/sherpa-settings-core.js",
   "prep-stats.js",
   "quote-issue.js",
   "quote-token.js",
@@ -3542,6 +3805,10 @@
     "xpizza-portal/shell-wait.test.mjs"
    ]
   },
+  "access/platform-admin.js": {
+   "pins": [],
+   "lifts": []
+  },
   "access/portal-account.js": {
    "pins": [],
    "lifts": []
@@ -3581,6 +3848,42 @@
    "lifts": []
   },
   "address-book.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/audit-proof.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/audit.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/branch-writes.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/brand-reads.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/config-writes.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/endpoint.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/preview-messages.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/rename-writes.js": {
    "pins": [],
    "lifts": []
   },
@@ -3628,6 +3931,10 @@
    "pins": [],
    "lifts": []
   },
+  "branches/id-claims.js": {
+   "pins": [],
+   "lifts": []
+  },
   "branches/identity-ownership.js": {
    "pins": [],
    "lifts": []
@@ -3638,9 +3945,7 @@
   },
   "branches/rid-alloc.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-portal/branch-1b-logic.test.mjs"
-   ]
+   "lifts": []
   },
   "brands/brand-model.js": {
    "pins": [],
@@ -4678,6 +4983,7 @@
   "delivery-pin-admin.js": {
    "pins": [],
    "lifts": [
+    "xpizza-functions/access/platform-admin.test.js",
     "xpizza-portal/pin-view.test.mjs"
    ]
   },
@@ -4753,8 +5059,17 @@
    "lifts": []
   },
   "delivery/pricing-admin-core.js": {
-   "pins": [],
+   "pins": [
+    {
+     "file": "xpizza-functions/tools/g6s1-module-inverse.js",
+     "inverses": [
+      "tools/g6s1-module-inverse.js"
+     ]
+    }
+   ],
    "lifts": [
+    "xpizza-functions/access/platform-admin.test.js",
+    "xpizza-functions/tools/g6s1-inverse.guard.test.js",
     "xpizza-portal/envio-harness.mjs"
    ]
   },
@@ -4879,6 +5194,18 @@
    "pins": [],
    "lifts": []
   },
+  "factura/printable.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/binding-verify.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "fiscal/render/version.js": {
+   "pins": [],
+   "lifts": []
+  },
   "fiscal/sherpa-issuer.js": {
    "pins": [],
    "lifts": []
@@ -4959,6 +5286,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
@@ -5033,6 +5361,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5111,6 +5440,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5176,6 +5506,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5197,10 +5528,12 @@
       "tools/bdisc-module-inverse.js",
       "tools/d4-intake-inverse.js",
       "tools/entrymode-module-inverse.js",
+      "tools/g6s1-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
       "tools/pinrollout-module-inverse.js",
-      "tools/psweep-module-inverse.js"
+      "tools/psweep-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5244,6 +5577,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5316,6 +5650,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5370,6 +5705,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5398,6 +5734,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -5464,6 +5801,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5508,6 +5846,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
      ]
@@ -5515,9 +5854,11 @@
     {
      "file": "xpizza-functions/delivery-pin-decision.guard.test.js",
      "inverses": [
+      "tools/g6s1-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
-      "tools/pinrollout-module-inverse.js"
+      "tools/pinrollout-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5533,7 +5874,8 @@
       "tools/p2aiso-module-inverse.js",
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
-      "tools/ratt-module-inverse.js"
+      "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5576,6 +5918,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5614,6 +5957,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -5656,6 +6000,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5710,6 +6055,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5764,6 +6110,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5787,9 +6134,11 @@
      "file": "xpizza-functions/entry-mode-wiring.guard.test.js",
      "inverses": [
       "tools/entrymode-module-inverse.js",
+      "tools/g6s1-module-inverse.js",
       "tools/p2aiso-module-inverse.js",
       "tools/payouts-module-inverse.js",
-      "tools/pinrollout-module-inverse.js"
+      "tools/pinrollout-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -5809,6 +6158,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js"
      ]
@@ -5860,6 +6210,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -5923,6 +6274,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -5976,6 +6328,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6040,6 +6393,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6110,6 +6464,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6176,6 +6531,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6221,6 +6577,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6257,6 +6614,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6285,6 +6643,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6316,6 +6675,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js"
      ]
     },
@@ -6358,6 +6718,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6415,6 +6776,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6471,6 +6833,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6542,6 +6905,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6591,6 +6955,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6639,6 +7004,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6681,6 +7047,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6741,6 +7108,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -6808,6 +7176,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6837,7 +7206,8 @@
       "tools/p2aiso-module-inverse.js",
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
-      "tools/ratt-module-inverse.js"
+      "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js"
      ]
     },
     {
@@ -6894,6 +7264,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -6959,6 +7330,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7030,6 +7402,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7074,6 +7447,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7100,6 +7474,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -7123,6 +7498,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
       "tools/s2bext-module-inverse.js",
@@ -7166,6 +7542,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7220,6 +7597,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7273,6 +7651,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7329,6 +7708,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7384,6 +7764,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7432,6 +7813,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7494,6 +7876,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7554,6 +7937,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7592,6 +7976,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7624,6 +8009,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7655,6 +8041,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7710,6 +8097,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7779,6 +8167,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7851,6 +8240,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -7914,6 +8304,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -7960,6 +8351,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8009,6 +8401,21 @@
      ]
     },
     {
+     "file": "xpizza-functions/tools/g6s1-inverse.guard.test.js",
+     "inverses": [
+      "tools/asm18-payouts-index-inverse.js",
+      "tools/g6s1-module-inverse.js",
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/g6s1-module-inverse.js",
+     "inverses": [
+      "tools/g6s1-module-inverse.js",
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/tools/mem512-inverse.test.js",
      "inverses": [
       "tools/audience-module-inverse.js",
@@ -8034,6 +8441,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8129,6 +8537,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8192,6 +8601,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8261,6 +8671,7 @@
       "tools/ratt-module-inverse.js",
       "tools/release-race-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1a-inverse.js",
       "tools/s1b-inverse.js",
       "tools/s1d-module-inverse.js",
@@ -8322,6 +8733,7 @@
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
       "tools/resolvelines-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1d-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2-module-inverse.js",
@@ -8358,6 +8770,7 @@
       "tools/privacy-module-inverse.js",
       "tools/psweep-module-inverse.js",
       "tools/ratt-module-inverse.js",
+      "tools/s1-module-inverse.js",
       "tools/s1srv-module-inverse.js",
       "tools/s2bext-module-inverse.js",
       "tools/zones-module-inverse.js"
@@ -8366,6 +8779,7 @@
    ],
    "lifts": [
     "charge-boundary.test.mjs",
+    "customer-app/capp-perf-core.test.mjs",
     "customer-app/fixtures/offer-changed/gen-offer-changed.mjs",
     "customer-app/fixtures/offer-quote/gen-offer-quote.mjs",
     "s2b-paid-text.test.mjs",
@@ -8411,6 +8825,7 @@
     "xpizza-functions/payments/cancel-park-wiring.guard.test.js",
     "xpizza-functions/payments/failed-shape.guard.test.js",
     "xpizza-functions/payments/review-attest-wiring.guard.test.js",
+    "xpizza-functions/payments/sdk/s1-admission.test.js",
     "xpizza-functions/payments/sweep-wiring-ast.guard.test.js",
     "xpizza-functions/pixelpay-hosted-extra-payment.test.js",
     "xpizza-functions/platform-runtime.test.js",
@@ -8451,7 +8866,19 @@
     "xpizza-functions/whatsapp-brand.test.js"
    ]
   },
+  "ledger/_io-trace.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/alloc-lines.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/alloc-snapshot.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "ledger/bundle-verify.js": {
    "pins": [],
    "lifts": []
   },
@@ -8505,15 +8932,17 @@
     "xpizza-functions/ledger-writes.guard.test.js"
    ]
   },
+  "ledger/rtdb-stored.js": {
+   "pins": [],
+   "lifts": []
+  },
   "ledger/seal-core.js": {
    "pins": [],
    "lifts": []
   },
   "ledger/seal-run.js": {
    "pins": [],
-   "lifts": [
-    "xpizza-functions/ledger-writes.guard.test.js"
-   ]
+   "lifts": []
   },
   "lib/driver-admin-ops.js": {
    "pins": [],
@@ -8690,7 +9119,9 @@
   },
   "member-auth.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/entry-mode-wiring.guard.test.js"
+   ]
   },
   "menu-pricing.js": {
    "pins": [
@@ -8889,12 +9320,29 @@
   "payments/sdk/cards.js": {
    "pins": [
     {
+     "file": "xpizza-functions/payments/sdk/s1-admission.test.js",
+     "inverses": [
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
      "file": "xpizza-functions/privacy-wiring.guard.test.js",
      "inverses": [
-      "tools/privacy-module-inverse.js"
+      "tools/privacy-module-inverse.js",
+      "tools/s1-module-inverse.js"
+     ]
+    },
+    {
+     "file": "xpizza-functions/tools/s1-module-inverse.js",
+     "inverses": [
+      "tools/s1-module-inverse.js"
      ]
     }
    ],
+   "lifts": []
+  },
+  "payments/sdk/config-health.js": {
+   "pins": [],
    "lifts": []
   },
   "payments/sdk/coordinator.js": {
@@ -8918,7 +9366,9 @@
   },
   "payments/sdk/endpoints.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/fake-adapter.js": {
    "pins": [],
@@ -8942,7 +9392,9 @@
   },
   "payments/sdk/functions.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/intake.js": {
    "pins": [],
@@ -8969,6 +9421,12 @@
   "payments/sdk/psp-adapter.js": {
    "pins": [],
    "lifts": []
+  },
+  "payments/sdk/readiness.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/sdk-config-bindings.guard.test.js"
+   ]
   },
   "payments/sdk/record-token.js": {
    "pins": [],
@@ -9038,13 +9496,69 @@
    "pins": [],
    "lifts": []
   },
+  "payouts/dispute-core.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/payouts/dispute.test.js"
+   ]
+  },
+  "payouts/dispute-functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/dispute-model.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/dispute-photo.js": {
+   "pins": [],
+   "lifts": []
+  },
   "payouts/evidence-callables.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/fiscal-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/fiscal-worker.js": {
    "pins": [],
    "lifts": []
   },
   "payouts/functions.js": {
    "pins": [],
    "lifts": []
+  },
+  "payouts/held-reminder-function.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/held-reminder.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-access.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-core.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pagos-functions.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pay-calendar.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "payouts/pay-core.js": {
+   "pins": [],
+   "lifts": [
+    "xpizza-functions/ledger-writes.guard.test.js"
+   ]
   },
   "payouts/seal-function.js": {
    "pins": [],
@@ -9278,6 +9792,7 @@
      "file": "xpizza-functions/psweep-wiring.guard.test.js",
      "inverses": [
       "tools/d4-intake-inverse.js",
+      "tools/payouts-module-inverse.js",
       "tools/psweep-module-inverse.js"
      ]
     },
@@ -9286,6 +9801,12 @@
      "inverses": [
       "tools/d4-intake-inverse.js"
      ]
+    },
+    {
+     "file": "xpizza-functions/tools/payouts-module-inverse.js",
+     "inverses": [
+      "tools/payouts-module-inverse.js"
+     ]
     }
    ],
    "lifts": [
@@ -9293,7 +9814,8 @@
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/delivery/envlim-callers.guard.test.js",
     "xpizza-functions/extras-wiring.guard.test.js",
-    "xpizza-functions/ledger-writes.guard.test.js"
+    "xpizza-functions/ledger-writes.guard.test.js",
+    "xpizza-functions/order-creators.guard.test.js"
    ]
   },
   "pixelpay-hosted-webhook.js": {
@@ -9422,6 +9944,10 @@
    "lifts": [
     "xpizza-functions/portal/ops-helpers.guard.test.js"
    ]
+  },
+  "portal/sherpa-settings-core.js": {
+   "pins": [],
+   "lifts": []
   },
   "prep-stats.js": {
    "pins": [],

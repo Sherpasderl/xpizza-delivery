@@ -6,12 +6,15 @@
 const EXPECTED = {
   envio: [
     'access/membership.js',
+    'access/platform-admin.js',   // G6 S1: the ONE Sherpa-admin gate `admit`, moved out of delivery/pricing-admin-core.js unchanged (requires membership + writes-flag only, both already here)
     'access/writes-flag.js',
+    'admin/audit-proof.js',
     'avail-key.js',
     'availability-reset.js',
     'branches/branch-ops.js',
     'branches/branch-store.js',
     'branches/drafts.js',
+    'branches/id-claims.js',
     'branches/readiness-readers.js',
     'branches/rid-alloc.js',
     'brands/brand-model.js',
@@ -75,11 +78,13 @@ const EXPECTED = {
   marketing: [
     'access/membership.js',
     'access/writes-flag.js',
+    'admin/audit-proof.js',
     'avail-key.js',
     'availability-reset.js',
     'branches/branch-ops.js',
     'branches/branch-store.js',
     'branches/drafts.js',
+    'branches/id-claims.js',
     'branches/readiness-readers.js',
     'branches/rid-alloc.js',
     'brands/brand-model.js',

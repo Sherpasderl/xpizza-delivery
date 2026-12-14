@@ -14,6 +14,8 @@
 // credentials (the WHATSAPP_CREDENTIALS secret, C), hubs / hours / labels (identity, already data).
 const SCHEMA_VERSION = 1;
 const SECTIONS = ['whatsapp_copy', 'rewards', 'ready_time'];
+// the field names of the two fixed-shape sections (the ONE list: the validators below and the admin audit summary read it)
+const SECTION_FIELDS = { whatsapp_copy: ['items_emoji', 'ready_line', 'ack_emoji'], ready_time: ['cold_start_min', 'has_items_schema'] };
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max && !/[<>\u0000-\u001f\u007f]/.test(v);
 const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
@@ -22,7 +24,7 @@ const exact = (o, keys) => isObj(o) && Object.keys(o).length === keys.length && 
 function bad(path) { const e = new Error(`platform_config_invalid: ${path}`); e.code = 'platform_config_invalid'; return e; }
 
 function checkWhatsappCopy(w) {
-  if (!exact(w, ['items_emoji', 'ready_line', 'ack_emoji'])) throw bad('whatsapp_copy');
+  if (!exact(w, SECTION_FIELDS.whatsapp_copy)) throw bad('whatsapp_copy');
   if (!str(w.items_emoji, 1, 8)) throw bad('whatsapp_copy.items_emoji');
   if (!str(w.ready_line, 1, 120)) throw bad('whatsapp_copy.ready_line');
   if (!str(w.ack_emoji, 0, 8)) throw bad('whatsapp_copy.ack_emoji');
@@ -47,7 +49,7 @@ function checkRewards(r) {
   }
 }
 function checkReadyTime(t) {
-  if (!exact(t, ['cold_start_min', 'has_items_schema'])) throw bad('ready_time');
+  if (!exact(t, SECTION_FIELDS.ready_time)) throw bad('ready_time');
   if (!int(t.cold_start_min, 1, 180)) throw bad('ready_time.cold_start_min');
   if (typeof t.has_items_schema !== 'boolean') throw bad('ready_time.has_items_schema');
 }
@@ -71,4 +73,4 @@ function readKnownSections(f) {
   return { fields: validateFields(known), unknown: [...new Set(unknown)].sort() };
 }
 
-module.exports = { SCHEMA_VERSION, SECTIONS, validateFields, readKnownSections };
+module.exports = { SCHEMA_VERSION, SECTIONS, SECTION_FIELDS, validateFields, readKnownSections };

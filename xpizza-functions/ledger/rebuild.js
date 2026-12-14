@@ -5,7 +5,7 @@
 //                paid_at / refunded_at / voided_at / failed_at / uncertain_at / flagged_at ≥ now − 21 d (⇒ order_id), the OPEN set
 //                ledger/open, and orders extra_payment_review == true — every query on a declared .indexOn (S4); a numeric startAt also
 //                returns string / object values (RTDB value order), so each hit is re-checked as a safe-integer time
-//   per order    its sources (readSources) ⇒ S3 projectOrder at the S4 rate in effect at orders.created_at ⇒ REPLACE ledger/orders/{id}
+//   per order    its sources (readSources) ⇒ S3 projectOrder at the S4 rate in effect at alloc.created_at (the FROZEN snapshot time; S8b #621) ⇒ REPLACE ledger/orders/{id}
 //                whole + set / clear ledger/open/{id} in ONE multi-path update — skipped when inputs_hash is unchanged
 //   run record   ledger/run/{HN date} = { started_at, finished_at, attempt, stopped, counts } — counts and codes only
 //   cap          400 s of wall time, checked before each order ⇒ stopped: 'time_cap'; the 03:30 slot restarts FROM SCRATCH (the
@@ -61,15 +61,27 @@ function snapshotOf(alloc, sdk, order, attempts) {
   if (sdk && sdk.ledger) return sdk.ledger;
   const act = order && attempts[order.active_attempt_id];
   if (act && act.ledger) return act.ledger;
-  const all = [...new Map(Object.values(attempts).filter((a) => a && a.ledger).map((a) => [canon(a.ledger), a.ledger])).values()];
-  return all.length === 1 ? all[0] : null;
+  // S8b-L (PLAN r5 §2 R6, the ONE lifted rebuild.js hunk): attempts dedupe on their v1 ECONOMICS (`v` and `lines` stripped), so a v1 and a
+  // v2 attempt of the same money are ONE; the resolved snapshot keeps `lines` only when every deduped attempt carries the SAME lines —
+  // otherwise none (never an arbitrary pick). Different economics stay ambiguous ⇒ null.
+  const econ = (l) => { const { v, lines, ...rest } = l; return canon(rest); };   // eslint-disable-line no-unused-vars
+  const groups = Object.create(null);
+  for (const a of Object.values(attempts)) if (a && a.ledger) (groups[econ(a.ledger)] = groups[econ(a.ledger)] || []).push(a.ledger);
+  const keys = Object.keys(groups);
+  if (keys.length !== 1) return null;
+  const snaps = groups[keys[0]];
+  if (new Set(snaps.map((s) => canon(s.lines === undefined ? null : s.lines))).size === 1) return snaps[0];
+  const { lines, ...noLines } = snaps[0];   // eslint-disable-line no-unused-vars
+  return noLines;
 }
 
+const capped = (x) => { const o = obj(x); if (Object.keys(o).length > READ_CAP) throw Object.assign(new Error('read cap exceeded'), { code: 'read_cap' }); return o; };
+// the order's payment attempts: ONE bounded indexed query (readSources and frozenSnapshotOf's step 4 share it)
+const attemptsOf = async (db, orderId) => capped((await db.ref('payment_attempts').orderByChild('order_id').equalTo(orderId).limitToFirst(READ_CAP + 1).once('value')).val());
 async function readSources(db, orderId) {
   const v = async (p) => (await db.ref(p).once('value')).val();
   const order = await v(`orders/${orderId}`);
-  const capped = (x) => { const o = obj(x); if (Object.keys(o).length > READ_CAP) throw Object.assign(new Error('read cap exceeded'), { code: 'read_cap' }); return o; };
-  const attempts = capped((await db.ref('payment_attempts').orderByChild('order_id').equalTo(orderId).limitToFirst(READ_CAP + 1).once('value')).val());
+  const attempts = await attemptsOf(db, orderId);
   const refunds = {};
   for (const aid of Object.keys(attempts).sort()) Object.assign(refunds, capped((await db.ref('refund_attempts').orderByKey().startAt(`${aid}-`).endAt(`${aid}-`).limitToFirst(READ_CAP + 1).once('value')).val()));
   const sdk = order && order.payment_flow === 'sdk_auth_v1' ? await v(`payment_sdk/${orderId}`) : null;
@@ -81,12 +93,31 @@ async function readSources(db, orderId) {
   return { orderId, order, alloc, attempts: Object.keys(attempts).length ? attempts : null, sdk, refunds: Object.keys(refunds).length ? refunds : null, rewardState };
 }
 
+// U2 field 4 (advisor 12-08, option i) — the order's FROZEN snapshot for a READ path: THE SAME precedence as the seal (snapshotOf over what
+// readSources reads), fed LAZILY: ledger_alloc; else the order's two pointer LEAVES (payment_flow, active_attempt_id — never orders/{id}
+// whole, never a money field of it) and the ONE ledger leaf they name; only when none resolves, readSources' own bounded attempts query
+// (snapshotOf's step 4: the deduped attempts). Equal to snapshotOf(readSources(…)) in every case. leaf(path) = the caller's per-request read.
+async function frozenSnapshotOf(db, leaf, orderId) {
+  const alloc = await leaf(`ledger_alloc/${orderId}`);
+  if (alloc) return snapshotOf(alloc, null, null, {});
+  const flow = await leaf(`orders/${orderId}/payment_flow`);
+  const sdkLedger = flow === 'sdk_auth_v1' ? await leaf(`payment_sdk/${orderId}/ledger`) : null;
+  if (sdkLedger) return snapshotOf(null, { ledger: sdkLedger }, null, {});
+  const aid = await leaf(`orders/${orderId}/active_attempt_id`);
+  // Codex #766 P2-1: the pointer is editable — the seal sees ONLY attempts whose order_id is this order (attemptsOf), so the active
+  // attempt is accepted only when its own order_id leaf names this order; else fall through, as the seal does
+  const bound = typeof aid === 'string' && aid ? (await leaf(`payment_attempts/${aid}/order_id`)) === orderId : false;
+  const actLedger = bound ? await leaf(`payment_attempts/${aid}/ledger`) : null;
+  if (actLedger) return snapshotOf(null, null, { active_attempt_id: aid }, { [aid]: { ledger: actLedger } });
+  return snapshotOf(null, null, { active_attempt_id: aid }, await attemptsOf(db, orderId));
+}
+
 // one order ⇒ 'written' | 'unchanged', and its status
 async function rebuildOrder(db, orderId, { settings, now }) {
   const src = await readSources(db, orderId);
   // the restaurant is the SNAPSHOT's (ruling 11-29, Codex #511): orders/{id}.restaurant_id is editable and never picks a rate. No snapshot
   // restaurant ⇒ no rate — such an order is quarantined with zero journals (rateAt refuses a non-id)
-  const rate = src.order ? CR.rateAt(settings, src.alloc && src.alloc.rid, src.order.created_at) : null;
+  const rate = src.order ? CR.rateAt(settings, src.alloc && src.alloc.rid, src.alloc && src.alloc.created_at) : null;
   const rateBp = rate ? rate.bp : null;
   const hash = crypto.createHash('sha256').update(canon({ code: CODE_HASH, src, rateBp })).digest('hex');
   const r = PJ.projectOrder(src, { rateBp });
@@ -155,4 +186,4 @@ async function runNightly({ db, clock }, { slot }) {
   return { outcome: recorded ? 'finished' : outcome === 'time_cap' ? 'time_cap' : 'error', counts };
 }
 
-module.exports = { STALE_MS, READ_CAP, runNightly, rebuildOrder, readSources, touchedSet, snapshotOf, hnDate, errCode, WINDOW_MS, CAP_MS, ALERT_TYPE, ORDER_TIMES, ATTEMPT_TIMES };
+module.exports = { STALE_MS, READ_CAP, runNightly, rebuildOrder, readSources, touchedSet, snapshotOf, frozenSnapshotOf, attemptsOf, hnDate, errCode, WINDOW_MS, CAP_MS, ALERT_TYPE, ORDER_TIMES, ATTEMPT_TIMES };

@@ -59,6 +59,9 @@ function planEntry(log, { rid, payee, from }, now) {
     const cur = payeeAt(log, rid, from);
     if ((cur ? cur.payee : null) === payee) refusals.push('no_change');
     if (entriesOf(log).some((e) => e.rid === rid && e.from === from)) refusals.push('same_instant');
+    // owner 12-08 «A branch cannot be represented by another company»: a rid that EVER named a payee (any entry, scheduled ones included)
+    // never names another — a retirement and a reopen to the SAME payee stay allowed; a branch that moves company onboards as a NEW restaurant
+    if (payee !== null && entriesOf(log).some((e) => e.rid === rid && e.payee !== null && e.payee !== payee)) refusals.push('onboard_as_new_restaurant');
   }
   const stored = payee === null ? { rid, retired: true, from } : { rid, payee, from };
   return { stored, refusals };

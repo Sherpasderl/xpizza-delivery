@@ -120,6 +120,22 @@ const appOrder = (oid) => ({ orderId: oid, items: [{ qty: 1, description: 'Pizza
     assert.deepStrictEqual([r.created, JSON.stringify(await get(`restaurants/${RID}/factura_config`))], [false, before], '🔴 MFE-SEED: the seed refuses an existing config (manual records + the counter survive)');
     ok('MFE-SEED: seed_factura_config refuses an existing factura_config, byte-identical');
   }
+  {
+    // MFE-LINES: a multi-line issue → the snapshot record → the printable copy, on the real emulator
+    await reset();
+    const lines = [{ qty: 20, description: 'Pizza Pepperoni Congelada', unit_cents: 20924 }, { qty: 10, description: 'Pizza Margarita Congelada', unit_cents: 21967 }];
+    const r = await MF.issueManual(db, { rid: RID, opId: 'mf_11e5000000000001', payload: { concept: '', customer_name: 'Grupo Acre S.A. de C.V.', rtn: '08019013585850', total_cents: 733873, lines }, issuedBy: 'owner', now: NOW });
+    assert.deepStrictEqual([r.ok, r.numero], [true, 42], `🔴 MFE-LINES: a multi-line issue succeeds (${JSON.stringify(r)})`);
+    const auth = await get(`restaurants/${RID}/factura_config/manual/mf_11e5000000000001`);
+    assert.deepStrictEqual(auth.record.items.map((it) => [it.qty, it.description, it.base_cents]), [[20, 'Pizza Pepperoni Congelada', 418480], [10, 'Pizza Margarita Congelada', 219670]], '🔴 MFE-LINES: the issued record carries the exact per-line bases');
+    assert.deepStrictEqual([auth.record.subtotal_cents, auth.record.isv_total_cents, auth.record.total_cents], [638150, 95723, 733873], '🔴 MFE-LINES: base / ISV / total on the record');
+    const copy = await get(`facturas/${RID}/manual~mf_11e5000000000001`);
+    assert.deepStrictEqual(copy, { ...auth.record, void: false }, '🔴 MFE-LINES: the printable copy IS the multi-line snapshot');
+    const { layoutFactura } = require('../../xpizza-factura/src/renderer');
+    const text = layoutFactura(copy).join('\n');
+    assert.ok(text.includes('Pizza Pepperoni Congelada') && text.includes('Pizza Margarita Congelada') && text.includes('7,338.73'), '🔴 MFE-LINES: the copy renders every line + the total on the printable document');
+    ok('MFE-LINES: a multi-line issue persists the exact-base record; the printable copy = the snapshot and renders every line');
+  }
   FINISHED = true;
   console.log(`manual-factura(emulator): OK (${n})`);
   process.exit(0);

@@ -193,7 +193,7 @@ const plan = (db, xs, extra = {}) => SC.planStatement({ payee: PAYEE, week: W, c
     assert.strictEqual(await tx((o) => SC.claimTx({ attemptId: 'a0', week: W2, firstWeek: W, now }, o)), 'not_next', '🔴 HEAD: only the next week can be claimed');
     assert.strictEqual(await tx((o) => SC.claimTx({ attemptId: 'a1', week: W, firstWeek: W, now }, o)), 'claimed_by_me');
     assert.strictEqual(await tx((o) => SC.claimTx({ attemptId: 'a2', week: W, firstWeek: W, now }, o)), 'claimed', '🔴 HEAD: one live claim');
-    const b1 = SC.buildBundle({ payee: PAYEE, week: W, attemptRef: { attempt_id: 'a1' }, inputs: SC.inputsOf({ payee: PAYEE, week: W, cut, orders: [inputOf(db, 'C1', cut)] }), plan: p1, prior: SC.priorOf(db.getAt(node)) });
+    const b1 = SC.buildBundle({ payee: PAYEE, week: W, attemptRef: { attempt_id: 'a1' }, inputs: SC.inputsOf({ payee: PAYEE, week: W, cut, orders: [inputOf(db, 'C1', cut)] }), plan: p1, prior: SC.priorOf(db.getAt(node)), fiscal: SC.planManifest({ plan: p1, payee: PAYEE, week: W }) });   // S8b: the manifest is a required input
     assert.strictEqual(await tx((o) => SC.commitTx({ attemptId: 'a1', week: W, buildId: 'b1', bundle: b1, now }, o)), 'committed', '🔴 HEAD: the first commit');
     assert.deepStrictEqual([db.getAt(`${node}/ckpt_rev`), db.getAt(`${node}/chain/${W}/build_id`), db.getAt(`${node}/claim`)], [1, 'b1', null], 'chain[W] appended, the claim cleared');
     await tx((o) => SC.claimTx({ attemptId: 'a3', week: W, firstWeek: W, now }, o));
@@ -209,7 +209,7 @@ const plan = (db, xs, extra = {}) => SC.planStatement({ payee: PAYEE, week: W, c
   await cell('DIGEST + WINDOW: the same inputs ⇒ the same bundle digest; a changed projection ⇒ a different input digest; a non-integer amount is refused; the seal window overlaps the previous seal by 10 min (cutover: from live_from)', async () => {
     const { c, db } = await world(); await cashOrder(db, c, 'C1'); const cut = c.t + H;
     const xs = [inputOf(db, 'C1', cut)]; const p = plan(db, xs, { cut });
-    const mk = (orders) => SC.buildBundle({ payee: PAYEE, week: W, attemptRef: { attempt_id: 'a1' }, inputs: SC.inputsOf({ payee: PAYEE, week: W, cut, orders }), plan: p, prior: null });
+    const mk = (orders) => SC.buildBundle({ payee: PAYEE, week: W, attemptRef: { attempt_id: 'a1' }, inputs: SC.inputsOf({ payee: PAYEE, week: W, cut, orders }), plan: p, prior: null, fiscal: SC.planManifest({ plan: p, payee: PAYEE, week: W }) });
     assert.strictEqual(mk(xs).digest, mk(xs).digest, 'deterministic');
     assert.notStrictEqual(mk([{ ...xs[0], proj: { ...xs[0].proj, inputs_hash: 'x' } }]).input_digest, mk(xs).input_digest, '🔴 DIGEST: the projection is in the input');
     assert.throws(() => SC.norm({ a: 1.5 }), /non-integer/, 'integers only');

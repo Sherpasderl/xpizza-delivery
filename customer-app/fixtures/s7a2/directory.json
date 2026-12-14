@@ -1,9 +1,9 @@
 {
   "source": {
-    "commit": "31f05c8a40c35fe0c442be8839593954c3afc8b1",
+    "commit": "2560383bc79a4675d84b134681380a9a75e48388",
     "blobs": {
-      "directory/directory.js": "b4be099618835c502838a2600c0807be9c956e08",
-      "directory/directory-deps.js": "3fe20428ce5acf66784ebe1688f10397c65e13cb",
+      "directory/directory.js": "ccdd0507fc3bb59ee1cdaf070bee0dd28b25d69c",
+      "directory/directory-deps.js": "1bf635659c96ac85628edb99ac327d90737f2ecd",
       "directory/presentation-shape.js": "efb6bae1ba6bf6896fc6186324c12d699a18c088",
       "directory/platform-config.js": "2cb1bcd6fe8136012c67360de4f4aa7a5d515cfe",
       "schedule/schedule-only.js": "2d22fae620360e404e2f456b707f93e815dea22e",
@@ -11,8 +11,8 @@
       "tools/seed-presentation.js": "f2a9ef8f99210151660b841ad933af3b51b1e329",
       "seed_identity.js": "e9375ee4c0cd5e555742e73b716f8550ecd85e8b",
       "directory/pricing-view.js": "16921f7cdd6a7cc176eb79d5ea405fa8f16179a7",
-      "delivery/pricing-admin-core.js": "2d513e8d4f9946d2d9515ed6292ec12a464ab7d7",
-      "delivery/delivery-wire.js": "272d3f65fcd3d2039d9233e6bb4962baa7fa4d1f",
+      "delivery/pricing-admin-core.js": "02fa6a61e28f142f0306b4543664cbc2138eceb8",
+      "delivery/delivery-wire.js": "8b55cc254dc524de254b5c0b731cc0b8611771f8",
       "delivery/delivery-pricing.js": "8bceee480197ae6ac609446e62ff1d73dcebb10e"
     }
   },
@@ -522,7 +522,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "not_modified": {
@@ -788,7 +789,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "partial_unavailable": {
@@ -951,7 +953,8 @@
         ],
         "unavailable": [
           "la_musa"
-        ]
+        ],
+        "server_now": 1792526400000
       }
     },
     "zero": {
@@ -1006,7 +1009,8 @@
           }
         },
         "restaurants": [],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "unavailable_503": {
@@ -1181,7 +1185,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "five_stores": {
@@ -1742,7 +1747,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "fee_none": {
@@ -1996,7 +2002,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "promo_free_counterfactual": {
@@ -2260,7 +2267,8 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     },
     "complete_writer_raw": {
@@ -2522,9 +2530,10 @@
             ]
           }
         ],
-        "unavailable": []
+        "unavailable": [],
+        "server_now": 1792526400000
       }
     }
   },
-  "scenarios_sha256": "44ea87daabfee6e5f7f6f2f5d7fec8ff378048ba090a0c63a5fa1196a8c52eeb"
+  "scenarios_sha256": "6dee62d3059928bd26d248c806694b3588e20517bc16b9f20137cc1b2490e2a7"
 }

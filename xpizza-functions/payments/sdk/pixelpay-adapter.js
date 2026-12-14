@@ -11,6 +11,7 @@ const PP = require('../../pixelpay');
 const DEADLINE_MS = 15000;
 const MODES = Object.freeze(['sandbox', 'production']);
 const NAMESPACES = Object.freeze(['prod', 'staging', 'sandbox']);
+const PAIRS = Object.freeze({ production: ['prod'], sandbox: ['sandbox', 'staging'] });
 const CONFIG_KEYS = Object.freeze(['mode', 'namespace', 'endpoint', 'app_url', 'key_id', 'auth_hash', 'secret', 'merchant_email', 'gw_token']);
 const VOID_REASON = 'sherpa_cancel_hold';
 
@@ -54,6 +55,7 @@ function parseConfig(raw) {
   const keys = Object.keys(c);
   if (keys.length !== CONFIG_KEYS.length || !CONFIG_KEYS.every((k) => keys.includes(k))) return null;
   if (!MODES.includes(c.mode) || !NAMESPACES.includes(c.namespace)) return null;
+  if (!(PAIRS[c.mode] || []).includes(c.namespace)) return null;   // S-1 (PLAN-capp-S1-admission r4 §2.4.2): production ⇔ prod; sandbox ⇔ sandbox | staging
   for (const k of ['endpoint', 'app_url', 'key_id', 'auth_hash', 'secret', 'merchant_email']) if (!isStr(c[k])) return null;
   if (c.gw_token !== null && !isStr(c.gw_token)) return null;
   let u; try { u = new URL(c.endpoint); } catch (_) { return null; }

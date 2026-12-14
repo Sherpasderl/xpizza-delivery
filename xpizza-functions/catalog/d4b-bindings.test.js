@@ -10,7 +10,7 @@ const SECRET = process.env.QUOTE_TOKEN_SECRET;
 const F = require('../test/d4b-legacy-fixtures');
 const GOLDEN = require('./d4b-legacy-hashes.golden.json');
 const CALLSEQ = require('./d4b-callseq.golden.json');
-const { preExclusiveClaim, prePendingSweep } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
+const { preExclusiveClaim, prePendingSweep, preOneClock } = require('./_hosted-claim-delta');   // the declared exclusive-claim delta (FINDING-hosted-charge-recover-race)
 const CB = require('./canonical-binding');
 const { createPricingResolver } = require('./pricing-tables');
 const { signQuoteToken, normalizeCartForFingerprint, cartFingerprint } = require('../quote-token');
@@ -51,6 +51,40 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
 
 (async () => {
   for (const rid of F.RIDS) for (const o of contextFor(rid).objects) assert.notStrictEqual(o.canonicalId, o.legacyKey);
+
+  // ── OC-DELTA-STRICT (payouts one-clock, advisor 12-09): the ONE shared one-clock delta maps ONLY a proven one-clock created_at ──
+  {
+    const DL = require('./_hosted-claim-delta'); const SV = () => ({ '.sv': 'timestamp' }); const N = NOW;
+    // tree form: the create's created_at (=== now, === its attempt's hosted_created_at) is dropped, and NOTHING else
+    const tree = (ca, hca) => ({ calls: ['c'], data: { orders: { o1: { total_cents: 1, payment_fingerprint: 'fp', active_attempt_id: 'a1', created_at: ca } }, payment_attempts: { a1: { hosted_created_at: hca } } } });
+    const c1 = {};
+    assert.deepStrictEqual(DL.preOneClock('hosted.t', tree(N, N), N, c1), { calls: ['c'], data: { orders: { o1: { total_cents: 1, payment_fingerprint: 'fp', active_attempt_id: 'a1' } }, payment_attempts: { a1: { hosted_created_at: N } } } }, '🔴 OC-DELTA-STRICT: tree form drops ONLY created_at');
+    assert.deepStrictEqual(c1, { oneClockByLabel: { 'hosted.t': 1 } }, '🔴 OC-DELTA-STRICT: tree form counts its drop');
+    const c2 = {};
+    assert.deepStrictEqual(DL.preOneClock('hosted.t', tree(N + 1, N), N, c2), tree(N + 1, N), '🔴 OC-DELTA-STRICT: a second clock (created_at !== now) is never mapped');
+    assert.deepStrictEqual(DL.preOneClock('hosted.t', tree(SV(), N), N, c2), tree(SV(), N), '🔴 OC-DELTA-STRICT: a sentinel is never mapped');
+    assert.deepStrictEqual(DL.preOneClock('cash.t', tree(N, N), N, c2), tree(N, N), '🔴 OC-DELTA-STRICT: a non-hosted label is never mapped');
+    assert.deepStrictEqual(c2, {}, '🔴 OC-DELTA-STRICT: nothing counted when nothing is mapped');
+    assert.throws(() => DL.preOneClock('hosted.t', tree(N, N - 1), N, {}), /OC|one-clock/, '🔴 OC-DELTA-STRICT: proof — created_at !== the attempt\'s hosted_created_at throws');
+    // writes form (applied to the BASELINE): the sentinel + its ledger commit copy + its stored-time copies → now; later markers move down by one
+    const trace = (one) => ({ out: [{ status: 200, body: { t: one ? '<TS:stored:2>' : '<TS:stored:3>' }, writes: [
+      { op: 'read', path: 'x', value: 1 },
+      { op: 'transaction', path: 'rate/r', value: { window: SV() } },
+      { op: 'transaction', path: 'orders/o1', value: { total_cents: 1, payment_fingerprint: 'fp', created_at: one ? N : SV(), active_attempt_id: 'a1' } },
+      { op: 'transaction', path: 'payment_attempts/a1', value: { hosted_created_at: N, ledger: { created_at: one ? N : '<TS:commit:2>', v: 1 } } },
+      { op: 'read', path: 'orders/o1/created_at', value: one ? N : '<TS:stored:2>' },
+      { op: 'set', path: 'later', value: { s: SV(), at: one ? '<TS:stored:2>' : '<TS:stored:3>', first: '<TS:stored:1>' } }] }] });
+    const c3 = {};
+    assert.deepStrictEqual(DL.preOneClockWrites('hosted.w', trace(false), trace(true), N, c3), trace(true), '🔴 OC-DELTA-STRICT: writes form maps ONLY the sentinel and its derived copies (every other value byte-equal)');
+    assert.deepStrictEqual(c3, { oneClockByLabel: { 'hosted.w': 1 } }, '🔴 OC-DELTA-STRICT: writes form counts its mapping');
+    const second = trace(true); second.out[0].writes[2].value.created_at = N + 1;
+    const c4 = {};
+    assert.deepStrictEqual(DL.preOneClockWrites('hosted.w', trace(false), second, N, c4), trace(false), '🔴 OC-DELTA-STRICT: writes form — a second clock leaves the baseline untouched (stays red)');
+    assert.deepStrictEqual(c4, {}, '🔴 OC-DELTA-STRICT: writes form counts nothing unmapped');
+    const noSv = trace(false); noSv.out[0].writes[2].value.created_at = N;
+    assert.throws(() => DL.preOneClockWrites('hosted.w', noSv, trace(true), N, {}), /one-clock/, '🔴 OC-DELTA-STRICT: writes form — the baseline must hold the sentinel at that exact write');
+  }
+  ok('OC-DELTA-STRICT: the one-clock delta maps ONLY created_at === now with its proof (tree: dropped; trace: sentinel + derived copies → now, later markers renumbered); a second clock, a sentinel, a non-hosted label or a failed proof is never mapped');
 
   // ── 1. STRUCTURAL GOLDEN: a canonical projection = the legacy structure with ONLY the keys substituted ──────
   for (const rid of F.RIDS) {
@@ -351,8 +385,9 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   const cur = Object.fromEntries(await callseqScenarios({ hosted, direct, reserve, REDEMPTION_CONFIG_VERSION }));
   assert.strictEqual(Object.keys(CALLSEQ.scenarios).length, 13);
   const claimDelta = { n: 0 };
-  for (const [k, want] of Object.entries(CALLSEQ.scenarios)) assert.deepStrictEqual(JSON.parse(JSON.stringify(preExclusiveClaim(k, prePendingSweep(k, cur[k], claimDelta), claimDelta))), want, `🔴 ${k}: the legacy read/transaction sequence, result or stored data changed`);
+  for (const [k, want] of Object.entries(CALLSEQ.scenarios)) assert.deepStrictEqual(JSON.parse(JSON.stringify(preExclusiveClaim(k, prePendingSweep(k, preOneClock(k, cur[k], NOW, claimDelta), claimDelta), claimDelta))), want, `🔴 ${k}: the legacy read/transaction sequence, result or stored data changed`);
   assert.deepStrictEqual(claimDelta.byLabel, { 'hosted.acquire.create': 1, 'hosted.acquire.no_fp_install': 1 }, `the exclusive-claim delta is PINNED per scenario (got ${JSON.stringify(claimDelta.byLabel)})`);
+  assert.deepStrictEqual(claimDelta.oneClockByLabel, { 'hosted.acquire.create': 1 }, `the one-clock delta (created_at = the request now, payouts one-clock 12-08) is PINNED: the hosted creates only, never an install / rotate / recover (got ${JSON.stringify(claimDelta.oneClockByLabel)})`);
   assert.deepStrictEqual(claimDelta.pointerByLabel, { 'hosted.acquire.no_fp_install': 1 }, `the pointer-time delta (active_attempt_at, Codex #192 P2-2) is PINNED: install only here (got ${JSON.stringify(claimDelta.pointerByLabel)})`);
   assert.ok(CALLSEQ.scenarios['reserve.released_re_reserve'].data.user_rewards.u1.x_pizza.reservations.o1.fp_format === undefined, 'premise — a legacy re-reserve writes no tag');
   ok('call-sequence golden: 13 legacy scenarios (hosted acquire/classify, direct acquire, reserve fresh/reused/re-reserve/conflict) perform the SAME ordered reads, transactions and writes, return the same results and leave the same data as the 717f97e modules');

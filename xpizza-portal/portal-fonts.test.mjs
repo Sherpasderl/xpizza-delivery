@@ -198,5 +198,6 @@ test('the font-family literals outside the tokens are EXACTLY the preview card\'
     ['.phoname', "'DM Sans',system-ui,sans-serif"],
     ['.phoname.phoh', "'Playfair Display',Georgia,serif"],
     ['.phoprice', "'DM Sans',system-ui,sans-serif"],
-  ], '🔴 the only literal families: the preview card (the customer page\'s type) and the section ids');
+    ['.rs .rs-mono', 'ui-monospace,SFMono-Regular,Menlo,monospace'],   // G6 «Restaurantes»: the brand id, same purpose as .secnmid (advisor 12-04)
+  ], '🔴 the only literal families: the preview card (the customer page\'s type), the section ids and the brand id');
 });

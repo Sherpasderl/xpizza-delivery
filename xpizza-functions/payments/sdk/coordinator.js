@@ -19,12 +19,18 @@ const enrol = (deps, orderId) => deps.db.ref(`payment_sdk_due/${orderId}`).set(d
 const isSdk = (order) => !!order && order.payment_flow === 'sdk_auth_v1';
 const isTerminalOrder = (order) => !!order && R.TERMINAL.includes(order.status);
 
-// A deterministic, create-once alert (never duplicated by retries or sweeps).
-async function alertOnce(deps, kind, orderId, detail, suffix) {
-  const key = `sdkpay_${kind}_${orderId}${suffix ? `_${suffix}` : ''}`;
+// A deterministic, create-once alert (never duplicated by retries or sweeps), keyed by its SUBJECT: dispatcher_alerts/sdkpay_{kind}_{subject}
+// = { type: 'payment_sdk_' + kind, detail, created_at } — written once, kept until a person deletes it; the write is awaited, a failure
+// swallowed (best-effort). S-1 (PLAN-capp-S1-admission r4 §2.5.3, #664-5): the subject need not be an order (the config alert's is its
+// reason); alertOnce is its per-order form, its keys and records unchanged.
+async function alertSubjectOnce(deps, kind, subject, detail) {
+  const key = `sdkpay_${kind}_${subject}`;
   try {
-    await deps.db.ref(`dispatcher_alerts/${key}`).transaction((cur) => (cur == null ? { type: `payment_sdk_${kind}`, detail: { orderId, ...(detail || {}) }, created_at: deps.clock() } : undefined));
+    await deps.db.ref(`dispatcher_alerts/${key}`).transaction((cur) => (cur == null ? { type: `payment_sdk_${kind}`, detail: { ...(detail || {}) }, created_at: deps.clock() } : undefined));
   } catch (_) { /* best-effort: the record still carries the condition and the sweeper re-raises it */ }
+}
+async function alertOnce(deps, kind, orderId, detail, suffix) {
+  return alertSubjectOnce(deps, kind, `${orderId}${suffix ? `_${suffix}` : ''}`, { orderId, ...(detail || {}) });
 }
 
 // A present decision marker of the wrong shape (Codex r1 #1) is never acted on: the record locks for a person, once alerted.
@@ -135,7 +141,7 @@ const originalEnded = (l) => l.kind !== 'original' || l.state === 'declined' || 
 const deadlineOf = (order, rec) => (order && Number.isFinite(order.pay_deadline_at) ? order.pay_deadline_at : rec && Number.isFinite(rec.ttl_at) ? rec.ttl_at : null);
 const payerOf = (order) => ({ name: typeof order.customer_name === 'string' && order.customer_name ? order.customer_name : 'Cliente', email: typeof order.customer_email === 'string' && order.customer_email ? order.customer_email : null });
 
-async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, authentication_identifier = null, card = null }) {
+async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, authentication_identifier = null, card = null, lines = null }) {
   const now = deps.clock();
   if (!R.isCentsInt(amount_cents) || amount_cents <= 0 || typeof token !== 'string' || !token) return { outcome: 'refused', reason: 'bad_input' };
   if (typeof attempt_id !== 'string' || !ATTEMPT_RE.test(attempt_id)) return { outcome: 'refused', reason: 'bad_attempt' };
@@ -165,7 +171,7 @@ async function placeOriginal(deps, { orderId, attempt_id, token, amount_cents, a
   // — no added sequential round trip on checkout (token-null TN-LATENCY) — after enrol (an orphan always has a due entry to sweep it).
   // The stash is STARTED before the create and awaited after it; a failure of either stops the claim (its error is captured, never lost)
   const stashed = T.stashToken(deps.db, orderId, attempt_id, token, order.customer_uid).then((r) => ({ r }), (err) => ({ err }));   // started now, awaited after the create
-  await R.createRecord(deps.db, orderId, { flow: 'sdk_auth_v1', phase: 'open', committed_revision: 0, fulfillment_total_cents: amount_cents, created_at: now, ttl_at: deadline != null ? deadline : now + R.TTL_MS, ledger: require('../../ledger/alloc-snapshot').snapshotOf(order, require('../../ledger/alloc-snapshot').modeOf({ sdk: true, clientHdr: { app: null, deployment: 'orders-app' } })) });
+  await R.createRecord(deps.db, orderId, { flow: 'sdk_auth_v1', phase: 'open', committed_revision: 0, fulfillment_total_cents: amount_cents, created_at: now, ttl_at: deadline != null ? deadline : now + R.TTL_MS, ledger: require('../../ledger/alloc-snapshot').snapshotOf(order, require('../../ledger/alloc-snapshot').modeOf({ sdk: true, clientHdr: { app: null, deployment: 'orders-app' } }), lines) });
   { const st = await stashed; if (st.err) throw st.err; if (st.r === 'conflict') return { outcome: 'refused', reason: 'attempt_token_conflict' }; }   // the write-ahead has landed before the claim CAS (or the claim never runs); a same-id request with a DIFFERENT token never claims (Codex #158 F1)
 
   const ref = ppRef(deps.ppNamespace || 'unconfigured', orderId, attempt_id);
@@ -729,4 +735,4 @@ async function trackExpiry(deps, orderId) {
   }
 }
 
-module.exports = { safeToSwitch, decidePlacement, ppRef, consumeFulfilledRedemption, markerGuard, sweepPendingRoles, trackExpiry, cancelSdkOrder, expirePending, placeOriginal, reconcileSdkOps, settleTerminal, openObligations, completeObligation, requestDecrease, recordConsent, applyIncrease, recoverProjection, classifyLostProposals, voidSurplus, readOrder, readRecord, alertOnce, RECONCILE_AFTER_MS, CONSENT_WINDOW_MS };
+module.exports = { alertSubjectOnce, safeToSwitch, decidePlacement, ppRef, consumeFulfilledRedemption, markerGuard, sweepPendingRoles, trackExpiry, cancelSdkOrder, expirePending, placeOriginal, reconcileSdkOps, settleTerminal, openObligations, completeObligation, requestDecrease, recordConsent, applyIncrease, recoverProjection, classifyLostProposals, voidSurplus, readOrder, readRecord, alertOnce, RECONCILE_AFTER_MS, CONSENT_WINDOW_MS };

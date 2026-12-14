@@ -1291,7 +1291,7 @@ createOrderApp.all('*', async (req, res) => {
        reason: bind what the order was agreed against to the order itself. */
     if (quoteProvenance) heldUpdates[`orders/${orderId}`].quote = quoteProvenance;
     require('./marketing/audience-place').stampCash(heldUpdates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update
+    heldUpdates[LA().allocPath(orderId)] = LA().snapshotOf(heldUpdates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: heldUpdates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(heldUpdates, await require('./delivery-pin').pinUpdatesFor(db, orderId, heldUpdates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the held order's own multi-path update
     try {
       await db.ref().update(heldUpdates);
       console.log(`createOrder: HELD scheduled ${orderType} order ${orderId} for ${scheduledForRaw} (release ${releaseAt})`);
@@ -1340,7 +1340,7 @@ createOrderApp.all('*', async (req, res) => {
      reason: bind what the order was agreed against to the order itself. */
   if (quoteProvenance) updates[`orders/${orderId}`].quote = quoteProvenance;
   require('./marketing/audience-place').stampCash(updates, orderId, dq, Date.now());   // offer-audience: the signed codes + the deadline index, same update
-  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update
+  updates[LA().allocPath(orderId)] = LA().snapshotOf(updates[`orders/${orderId}`], LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: updates[`orders/${orderId}`], body, restaurantId, tables: pricingTables })); Object.assign(updates, await require('./delivery-pin').pinUpdatesFor(db, orderId, updates[LA().allocPath(orderId)], { owner_uid: customer_uid, now: Date.now() }));   // LEDGER S1: rides the order's own multi-path update
 
   try {
     await db.ref().update(updates);
@@ -1620,11 +1620,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       customer_uid = await Promise.race([
         (async () => {
           const dec = await getAuth().verifyIdToken(idTok);
-          if (dec && dec.customer === true && dec.uid) {
-            const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
-            return require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
-          }
-          return null;
+          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)
         })(),
         new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment
       ]);
@@ -1667,7 +1663,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   if (SDK_MODE) {   // D4 §A2 B2: the bound-reuse probe is never an SDK path (B1 refused redeem); a KNOWN attempt of THIS caller answers and returns, before any gate, reserve or claim; then the pre-write admit (scheduled / the card flag)
     const sdkDeps = require('./payments/sdk/deps').productionDeps(db); const SDKI = require('./payments/sdk/intake'); const sf = SCHED.normalizeScheduledFor(body.scheduled_for);
     const b2 = (await SDKI.replay(sdkDeps, { orderId, attemptId: body.attempt_id, uid: customer_uid, guestPhoneHash: cappGuest && cappGuest.guest ? cappGuest.guest.phone_hash : null }))
-      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null }));
+      || (await SDKI.admit(sdkDeps, { restaurantId, scheduledFor: Number.isFinite(sf) ? sf : null, uid: customer_uid }));   // S-1: the SAME eligible identity
     if (b2) return res.status(b2.status).json(b2.body);
   }
   // Read-only reuse probe (#3): config is read ONLY when creating a fresh pending order, so a
@@ -2247,7 +2243,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     const fin = await require('./payments/sdk/finish').finishSdk(require('./payments/sdk/deps').productionDeps(db), {
       orderId, kind: customer_uid ? 'member' : 'guest', uid: customer_uid, guestPhoneHash: cappGuest && cappGuest.guest ? cappGuest.guest.phone_hash : null,
       attemptId: body.attempt_id, card: body.card, replacesOrderId: body.replaces_order_id == null ? null : body.replaces_order_id,
-      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs,
+      pendingOrderRecord, fingerprint, tipCents: TIP.ofBody(body), nowTs, lines: require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables }),   // S8b-L: THIS request's priced lines
       flags: { controlRefuseFresh: controlArmed !== null, menuRefuseFresh: menuArmed, choiceRefuseFresh: choiceArmed, extrasRefuseFresh: extrasArmed, cartBlocked, refuseFresh: floorBelow, payerRefuseFresh: false },
       runGate: (recordedTotalCents) => runGate(recordedTotalCents, async () => {}),   // no hold to release (§A00)
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
@@ -2264,7 +2260,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       /* a1:begin card-acquire-binding */
       { a8Fp: () => a8FingerprintC, fresh: cardTextVersion }, TIP.ofBody(body), PE.unconfigured(body, process.env), (o) => DW.deliveryResumeRefusal(db, o, dpP),   // PLAN-A A8a: the a8 candidate (compared only against an 'a8' record) + this request's fresh version
       /* a1:end card-acquire-binding */
-      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr })),   // LEDGER S1: rides the exclusive payment_attempts claim
+      LA().snapshotOf(pendingOrderRecord, LA().modeOf({ body, clientHdr }), require('./ledger/alloc-lines').linesFor({ record: pendingOrderRecord, body, restaurantId, tables: pricingTables })),   // LEDGER S1: rides the exclusive payment_attempts claim (+ S8b-L lines)
     );   // P-SELFUPDATE §5 (2): refuseFresh; D4-c4: the race guard; add-product A: the menu guard; per-product extras: the extras guard
     /* extras:end card-acquire */
   } catch (e) {
@@ -4801,6 +4797,8 @@ exports.rebuildLedgerNightly = require('./ledger/functions').rebuildLedgerNightl
 exports.recordCashHandoff = require('./payouts/functions').recordCashHandoff; exports.myPendingCardConfirms = require('./payouts/functions').myPendingCardConfirms; exports.correctCardConfirm = require('./payouts/functions').correctCardConfirm; exports.deriveEvidence = require('./payouts/functions').deriveEvidence;   // PAYOUTS S3: the evidence layer (payouts/functions.js)
 
 exports.payoutSealRun = require('./payouts/seal-function').payoutSealRun;   // PAYOUTS S5: the weekly seal (payouts/seal-function.js)
+exports.payoutFiscalIssue = require('./payouts/fiscal-function').payoutFiscalIssue;   // PAYOUTS S8b: the fiscal issue worker (payouts/fiscal-function.js; inert until S8c)
+exports.payoutHeldReminder = require('./payouts/held-reminder-function').payoutHeldReminder;   // PAYOUTS S7 §2.7: the daily held/confirming batch reminder (payouts/held-reminder-function.js)
 // clearTrackerMirrorOnDone (Phase A) — when an order leaves 'out_for_delivery' (delivered/cancelled/etc.),
 // null its public tracking node's live-driver fields so no stale location lingers (privacy + hygiene). The
 // ingest mirror only WRITES while out_for_delivery; this is the paired CLEAR. Idempotent, best-effort.
@@ -4830,6 +4828,16 @@ exports.clearTrackerMirrorOnDone = onValueWritten(
     });
   }
 );
+const PAGOS = require('./payouts/pagos-functions'); exports.pagosAccess = PAGOS.pagosAccess; exports.getPagos = PAGOS.getPagos; exports.getStatement = PAGOS.getStatement; exports.getStatementOrders = PAGOS.getStatementOrders; exports.getPagosOrder = PAGOS.getPagosOrder; exports.getFiscalDoc = PAGOS.getFiscalDoc;   // PAYOUTS S11 + S8b: the portal Pagos reads (payouts/pagos-functions.js)
+// PAYOUTS S10 (PLAN-payouts-s10-FINAL): the disputes endpoints + the 10-min worker (payouts/dispute-functions.js; deploy AFTER the rules)
+const DISPUTES = require('./payouts/dispute-functions').makeDisputeHandlers({ checkRateLimit }); const DISPUTE_OPTS = require('./payouts/dispute-functions').OPTS;
+exports.openDispute = onRequest(DISPUTE_OPTS, DISPUTES.openDispute);
+exports.disputePhotoStart = onRequest(DISPUTE_OPTS, DISPUTES.disputePhotoStart);
+exports.getDisputeMine = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeMine);
+exports.decideDispute = onRequest(DISPUTE_OPTS, DISPUTES.decideDispute);
+exports.getDisputes = onRequest(DISPUTE_OPTS, DISPUTES.getDisputes);
+exports.getDisputeEvidence = onRequest(DISPUTE_OPTS, DISPUTES.getDisputeEvidence);
+exports.payoutDisputeWorker = require('./payouts/dispute-functions').payoutDisputeWorker;   // PAYOUTS S10: the disputes worker (repair, SLA, poster, photo sweep)
 
 // deleteTasksOnOrderTerminal (RTDB egress Stage 1 — /tasks retention). When an order first enters a DELIVERED or
 // COMPLETED status, delete its two operational task rows in real time. /tasks had no retention → 438 bloated keys
@@ -7220,7 +7228,7 @@ exports.getPublicMenu = onRequest(
       return sendJson(res, 200, {
         rid: menu.rid,
         representation_version: menu.representation_version,
-        menu: menu.body,
+        menu: menu.body, server_now: Date.now(),   // D-9 (BUILD-capp-C8-r4 §2): transport time for the capp's «Cierra en N min» — on the ENVELOPE only, outside menu.etag (over menu.body), so never on a 304
       });
     } catch (e) {
       // 🔴 ERRORS ARE NEVER CACHED. A bad rid is permanent and a catalog outage is transient, but
@@ -7982,4 +7990,4 @@ exports.getDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require(
 exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require('./portal/origins').PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 2 }, PIN_ADMIN.setDeliveryPinConfig);
 // §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only
 const ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
-exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate);
+exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate); exports.adminListBrands = require('./admin/functions').adminListBrands; exports.adminGetBrand = require('./admin/functions').adminGetBrand; exports.getSherpaSettings = require('./admin/functions').getSherpaSettings; exports.adminInitConfig = require('./admin/functions').adminInitConfig; exports.adminSetConfigSection = require('./admin/functions').adminSetConfigSection; exports.adminPublishConfig = require('./admin/functions').adminPublishConfig; exports.adminMaterialize = require('./admin/functions').adminMaterialize; exports.adminSetLocation = require('./admin/functions').adminSetLocation; exports.adminPreviewMessages = require('./admin/functions').adminPreviewMessages; exports.sweepAdminAudit = require('./admin/functions').sweepAdminAudit; exports.adminRename = require('./admin/functions').adminRename;   // G6 S1 (PLAN-5f-G6-B13-admin-cores): the «Restaurantes» Sherpa-admin reads + the merchant's read-only Sherpa settings; S2: the first admin writes, the preview read, the audit sweep

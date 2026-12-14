@@ -313,6 +313,24 @@ const clockAt = (t) => () => t;
       Array(3).fill(['quarantined', ['snapshot_no_restaurant'], null, null, true]), '🔴 RB-SNAPSHOT-RID-NULL: no restaurant in the snapshot ⇒ quarantined, ZERO journals, no rate, kept in the open set for a person');
   });
 
+  await cell('RB-ALLOC-TIME (S8b created_at fix, advisor 12-03): the rate is keyed on the SNAPSHOT\'s frozen created_at — an order with no snapshot or the writer\'s FALLBACK (no time) gets no rate and is quarantined, a legacy direct-form snapshot keeps its own time, and ONE nightly batch over all of them completes: a missing time never throws', async () => {
+    const DIRECT = stored(LA.snapshotOf({ created_at: NEW, restaurant_id: 'x_pizza', ...CASH }, LA.modeOf({ body: {}, clientHdr: {} })));
+    const db = makeHonestDb({
+      orders: {
+        NOSNAP: order('NOSNAP', NEW, { payment_method: 'cash' }), FALLBACK: order('FALLBACK', NEW, { payment_method: 'cash' }),
+        DIRECT: order('DIRECT', NEW, { payment_method: 'cash' }),
+        EDITED: order('EDITED', Date.parse('2025-06-01T00:00:00Z'), { payment_method: 'cash', delivered_at: NEW + HR }),   // the order field moved before every rate entry
+      },
+      ledger_alloc: { FALLBACK: stored(LA.snapshotOf(null, null)), DIRECT, EDITED: allocOf(NEW, CASH) },
+      ledger_settings: RATES,
+    });
+    assert.deepStrictEqual([db.getAt('ledger_alloc/FALLBACK/created_at'), db.getAt('ledger_alloc/DIRECT/mode'), db.getAt('ledger_alloc/DIRECT/created_at')], [null, 'direct', NEW], 'premise: the real writer\'s snapshots');
+    const run = await RB.runNightly({ db, clock: clockAt(NOW) }, { slot: 'run' });
+    const row = (id) => [db.getAt(`ledger/orders/${id}/rate_bp`) ?? null, db.getAt(`ledger/orders/${id}/status`)];
+    assert.deepStrictEqual([!!run, row('NOSNAP'), row('FALLBACK'), row('DIRECT')[0], row('EDITED')[0]], [true, [null, 'quarantined'], [null, 'quarantined'], 1000, 1000],
+      '🔴 RB-ALLOC-TIME: the rate keys on the snapshot time; no time ⇒ no rate, quarantined, the batch completes');
+  });
+
   await cell('RB-SLOT: the scheduled function picks the slot by the Honduras minute — 03:00 / 03:01 ⇒ run, 03:30 ⇒ safety', async () => {
     const { slotOf } = require('./functions');
     assert.deepStrictEqual([slotOf(NOW), slotOf(NOW + 60000), slotOf(NOW + 1800000)], ['run', 'run', 'safety'], '🔴 RB-SLOT');

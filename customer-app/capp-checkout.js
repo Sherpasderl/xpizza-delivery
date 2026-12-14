@@ -329,7 +329,10 @@
     const subtle = typeof crypto !== 'undefined' && crypto ? crypto.subtle : null;
     if (!subtle) throw new Error('capp-checkout: no WebCrypto');
     const { dish_stats: _stats, offers: _offers, ...content } = envelope.menu;   // merge-forward 11-18: both decorations out
-    const buf = await subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson({ ...envelope, menu: content })));
+    // C-8 Part A (D-9, advisor 12-11 (1)): the envelope's `server_now` is transport time, not content — a clock-only difference is the SAME
+    // menu; no key ⇒ the bytes as before
+    const { server_now: _now, ...env } = envelope;
+    const buf = await subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson({ ...env, menu: content })));
     return [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
   }
   // PLAN 5 (owner-approved repriced-cart pattern, DECISIONS 2026-10-26 (1)) — the notice copy, ONE source with the forms: this

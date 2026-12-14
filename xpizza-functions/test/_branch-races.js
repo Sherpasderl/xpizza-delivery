@@ -15,6 +15,7 @@
 //   r2 4   a delayed creator never re-opens a brand another op is removing (no sibling draft on a removed brand)
 // The lock record lives at brand_ops/{brand} (r2: one lifecycle lock per brand); lockRec() also reads the r1 per-rid
 // branch_ops/{rid}, so every scenario runs unchanged against the pre-fix writer (the RED proof).
+const { draftTokenOf } = require('./_draft-token');
 const assert = require('assert');
 const S = require('../branches/branch-store');
 const { gated } = require('./_gated-db');
@@ -46,7 +47,7 @@ const SCENARIOS = [
     const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_one', brandName: 'Uno', input: input('rc_one', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
     const g = gated(db);
     const atBrandA = g.pause('transaction', 'brands/rc_one');
-    const A = S.materializeBranch(g.db, { rid, location: LOC, now: NOW, callId: 'cA' });   // stalls after its identity step…
+    const A = S.materializeBranch(g.db, { rid, token: await draftTokenOf(g.db, rid), location: LOC, now: NOW, callId: 'cA' });   // stalls after its identity step…
     await atBrandA.reached;
     const B = await S.resumeBranchOp(db, { rid, brandId: 'rc_one', now: LATER, callId: 'cB' });   // …past its lease: B takes over
     assert.deepStrictEqual(B, { ok: true, rid, state: 'staged' }, 'RACE-F1 premise: the resumer completes the materialization');
@@ -74,7 +75,7 @@ const SCENARIOS = [
     const atRes = g.pause('once', `rid_reservations/${rid}`);
     const D = S.deleteBranchDraft(g.db, { rid, brandId: 'rc_two', now: NOW, callId: 'cD' });   // read the draft, then…
     await atRes.reached;
-    const m = await S.materializeBranch(db, { rid, location: LOC, now: NOW, callId: 'cM' });   // …materialization runs in between
+    const m = await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: NOW, callId: 'cM' });   // …materialization runs in between
     atRes.release();
     const d = await D;
     assert.ok(!(m.ok && d.ok), `RACE-F2-SERIAL delete and materialize both succeeded (${JSON.stringify([m, d])})`);
@@ -165,7 +166,7 @@ const SCENARIOS = [
     const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_six', brandName: 'Seis', input: input('rc_six', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
     const g = gated(db);
     const atLock = g.pause(lockTxn('rc_six', rid), () => true);
-    const M = S.materializeBranch(g.db, { rid, location: LOC, now: NOW, callId: 'cM' });   // paused right before taking its op…
+    const M = S.materializeBranch(g.db, { rid, token: await draftTokenOf(g.db, rid), location: LOC, now: NOW, callId: 'cM' });   // paused right before taking its op…
     await atLock.reached;
     const d = await S.deleteBranchDraft(db, { rid, brandId: 'rc_six', now: NOW, callId: 'cD' });   // …the delete completes
     assert.deepStrictEqual(d, { ok: true }, 'RACE-R2-1 premise: the delete completes');
@@ -282,21 +283,21 @@ const SCENARIOS = [
     const read = reader(db);
     await db.ref('platform_config/service_bounds').set(BOUNDS);
     const g = gated(db);
-    const atBrand = g.pause('transaction', 'brands/rc_ten');
+    const atBrand = g.pause('transaction', 'brands');   // the ONE transaction on `brands` that creates the record (r-simplify)
     const A = S.createBrandWithDraft(g.db, { brandId: 'rc_ten', brandName: 'Diez', input: input('rc_ten', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW, callId: 'cA' });   // reserved, then stalls…
     await atBrand.reached;
     const b = await S.resumeBranchOp(db, { brandId: 'rc_ten', now: LATER, callId: 'cB' });   // …past its lease: B completes the creation
     assert.strictEqual(b.ok, true, `RACE-R3-1A premise: the resumer completes the creation (${JSON.stringify(b)})`);
-    const m = await S.materializeBranch(db, { rid: b.rid, location: LOC, now: LATER + 1, callId: 'cM' });
+    const m = await S.materializeBranch(db, { rid: b.rid, token: await draftTokenOf(db, b.rid), location: LOC, now: LATER + 1, callId: 'cM' });
     await db.ref(`restaurants/${b.rid}/handhelds/h1`).set({ revoked: false, last_seen: 5 });
     await db.ref('menus/rc_ten').set({ v: 1 });
     const act = await S.activateBrand(db, { brandId: 'rc_ten', open: [b.rid], now: LATER + 2, readers: team });
     assert.ok(m.ok && act.ok, `RACE-R3-1A premise: materialized and activated (${JSON.stringify([m, act])})`);
-    const before = { res: await read(`rid_reservations/${b.rid}`), names: await read('brand_branch_names/rc_ten'), map: await read('branch_op_ids/rc_ten/o1') };
+    const before = { res: await read(`rid_reservations/${b.rid}`), map: await read('branch_op_ids/rc_ten/o1') };
     atBrand.release();
     const a = await A;
-    const after = { res: await read(`rid_reservations/${b.rid}`), names: await read('brand_branch_names/rc_ten'), map: await read('branch_op_ids/rc_ten/o1') };
-    assert.deepStrictEqual(after, before, 'RACE-R3-1A the expired creator\'s rollback removed the live branch\'s reservation / name / mapping');
+    const after = { res: await read(`rid_reservations/${b.rid}`), map: await read('branch_op_ids/rc_ten/o1') };
+    assert.deepStrictEqual(after, before, 'RACE-R3-1A the expired creator\'s rollback removed the live branch\'s reservation / mapping');
     assert.strictEqual(a.ok, false, 'RACE-R3-1A the expired creator does not succeed');
     assert.deepStrictEqual((await checkBrand(db, 'rc_ten', { now: LATER + 3 })).findings, [], 'RACE-R3-1A the brand is consistent');
   }],
@@ -319,20 +320,18 @@ const SCENARIOS = [
     assert.deepStrictEqual((await checkBrand(db, 'rc_eleven', { now: LATER + 2 })).findings, [], 'RACE-R3-1B nothing left inconsistent');
   }],
 
-  ['r3 1r: the stated residual — a creator stalled AFTER its last renewal lands one create, and `check` reports it', async (db) => {
+  ['r3 1r: a creator stalled AFTER its last renewal, AT the draft write, is refused once its draft was deleted — nothing lands (r-simplify: the draft_seq fence closes the residual A0 stated)', async (db) => {
     const rid = 'rc_eleven_r_centro';
     const g = gated(db);
-    const atWrite = g.pause('transaction', `restaurants/${rid}/draft`);   // past the renewal, AT the write
+    const atWrite = g.pause('transaction', `restaurants/${rid}`);   // past the renewal, AT the write
     const A = S.createBrandWithDraft(g.db, { brandId: 'rc_eleven_r', brandName: 'OnceR', input: input('rc_eleven_r', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW, callId: 'cA' });
     await atWrite.reached;
     assert.deepStrictEqual(await S.resumeBranchOp(db, { brandId: 'rc_eleven_r', now: LATER, callId: 'cB' }), { ok: true, rid }, 'RACE-R3-1R premise: the resumer completes');
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid, brandId: 'rc_eleven_r', now: LATER + 1, callId: 'cD' }), { ok: true }, 'RACE-R3-1R premise: the delete completes');
     atWrite.release();
-    await A;
+    const a = await A;
     const r = await checkBrand(db, 'rc_eleven_r', { now: LATER + 2 });
-    const landed = (await (reader(db))(`restaurants/${rid}/draft`)) != null;
-    if (landed) assert.ok(r.findings.some((f) => f.code === 'draft_without_brand' && f.rid === rid), 'RACE-R3-1R the residual write is DETECTED by check');
-    else assert.deepStrictEqual(r.findings, [], 'RACE-R3-1R nothing landed and nothing is inconsistent');
+    assert.deepStrictEqual([a, await (reader(db))(`restaurants/${rid}`), r.findings], [{ ok: false, error: 'lease_lost' }, { draft_seq: 1 }, []], 'RACE-R3-1R the stalled creator wrote a draft after its draft was deleted');
   }],
 
   ['r4 2: a stray mapping (no rid) left by an expired creator is reported by `check`', async (db) => {

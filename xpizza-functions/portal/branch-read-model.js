@@ -93,4 +93,4 @@ async function extendE1(db, ctx, { brands, branches, admin = false }) {
   return { brands: out, branches };
 }
 
-module.exports = { extendE1 };
+module.exports = { extendE1, locationOf };   // locationOf: the ONE read-only location shape (the admin brand read reuses it)

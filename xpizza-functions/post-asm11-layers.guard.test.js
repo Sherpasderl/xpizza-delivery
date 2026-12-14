@@ -89,7 +89,10 @@ for (const f of L.INNER_FILES) {
   assert.deepStrictEqual(L.INNER.filter((h) => h.file === f).map((h) => ({ now: h.now, was: h.was })), got, `🔴 POST-ASM11 INNER: ${f}'s swaps are exactly the diff of disk vs (disk − INNER), one line each, in diff order`);
 }
 const innerLayers = [...new Set(L.INNER.map((h) => h.layer))];
-assert.ok(innerLayers.every((x) => L.ORDER.includes(x) && !L.HUNKS.some((h) => h.layer === x)) && L.ORDER.slice(-innerLayers.length).join() === innerLayers.join(), '🔴 POST-ASM11 INNER: its layer is declared LAST in ORDER (newest) and owns no HUNKS');
+assert.ok(innerLayers.every((x) => L.ORDER.includes(x) && !L.HUNKS.some((h) => h.layer === x)) && [...L.ORDER.slice(-innerLayers.length)].sort().join() === [...innerLayers].sort().join(), '🔴 POST-ASM11 INNER: its layer is declared LAST in ORDER (newest) and owns no HUNKS');
+// (PAYOUTS S8b-L: the INNER layers are ORDER's newest tail as a SET — ORDER is the landing order, while INNER is listed in FILE order, so a
+// newer layer's line may sit above an older one's; disjoint one-line swaps peel the same in any order, and a line two layers touch is ONE
+// swap, amended by the newer layer)
 assert.ok(/const inner = INNER_FILES\.includes\(file\) \? stripInner\(file, src\) : src;\n  return FILES\.includes\(file\) \? stripHunks\(file, inner\) : inner;/.test(fs.readFileSync(require.resolve('./tools/post-asm11-layers'), 'utf8')), '🔴 POST-ASM11 INNER: stripPostAsm11 peels INNER first');
 ok(`INNER (${L.INNER.length} swaps, ${innerLayers.join(', ')}): each once, tamper + duplicate refused, exactly the remaining diff, newest in ORDER, peeled first`);
 

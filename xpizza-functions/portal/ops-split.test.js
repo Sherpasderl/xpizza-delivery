@@ -85,7 +85,7 @@ const EXPECTED = [
   'catalog/form-menu-source.js', 'catalog/menu-structure-rows.js', 'tools/migrations/2026-10-26-menu-structure.json',   // plan 4 GATED (G1): the reviewed rows + their data file (pure / data)
   'catalog/redeem-source.js', 'catalog/exposure-source.js', 'catalog/extras-exposure.js', 'catalog/extras-projection.js', 'catalog/exposure-transitions.js', 'catalog/extras-eligibility.js',   /* S2-core: the build's consumer projection + the writer's effectiveGroups / group order (pure) */ 'menu-pricing.js', 'price-valid.js', 'rewards-redeem-config.js',
   /* ORCHESTRATION O1b T8: E1+'s additive read model (readiness via the O1a writers' own facts + planner) */
-  'portal/branch-read-model.js', 'branches/branch-ops.js', 'branches/branch-store.js', 'branches/drafts.js', 'branches/readiness-readers.js', 'branches/rid-alloc.js', 'sweep-pending.js',
+  'portal/branch-read-model.js', 'branches/branch-ops.js', 'branches/branch-store.js', 'admin/audit-proof.js' /* G6 S2: the audit proof leaf branch-store binds a resumed op with */, 'branches/drafts.js', 'branches/readiness-readers.js', 'branches/rid-alloc.js', 'sweep-pending.js',
   /* ORCHESTRATION O1b T7/T9: the lifecycle endpoints E6 / E7 / E8 / E10 (cores, Q10 phone, the fenced publish) */
   'portal/branch-lifecycle-core.js', 'portal/branch-phone.js', 'brands/brand-store.js', 'brands/brand-projection.js',
   /* S4 C′: branch-ops.js now requires the ONE hours grammar (hours7Errors MOVED there, re-exported); a pure leaf, no requires */
@@ -96,7 +96,8 @@ const EXPECTED = [
   'delivery/delivery-pricing.js', 'delivery/limits.js', 'delivery/zones.js',   // envío restaurant limit r5 §5: Sucursales' effective app limit (pure readers of the one policy read)
   'delivery/zone-shape.js',   // Z2 §A (PLAN-portal-zones-protocol-v3-r4): zones.js's pure shape check, moved into a UMD-lite leaf (requires nothing)
   'catalog/pending-summary.js',   // S3 r1 (PLAN-5f-inicio-s3-pending-rebase-r0): getMyBranches' has_pending — self-contained (no review-lines, no source-store), three point reads per catalog
-  'delivery/pricing-admin-core.js', 'delivery/zones-lock.js', 'schedule/load-schedule.js',   // B7 r3: the ONE Sherpa-admin gate `admit` (E6 / E7-draft / E8 / E10) + what its module requires (reviewed: none forbidden)
+  'access/platform-admin.js',   // B7 r3 → G6 S1: the ONE Sherpa-admin gate `admit` (E6 / E7-draft / E8 / E10), now its own module — the ops group no longer loads the pricing core, the zones lock or the schedule loader
+  'branches/id-claims.js',   // G7a A0: the one id claim (brand ids and rids in one namespace) the draft writer takes before it allocates — requires nothing
   'portal/projection-publish.js',   // B7 r1 §1: the ONE republish-after-commit step shared by E2 / E7 / E8 (requires brand-store only, already in the closure)
 ].sort();
 const CONDITIONAL = ['lib/emulator-endpoint.js'];   // reached via lib/admin.js only when an emulator env var is set

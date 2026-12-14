@@ -3,7 +3,7 @@
 // The setting lives at ledger_settings/commission/{scope}/{push} = { bp, effective_from }: server-only (no rule), written ONLY by the owner's
 // append-only CLI (tools/set-commission-rate.js); scope = '_default' (every restaurant) or one restaurant id (a per-restaurant rate,
 // Sherpa-set — never merchant-editable). Versioned, NEVER retro: an order is rated by its restaurant's own latest entry effective at the
-// order's AUTHORITATIVE date (orders/{id}.created_at — Codex #110 r2), else the default's; an order dated before every entry has NO rate
+// order's FROZEN date (its snapshot's created_at, ledger_alloc — PAYOUTS S8b, Codex #621 fold; the dispatcher-editable orders/{id}.created_at is never read), else the default's; an order dated before every entry has NO rate
 // (null ⇒ the projector reports rate_missing). Malformed entries are ignored. bp = basis points of the food the customer paid (1,000 = 10 %).
 const NODE = 'ledger_settings/commission';
 const DEFAULT = '_default';
@@ -27,7 +27,7 @@ function inScope(entries, at) {
   return best && { bp: best.e.bp, key: best.key };
 }
 
-// settings = the whole ledger_settings/commission node; at = orders/{id}.created_at → { bp, scope, key } | null
+// settings = the whole ledger_settings/commission node; at = the snapshot's frozen created_at → { bp, scope, key } | null
 function rateAt(settings, rid, at) {
   if (!validRid(rid) || !Number.isSafeInteger(at) || !settings || typeof settings !== 'object') return null;
   for (const scope of [rid, DEFAULT]) {

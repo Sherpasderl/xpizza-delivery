@@ -21,6 +21,7 @@
 const crypto = require('crypto');
 const DL = require('../driver-ledger/ledger-core');   // THE HN week (Mon 00:00 … Sun 23:59:59.999, "W2026-10-19")
 const MAP = require('./payee-map');
+const { stored } = require('./rtdb-stored');   // S11 C2 (r3 §2): the bundle digests are over the RTDB STORED form
 
 const OVERLAP_MS = 10 * 60000;          // r8 §2: the seal window starts 10 min before the previous seal (deltas make it harmless)
 const CARRY_ALERT_AFTER = 2;            // r7 §2: carried longer than 2 statements ⇒ alert
@@ -112,7 +113,7 @@ function eligibilityOf(x, { payee, log, cut }) {
   const rid = isObj(alloc) && typeof alloc.rid === 'string' ? alloc.rid : null;
   // the payee FIRST: another payee's order is never carried here
   let p = typeof frozenPayee === 'string' ? frozenPayee : null;
-  if (!p && rid && isObj(order) && int(order.created_at)) { const m = MAP.payeeAt(log, rid, order.created_at, { before: cut }); p = m ? m.payee : null; }
+  if (!p && rid && int(alloc.created_at)) { const m = MAP.payeeAt(log, rid, alloc.created_at, { before: cut }); p = m ? m.payee : null; }   // the FROZEN time (S8b)
   if (p && p !== payee) return { outcome: 'other_payee', payee: p };
   const carried = (reason, detail, anomaly = false) => ({ outcome: 'carried', reason, ...(detail ? { detail } : {}), ...(anomaly ? { anomaly: true } : {}), payee: p, rid });
   if (!isObj(order) || !isObj(proj)) return carried(CARRY.projection_absent);
@@ -223,20 +224,155 @@ const digestOf = (v) => crypto.createHash('sha256').update(canon(v)).digest('hex
 // a projection read for the digest: absent reasons → [], journals → {} (r6)
 const normProjection = (p) => (isObj(p) ? { ...p, reasons: Array.isArray(p.reasons) ? p.reasons : [], journals: isObj(p.journals) ? p.journals : {} } : null);
 
-// the immutable bundle (r3 §2.4) — `prior` names the committed head it extends (null ⇔ the chain is empty)
-function buildBundle({ payee, week, attemptRef, inputs, plan, prior }) {
+// the immutable bundle (r3 §2.4) — `prior` names the committed head it extends (null ⇔ the chain is empty). PAYOUTS S11 C2 (PLAN-payouts-s11
+// r3 §2, Codex #586-2): the statement and root digests hash the RTDB STORED form (nulls + empty containers dropped, as RTDB stores them),
+// so a reader can recompute the root digest from the PERSISTED bundle: digestOf(stored(persisted minus digest)) = digest. input_digest is
+// unchanged (the inputs are never stored).
+// S8b (r5 §1, §3, §4): the body also carries the fiscal `manifest` (+ its persisted discriminator v/complete), the per-order fiscal records
+// `fis_after` and each order's `sale` — all under the root digest. `s8b: false` is the ONE test seam (r5 §4: old-bundle cells through the
+// REAL seal); production never passes it, and its body is exactly the S11 C2 key set.
+function buildBundle({ payee, week, attemptRef, inputs, plan, prior, fiscal = null, s8b = true }) {
+  if (s8b && !(isObj(fiscal) && isObj(fiscal.manifest))) throw new Error('seal: buildBundle needs the fiscal manifest');
   const statement = { payee, week, branches: plan.branches, totals: plan.totals, review: plan.review, obligation_cents: plan.obligation_cents };
-  const body = { attempt_ref: attemptRef, input_digest: digestOf(inputs), prior: prior || null, statement: { ...statement, digest: digestOf(statement) },
-    applications: plan.applications, ckpt_after: plan.ckpt_after, order_payee: plan.order_payee, carried: plan.carried, orders: plan.orders,
+  const body = { attempt_ref: attemptRef, input_digest: digestOf(inputs), prior: prior || null, statement: { ...statement, digest: digestOf(stored(statement)) },
+    applications: plan.applications, ckpt_after: plan.ckpt_after, order_payee: plan.order_payee, carried: plan.carried, orders: s8b ? withSale(plan.orders, inputs) : plan.orders,
     // the alert intents travel WITH the committed bundle, so a crash after the commit re-delivers them (Codex #520 #4); the pre-live
     // journals excluded by the cutover boundary are recorded for the audit (never stated)
-    alerts: plan.alerts, pre_live: plan.pre_live, obligation_cents: plan.obligation_cents };
-  return { ...body, digest: digestOf(body) };
+    alerts: s8b ? [...(plan.alerts || []), ...fiscal.alerts] : plan.alerts, pre_live: plan.pre_live, obligation_cents: plan.obligation_cents,
+    ...(s8b ? { manifest: fiscal.manifest, fis_after: fiscal.fis_after } : {}) };
+  return { ...body, digest: digestOf(stored(body)) };
 }
+// ── PAYOUTS S8b (PLAN-payouts-s8b r5, Codex #612–#615 APPROVED) ─────────────────────────────────────────────────────────────────
+// THE PER-ORDER FREEZE (r5 §3): `sale` from the seal's OWN resolved snapshot (x.alloc = rebuild.readSources ⇒ snapshotOf: cash ledger_alloc,
+// SDK payment_sdk/{oid}/ledger, hosted the active-or-single attempt's ledger) — never an orders/{id} field. null when the snapshot is absent
+// or ambiguous (snapshotOf ⇒ null), or carries neither a resolved time nor a known method.
+const SALE_METHODS = new Set(['cash', 'online', 'card_delivery']);
+const hnDay = (t) => new Date(t - DL.HN_OFFSET_MS).toISOString().slice(0, 10);
+function saleOf(alloc) {
+  if (!isObj(alloc)) return null;
+  const at = int(alloc.created_at) && alloc.created_at > 0 ? alloc.created_at : null;
+  const method = SALE_METHODS.has(alloc.payment_method) ? alloc.payment_method : null;
+  if (at === null && method === null) return null;
+  return { day: at === null ? null : hnDay(at), at, method };
+}
+// THE FISCAL MANIFEST (r5 §1–§2). Components are RESTAURANT-side (compsOf: a charge is commission −1000 / isv −150); the ONE conversion to
+// Sherpa's side is fc = −commission, fi = −isv, per component: a positive part is a CHARGE (invoiced on W's factura), a negative part a
+// REDUCTION (allocated to the order's invoiced facturas, newest week first, never below 0 — one NC per original). The amounts are the
+// projector's already-rounded per-order deltas (D3 = A): nothing is re-taxed. Fiscal state is per ORDER (commission and commission_reversal
+// are different journals of the SAME order — projector.js), in its own cache `fis/{payee}/{order}` (never inside the journal checkpoint).
+const FISCAL = ['commission', 'isv'];
+const MANIFEST_V = 1;
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const docKeyOf = (type, payee, week, original) => sha(`${type}|${payee}|${week}${original ? `|${original}` : ''}`);
+const docDigestOf = (doc) => { const { input_digest: _i, ...rest } = isObj(doc) ? doc : {}; return digestOf(stored(rest)); };
+// Sherpa-side commission / ISV currently stated for an order: −Σ comp over its checkpointed journals (a journal without the component adds 0)
+const statedOf = (ckpt, oid) => {
+  const s = { commission: 0, isv: 0 };
+  for (const c of Object.values(isObj(ckpt) ? ckpt : {})) if (isObj(c) && c.order_id === oid && isObj(c.comp)) for (const k of FISCAL) s[k] -= c.comp[k] || 0;
+  return s;
+};
+const zero = () => ({ commission: 0, isv: 0 });
+const pair = (v) => ({ commission: isObj(v) && int(v.commission) ? v.commission : 0, isv: isObj(v) && int(v.isv) ? v.isv : 0 });
+// the replay invariants (r5 §2.5) of ONE order's fiscal record against its stated commission ⇒ null | the first violation code
+function fisViolation(rec, stated) {
+  let inv = zero(); let used = zero();
+  for (const e of Object.values(rec.inv)) {
+    for (const k of FISCAL) {
+      const amt = e[k]; const rem = e[`rem_${k}`];
+      if (!int(amt) || !int(rem) || rem < 0 || rem > amt) return 'rem_bounds';
+      inv[k] += amt; used[k] += amt - rem;
+    }
+  }
+  for (const k of FISCAL) {
+    if (used[k] !== rec.credited[k]) return 'credited';
+    if (stated[k] !== rec.base[k] + inv[k] - rec.credited[k] - rec.uncovered[k]) return 'stated';
+  }
+  return null;
+}
+// in = { plan (planStatement's), ckpt (the seal's input checkpoint), fisPrev: { order_id: record }, recipient: { rev, razon_social, rtn,
+// address } | null, payee, week } ⇒ { manifest, fis_after, alerts }. Throws `fis_invariant` (the attempt is abandoned, never committed).
+function planManifest({ plan, ckpt = {}, fisPrev = {}, recipient = null, payee, week }) {
+  const { start, end } = DL.weekBounds(week);
+  const period = { week, from: start, to: end };
+  const byOrder = new Map();
+  for (const a of Object.values(plan.applications || {})) {
+    if (!isObj(a) || typeof a.order_id !== 'string') continue;
+    const d = isObj(a.delta) ? a.delta : {}; const f = { commission: -(d.commission || 0), isv: -(d.isv || 0) };
+    if (!f.commission && !f.isv) continue;
+    const m = byOrder.get(a.order_id) || { rid: a.rid, chg: zero(), red: zero() };
+    for (const k of FISCAL) { if (f[k] > 0) m.chg[k] += f[k]; else if (f[k] < 0) m.red[k] -= f[k]; }
+    byOrder.set(a.order_id, m);
+  }
+  const facturaKey = docKeyOf('factura', payee, week);
+  const facLines = {}; const ncParts = {}; const fisAfter = {}; const alerts = [];
+  const addLine = (lines, rid, oid, c, i) => { const l = lines[rid] || (lines[rid] = { commission_cents: 0, isv_cents: 0, orders: new Set() }); l.commission_cents += c; l.isv_cents += i; l.orders.add(oid); };
+  for (const oid of [...byOrder.keys()].sort()) {
+    const m = byOrder.get(oid); const prev = isObj(fisPrev[oid]) ? fisPrev[oid] : null;
+    const rec = { inv: {}, base: prev ? pair(prev.base) : statedOf(ckpt, oid), credited: prev ? pair(prev.credited) : zero(), uncovered: prev ? pair(prev.uncovered) : zero() };
+    for (const [w, e] of Object.entries(prev && isObj(prev.inv) ? prev.inv : {})) rec.inv[w] = { ...e };
+    // 1. charges first: W's factura
+    if (m.chg.commission || m.chg.isv) {
+      const e = rec.inv[week] || { doc_key: facturaKey, commission: 0, isv: 0, rem_commission: 0, rem_isv: 0 };
+      for (const k of FISCAL) { e[k] += m.chg[k]; e[`rem_${k}`] += m.chg[k]; }
+      rec.inv[week] = e; addLine(facLines, m.rid, oid, m.chg.commission, m.chg.isv);
+    }
+    // 2. reductions, newest original week first (week ids sort chronologically), never below 0
+    const left = { ...m.red };
+    for (const w of Object.keys(rec.inv).sort().reverse()) {
+      if (!left.commission && !left.isv) break;
+      const e = rec.inv[w]; const take = { commission: Math.min(e.rem_commission, left.commission), isv: Math.min(e.rem_isv, left.isv) };
+      if (!take.commission && !take.isv) continue;
+      for (const k of FISCAL) { e[`rem_${k}`] -= take[k]; left[k] -= take[k]; rec.credited[k] += take[k]; }
+      const part = ncParts[e.doc_key] || (ncParts[e.doc_key] = { original_week: w, lines: {} });
+      addLine(part.lines, m.rid, oid, take.commission, take.isv);
+    }
+    // 3. beyond capacity: never credited, never negative — recorded + ONE accountant alert per order (r5 §2.4)
+    if (left.commission || left.isv) { for (const k of FISCAL) rec.uncovered[k] += left[k]; alerts.push({ type: 'payout_nc_uncovered', order_id: oid }); }
+    fisAfter[oid] = rec;
+  }
+  const docLines = (lines) => Object.keys(lines).sort().map((rid) => ({ rid, commission_cents: lines[rid].commission_cents, isv_cents: lines[rid].isv_cents, orders: lines[rid].orders.size }));
+  const totalsOf = (ls) => { const c = ls.reduce((s, l) => s + l.commission_cents, 0); const i = ls.reduce((s, l) => s + l.isv_cents, 0); return { commission_cents: c, isv_cents: i, total_cents: c + i }; };
+  const docOf = (type, lines, orig) => {
+    const ls = docLines(lines);
+    const doc = { doc_type: type, doc_key: docKeyOf(type, payee, week, orig && orig.doc_key), payee_id: payee, period,
+      ...(recipient ? { recipient } : { hold: 'recipient_missing' }), lines: ls, totals: totalsOf(ls),
+      original: orig ? orig.doc_key : null, original_week: orig ? orig.week : null, original_input_digest: orig ? orig.digest : null };
+    return { ...doc, input_digest: docDigestOf(doc) };
+  };
+  const factura = Object.keys(facLines).length ? docOf('factura', facLines, null) : null;
+  // the factura's digest is known now: every order invoiced this week records it (the NC original check, r5 §5.2 step 7)
+  for (const rec of Object.values(fisAfter)) if (rec.inv[week] && factura) rec.inv[week].digest = factura.input_digest;
+  const ncs = {};
+  for (const key of Object.keys(ncParts).sort()) {
+    const p = ncParts[key];
+    const digest = p.original_week === week ? (factura && factura.input_digest) : Object.values(fisAfter).map((r) => r.inv[p.original_week]).find((e) => e && e.doc_key === key && typeof e.digest === 'string')?.digest;
+    if (typeof digest !== 'string') throw Object.assign(new Error('seal: NC original without a factura digest'), { code: 'fis_invariant' });
+    ncs[key] = docOf('nc', p.lines, { doc_key: key, week: p.original_week, digest });
+  }
+  // the replay invariants, every touched order, against the checkpoint AFTER this week
+  const after = { ...(isObj(ckpt) ? ckpt : {}), ...(plan.ckpt_after || {}) };
+  for (const [oid, rec] of Object.entries(fisAfter)) {
+    const why = fisViolation(rec, statedOf(after, oid));
+    if (why) throw Object.assign(new Error(`seal: fiscal invariant (${why})`), { code: 'fis_invariant', order_id: oid });
+  }
+  return { manifest: { v: MANIFEST_V, complete: true, factura, ncs }, fis_after: fisAfter, alerts };
+}
+// the bundle's frozen history + the sale freeze: each stated order's `sale` from its own input snapshot (inputs.orders[].alloc)
+function withSale(orders, inputs) {
+  const alloc = new Map(((inputs && inputs.orders) || []).map((o) => [o.id, o.alloc]));
+  // S8b-L: the snapshot's priced item lines are frozen beside the sale (from the SAME resolved snapshot), when it has them
+  const allocLinesOf = (a) => (isObj(a) && Array.isArray(a.lines) && a.lines.length ? a.lines : null);
+  return Object.fromEntries(Object.entries(orders || {}).map(([oid, h]) => { const l = allocLinesOf(alloc.get(oid)); return [oid, { ...h, sale: saleOf(alloc.get(oid)), ...(l ? { lines: l } : {}) }]; }));
+}
+
+// the root digest recomputed from a PERSISTED bundle (S11's reads verify it against the chain before serving any money)
+const rootDigestOf = (persisted) => { const { digest: _d, ...body } = isObj(persisted) ? persisted : {}; return digestOf(stored(body)); };
 const inputsOf = (inp) => ({ payee: inp.payee, week: inp.week, cut: inp.cut,
   orders: (inp.orders || []).map((x) => ({ id: x.orderId, proj: normProjection(x.proj), alloc: x.alloc || null, ops: (x.ops || []).map((o) => o.id).sort(), open: !!x.open, frozen: x.frozenPayee || null }))
     .sort((a, b) => (a.id < b.id ? -1 : 1)),
-  payee_ops: Object.keys(inp.payeeOps || {}).sort(), ckpt: inp.ckpt || {}, prev_carried: inp.prevCarried || {}, live_from: inp.liveFrom });
+  payee_ops: Object.keys(inp.payeeOps || {}).sort(), ckpt: inp.ckpt || {}, prev_carried: inp.prevCarried || {}, live_from: inp.liveFrom,
+  // S8b: the fiscal inputs (the in-scope orders' prior fiscal records + the frozen recipient) — absent on the s8b:false seam
+  ...(inp.fisPrev !== undefined ? { fis: inp.fisPrev, recipient: inp.recipient || null } : {}) });
 
 // ── the payee node: claim + commit (r3 §2.4), as pure transaction updates ────────────────────────────────────────────────────
 // node = { claim?: { attempt_id, week, until }, ckpt_rev?, chain?: { W: { build_id, digest, prior, committed_at } } }
@@ -283,4 +419,5 @@ function replayChain(bundles) {
 }
 
 module.exports = { OVERLAP_MS, CARRY_ALERT_AFTER, LEASE_MS, RP_COMPS, INFO_COMPS, CARRY, compsOf, minus, plus, rpOf, sealWindow, daysOf, bacReady,
-  runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain };
+  runQualifies, sameRun, liveGate, expectedWeek, overdue, eligibilityOf, planStatement, norm, canon, digestOf, normProjection, buildBundle, rootDigestOf, inputsOf, lastOf, priorOf, claimTx, commitTx, replayChain,
+  MANIFEST_V, saleOf, docKeyOf, docDigestOf, statedOf, planManifest };

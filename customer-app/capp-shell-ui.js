@@ -42,6 +42,7 @@
     let CappSplash = null; try { CappSplash = pick(o, 'CappSplash', './capp-splash.js'); } catch (_) { CappSplash = null; }   // the native package only
     const CappMenuCache = pick(o, 'CappMenuCache', './capp-menu-cache.js'), CappMenu = pick(o, 'CappMenu', './capp-menu.js');
     const CappUI = pick(o, 'CappUI', './capp-ui.js'), CappShell = pick(o, 'CappShell', './capp-shell.js');
+    const CappClock = pick(o, 'CappClock', './capp-clock.js');   // C-8 Part A: the ONE server clock («Cierra en N min»)
     const CappShellNav = pick(o, 'CappShellNav', './capp-shell-nav.js'), CappHome = pick(o, 'CappHome', './capp-home.js');
     const logoOff = CappHome.logoFallback(doc);   // SBS asm9 D6: a failed logo ⇒ the initials plate (home cards + the store avatar); removed on destroy (Codex P3)
     const CappOrder = pick(o, 'CappOrder', './capp-order.js');   // «Pedido recibido» (the host's order screen)
@@ -73,7 +74,10 @@
     let gate = 'open', myStamp = null, unstamped = false, leaving = false;   // gate: 'held' | 'open' | 'sealed' · myStamp: the stamp THIS mount owns (set by the boot / settle / admission)
     // unstamped (Codex #189 P2-3): this mount's stamp could not be PERSISTED (quota) — member records fail closed; never an ownership change
     const hidden = (k) => gate === 'held' && MEMBER_REC.test(String(k));
-    const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || k === 'capp:member_profile' || k === COMPLETE_KEY || k === OWNER_KEY;
+    // Codex #687 P2-1: the card path's cached availability (capp-api SDK_PAY_RE, every restaurant) is an identity's record — inside the SAME
+    // ownership fence (a stale tab's late answer is refused and the tab restarts), never written after another identity owns the device
+    const sdkPayRec = (k) => { const A = pick(o, 'CappApi', './capp-api.js'), re = A && A.SDK_PAY_RE; return !!re && re.test(k); };
+    const memberKey = (k) => MEMBER_REC.test(k) || UID_REC.test(k) || sdkPayRec(k) || k === 'capp:member_profile' || k === COMPLETE_KEY || k === OWNER_KEY;
     // Codex #178 #1 (P1, the cross-tab stale writer): a member record is written / removed ONLY while the device's stamp is still THIS
     // mount's — another tab left (its wipe removed the stamp) or another identity owns the device now ⇒ refused, and this tab seals itself
     // and restarts (staleLeave). ONE check, here
@@ -137,7 +141,7 @@
       gate = 'sealed';
       memberGen++;   // Codex #427 #4: every admission still waiting on its token is void — with or without a member yet
       try { if (S.member) dropMember(); } catch (_) {}
-      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); } catch (_) {}
+      try { clearTokenTimers(); stopOrder(); T.clearInterval(dirTimer); clockOff(); } catch (_) {}
       try { if (availTimer !== null) { T.clearInterval(availTimer); availTimer = null; } availSeq++; } catch (_) {}   // the mounted store's availability polling too
       try { closePay(); if (toastT !== null) { T.clearTimeout(toastT); toastT = null; } } catch (_) {}   // the pay stream + its tick, the toast
     };
@@ -239,6 +243,27 @@
     const elig = CappEligibility.createEligibility({ now: nowMs });
     const dir = CappDirectory.createDirectory({ fetchDirectory: o.fetchDirectory, storage, now: nowMs, eligibility: elig });
     const cfgOf = (entry) => CappShell.configFor(entry, runtime);
+    // ── C-8 Part A (BUILD-capp-C8-r4 §3A + advisor 12-11; owner Q-clock YES 12-09): «Cierra en N min» on the ONE server clock ──
+    // The offset comes ONLY from the clock's own unconditional directory read (o.fetchClock, the boot's no-store GET): after first paint,
+    // and at a visible resume, only while there is no valid offset — never from the directory store's conditional reads (a 304 has no
+    // body) nor from a menu envelope. No fetchClock ⇒ no clock ⇒ today's «cierra 9:00 p.m.» everywhere. The line is recomputed each
+    // VISIBLE minute (the timer is stopped while hidden) and at once on a resume; a repaint happens only when a fact changed
+    const srv = CappClock && typeof o.fetchClock === 'function' ? CappClock.createServerClock({ storage, now: nowMs,
+      perf: typeof o.perfNow === 'function' ? o.perfNow : (win && win.performance && typeof win.performance.now === 'function' ? () => win.performance.now() : null) }) : null;
+    const srvNow = () => (srv ? srv.serverNow() : null);
+    const clockSig = (rows, sn) => (sn == null ? '' : rows.map((r) => CappClock.soonMinutes(r.cfg && r.cfg.hours, sn)).join(','));
+    let shownSig = '', clockBusy = false;
+    function clockTick() {
+      if (dead || !srv) return;   // hidden: the timer is stopped (clockOff) — the ONE place that keeps a hidden page from ticking
+      if (S.store) { if (S.store.ui && typeof S.store.ui.tickClock === 'function') S.store.ui.tickClock(); return; }
+      if (clockSig(dir.view().rows.map((r) => ({ cfg: cfgOf(r.entry) })), srvNow()) !== shownSig) schedule();
+    }
+    function clockRead() {
+      if (!srv || clockBusy || dead || srv.valid()) return;
+      clockBusy = true;
+      const sent = Number(nowMs());
+      Promise.resolve().then(() => o.fetchClock()).then((r) => { clockBusy = false; const recv = Number(nowMs()); if (!dead && srv.sample(r, sent, recv)) clockTick(); }, () => { clockBusy = false; });
+    }
     const views = new Map();   // rid → { body, view } (adapted once per body)
     function viewOf(rid, entry) {
       const e = cache.peek(rid); if (!e || !e.body) return null;
@@ -288,14 +313,14 @@
       // or STALE body mounts BROWSE-ONLY, its revalidation is started, and the fresh one turns it live in place
       const orderable = e.state === 'fresh';
       if (!orderable) cache.get(entry.rid);
-      const apiOpts = { storage, ...(uo.apiOpts || {}) };
+      const apiOpts = { storage, ...(uo.apiOpts || {}), identityGen: () => memberGen };   // C-9a: the ONE identity generation (every admission, seal, drop, switch)
       const updOpts = { appUpdated: () => appUpdated, onAppUpdatedSeen: () => { appUpdated = false; } };   // the store's records live in the shell's storage (one device store)
       // a mount NEVER reads location.search itself: only the store that OWNS a hosted-checkout return gets it, once
       const ret = S.ret && S.ret.rid === entry.rid && !freshBody ? S.ret : null; if (ret) S.ret = null;
       // C-1a: the store's social row, FROZEN per mount — the rating (CappHome's one source), the share target (the store's own URL)
       const social = { rating: CappHome.ratingHtml(row.entry && row.entry.ratings, nowMs()), shareUrl: storeUrl(entry.rid), isFav: () => isFav(entry.rid) };   // C-1b: the member's heart reads the book live
       // ONE clock (PLAN-capp-virtual-clock P1): the store UI runs on the shell's timers unless the host gave it its own
-      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, social, rewards: !!(row.entry && row.entry.rewards === true),   /* V-5: THIS restaurant's rewards section (its directory row) */ ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
+      const ui = CappUI.mount(doc, { ...uo, ...(uo.timers ? {} : { timers: T }), ...updOpts, ...(srv ? { serverNow: srvNow, CappClock } : {}), social, rewards: !!(row.entry && row.entry.rewards === true),   /* V-5: THIS restaurant's rewards section (its directory row) */ ...(view ? { view, deskChrome: storeChrome, deskBrand: CappHome.brandLockHtml, deskTerms: () => { const l = legalVm(); return l && CappHome.legalUrl(l.terms) ? l.terms : null; } } : {}), guestCardOnly: runtime.guestCardOnly === true,
         onRoute: (r) => { if (!S.store || S.store.ui !== ui || !r) return; if (pendingRoute && pendingRoute.mounted && r.step !== 'store') cancelRoute(); storeRoute = r; reflect(); if (pendingRoute && pendingRoute.mounted) tryRoute(); }, ...(S.member ? { member: S.member } : {}), authState: admittedAuth, search: ret ? ret.search : '', apiOpts, orderable, deviceAccount: () => CappDeviceAccount.read(storage), beforeCheckout: () => adoptBeforeCheckout(), envelope: e.body, config: cfg, unavailable: availOf(entry.rid), now: clock, history: nav.adapterFor(entry), seedPin: () => seedNow(), addressPicker: addressPicker(),
         readAvailability: () => readAvail(entry.rid, ui && ui.menu),
         onCartChange: (snap) => { writeJ(cfg.cartKey, snap); if (typeof uo.onCartChange === 'function') uo.onCartChange(snap); },
@@ -426,7 +451,14 @@
         if (!keep || !v || v.uid !== keep) rawDel(k);
       }
     }
+    // C-9a (BUILD-capp-C9 r3 §3.2): the card path's cached availability is an identity's answer — purged with it, across EVERY restaurant
+    // (mounted or not), synchronously inside the transition: all of it on a wipe, every other stamp's (and the pre-C-9 key) on a stamp
+    function purgeSdkPay(keep) {
+      const A = pick(o, 'CappApi', './capp-api.js'), re = A && A.SDK_PAY_RE; if (!re) return;   // pick, not apiMod: the boot's first stamp runs before apiMod exists
+      for (const k of rawKeys()) { const m = re.exec(k); if (m && (!keep || m[1] !== keep)) rawDel(k); }
+    }
     function wipeIdentity(keep) {
+      purgeSdkPay(null);
       for (const k of rawKeys()) if (MEMBER_REC.test(k)) rawDel(k);
       dropUidKeyed(keep); rawDel(OWNER_KEY);
       try { const ss = win && win.sessionStorage; if (ss) ss.removeItem(SNAPSHOT_KEY); } catch (_) {}   // a self-update snapshot (cart + flow) never outlives her
@@ -456,6 +488,7 @@
       try { rawStorage.setItem(OWNER_KEY, id); } catch (_) {}
       // Codex #189 P2-3: only a stamp the device HOLDS is this mount's; a failed write keeps the device's own (no stale ⇒ no restart)
       const held = rawGet(OWNER_KEY); unstamped = held !== id; myStamp = unstamped ? held : id;
+      purgeSdkPay(id);   // C-9a: no other stamp's availability survives a stamp (guest → member included, which does not wipe)
       // C2 adoption (as today: a guest who signs in keeps her cart and location): THIS tab's guest records become the member's — only
       // the ones tagged 'guest' at this moment; a guest record a stale tab writes later stays a guest's (invisible to her)
       if (!unstamped && prev === 'guest' && /^u:/.test(id)) {
@@ -1195,7 +1228,7 @@
       });
       const nCart = v.rows.reduce((a, r) => { const c = cfgOf(r.entry); const s = c && readJ(c.cartKey); return a + (s && Array.isArray(s.lines) ? s.lines.reduce((n, l) => n + (Number(l.qty) || 0), 0) : 0); }, 0);
       return { ...updateVm(), entry: entryOf(), desk: !!(view && view.desk()), featPage: S.featPage || 0, pvPage: S.pvPage || 0, legal: legalVm(), legalPending: legalPending(), memberInitial: memberInitial(), signupOn: !!SU, orders: ordersVm(v.rows), receiptOk: !!(S.member && suApi && fbAuth) || ownerNow() === 'guest',   // V-3 (c): a guest's row opens its snapshot receipt (frames 4 / 5)
-       helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
+       helpOk: !!supportWa(), ordersTab: S.ordersTab || 'past', phase: S.heldErr ? 'error' : v.phase, partial: !S.heldErr && v.partial, rows, platform: v.platform, now: clock(), serverNow: (shownSig = clockSig(rows, srvNow()), srvNow()), auth: authNow(), promoAuth: admittedAuth(), cuisine: S.cuisine, filters: S.filters,
         schedulingLive: runtime.schedulingLive === true, outOfZone: !S.heldErr && CappHome.allOutOfZone(v.rows, locNow()), addr: addrVm(), dir: dirVm(), locDenied: S.locDenied && !S.loc, tab: S.tab, cartN: nCart, live: liveDot(), paraVos: S.tab === 'home' && !S.heldErr ? paraVosOf(rows) : [], q: S.q, recent: S.recent, ...(SU && S.tab === 'account' ? { acct: acctVm(), cardsRow: cardsOn(), delRow: runtime.accountDelete === true && !!SU, notifRow: { title: cappPush().COPY.screenTitle, sub: cappPush().rowSub(notifsVm()) } } : {}) };
     }
     // the in-place re-render keeps every scroll position and the focused control (no jump, no lost caret)
@@ -2729,8 +2762,13 @@
     }
     function openExternal(url) { try { if (win && typeof win.open === 'function') win.open(url, '_blank', 'noopener'); } catch (_) {} }
     // the shell's ONE document opener (BUILD-ORDER C-1 / C-2): a platform legal URL, https only (never a dead or unsafe link). Web: a new
-    // tab. C-2 routes the native shell through the in-app browser sheet (@capacitor/browser, C-4) at this one seam
-    function openDocument(url) { if (CappHome.legalUrl(url)) openExternal(url); }
+    // tab. The native app (C-4): the in-app browser sheet (@capacitor/browser); the plugin absent or refusing ⇒ the system opener
+    function openDocument(url) {
+      if (!CappHome.legalUrl(url)) return;
+      let B = null; try { B = runtime.native === true && win && win.Capacitor && win.Capacitor.Plugins ? win.Capacitor.Plugins.Browser || null : null; } catch (_) { B = null; }
+      if (!B || typeof B.open !== 'function') return void openExternal(url);
+      try { Promise.resolve(B.open({ url })).catch(() => openExternal(url)); } catch (_) { openExternal(url); }
+    }
     // ── the location layers ──
     let pinGen = 0, pinMap = null, pinDraft = null;
     pinMapRef = () => pinMap;
@@ -2907,7 +2945,7 @@
       if (el.dataset.field !== 'q') return;
       S.q = el.value; renderNow();
     }
-    function onVisible() { if (doc.visibilityState === 'visible') { repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
+    function onVisible() { if (doc.visibilityState === 'hidden') clockOff(); if (doc.visibilityState === 'visible') { clockOn(); clockTick(); clockRead(); repay(S.order); const od = activeOrder(); if (od && privWanted(od)) privRead(od); if (S.tab === 'xorder' && S.xorder) xPrivRead(S.xorder); } if (doc.visibilityState === 'visible' && !S.store) { dir.revalidate(); loadMenus(); } }   // S2 §1.4: re-anchor
     doc.addEventListener('click', onClick);
     doc.addEventListener('input', onInput);
     // C-2 / C-5: Escape dismisses the rating sheet («Ahora no») and the help sheet
@@ -2929,10 +2967,17 @@
     const onStorage = (e) => { if (dead || leaving || !e || (e.key !== OWNER_KEY && e.key !== null)) return; if (rawGet(OWNER_KEY) !== myStamp) staleLeave(); };
     if (win && typeof win.addEventListener === 'function') win.addEventListener('storage', onStorage);
     const dirTimer = T.setInterval(() => { if (!S.store && doc.visibilityState !== 'hidden') dir.revalidate(); }, DIR_EVERY_MS);
+    // C-8 Part A: the VISIBLE minute — running only while the page is visible (cleared on hidden, started once on a visible resume;
+    // Codex #801 P3: never a timer that wakes only to return early)
+    let clockTimer = null;
+    function clockOn() { if (srv && !dead && clockTimer === null) clockTimer = T.setInterval(clockTick, 60000); }
+    function clockOff() { if (clockTimer !== null) { T.clearInterval(clockTimer); clockTimer = null; } }
+    if (doc.visibilityState !== 'hidden') clockOn();
     const unAuth = auth && typeof auth.onChange === 'function' ? auth.onChange(() => { storeAuth(); schedule(); }) : null;
 
     // ── boot: paint from storage (presentation) at once; then every read ──
     dir.boot();
+    if (srv) raf(() => clockRead());   // C-8 Part A: the clock read waits for the first paint (rule 7), and only without a valid offset
     for (const r of dir.view().rows) cache.seed(r.rid, readJ(MENU_KEY(r.rid)));
     // ── a hosted-checkout return (S7a-1 r2 §1.5 / r3 §2): its owner from EXACT local records only. One owner ⇒ that store is entered
     //    with the return (held until it is enterable); none / several on a fresh return ⇒ the neutral surface (frame 11); a stored
@@ -2997,7 +3042,7 @@
       // §4c for the sign-in flow (G6): set the marker at sign-in; ONLY «Cerrar sesión y olvidar este teléfono» / deletion forgets it
       rememberAccount: (e164) => CappDeviceAccount.remember(storage, e164), forgetAccount: () => CappDeviceAccount.forget(storage),
       destroy() {
-        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
+        dead = true; xDrop(); unguardCard(); if (bfcache) { win.removeEventListener('pageshow', onPageShow); win.removeEventListener('pagehide', onPageHide); } clearTokenTimers(); stopOrder(); if (typeof logoOff === 'function') logoOff(); if (typeof unTheme === 'function') { try { unTheme(); } catch (_) {} } unmountStore(); T.clearInterval(dirTimer); clockOff(); if (typeof unAuth === 'function') unAuth(); if (unView) unView(); if (view) view.destroy(); if (routing && typeof win.removeEventListener === 'function') win.removeEventListener('popstate', onPopReflect); if (win && typeof win.removeEventListener === 'function') win.removeEventListener('storage', onStorage); if (typeof doc.removeEventListener === 'function') for (const ev of USER_INTENT) doc.removeEventListener(ev, onUserIntent, true);
         doc.removeEventListener('click', onClick); doc.removeEventListener('input', onInput); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVisible); if (app && typeof app.removeEventListener === 'function') app.removeEventListener('scroll', onRowScroll, true); nav.destroy();
       },
     };

@@ -137,6 +137,10 @@
   const rangeOf = (cfg, day) => { const h = cfg && cfg.hours && cfg.hours[day]; return h ? [h[0] * 60 + h[1], h[2] * 60 + h[3]] : null; };
   const isOpen = (cfg, now) => { const c = clockOf(now), o = rangeOf(cfg, c.day); return !!o && c.min >= o[0] && c.min < o[1]; };
   const closesText = (cfg, now) => { const o = rangeOf(cfg, clockOf(now).day); return o ? fmtMin(o[1]) : ''; };
+  // C-8 Part A (BUILD-capp-C8-r4 §3A, MK-1 frame 1b; owner Q-clock 12-09): within 30 min of the closing «cierra 9:00 p.m.» becomes
+  // «Cierra en N min» in the same place, on the shell's ONE server clock (vm.serverNow: ms | null; null ⇒ today's line)
+  const clockMod = () => (typeof self !== 'undefined' && self.CappClock) || require('./capp-clock.js');
+  const closeFact = (cfg, now, sn) => { const n = sn == null ? null : clockMod().soonMinutes(cfg && cfg.hours, sn); return n ? `<b class="soon">Cierra en ${n} min</b>` : `cierra ${esc(closesText(cfg, now))}`; };
   const opensText = (cfg, now) => { const c = clockOf(now), o = rangeOf(cfg, c.day); if (o && c.min < o[0]) return 'Abre hoy ' + fmtMin(o[0]); for (let d = 1; d <= 7; d++) { const oo = rangeOf(cfg, (c.day + d) % 7); if (oo) return 'Abre ' + (d === 1 ? 'mañana' : 'el ' + DAYS[(c.day + d) % 7]) + ' ' + fmtMin(oo[0]); } return 'Cerrado por ahora'; };
   // S4 (read only under schedulingLive): «Programar pedido» only when the SERVED schedule offers a slot — the picker's own generator
   // (CappSchedule), so the cue never promises a slot the picker would not show
@@ -300,7 +304,7 @@
     return `<button class="rcard${open ? '' : ' closed'}${rowCls(r)}" data-act="open-store" data-rid="${esc(r.id)}" aria-label="${esc(r.name)}${open ? '' : ', cerrado'}"${rowAttrs(r)}>${heart}
     <span class="ph">${heroImg(r, true)}${logoChip(r, 'logo')}</span>
     <span class="rt"><span class="nm">${esc(r.name)}</span>${open && r.etaDel ? `<span class="eta">${r.etaDel[0]}–${r.etaDel[1]} min</span>` : ''}</span>
-    ${open ? `<span class="meta">${rh ? `${rh}<span>·</span>` : ''}<span class="dot"></span><b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · cierra ${esc(closesText(r.cfg, now))}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`   /* SBS asm9 D1: the desk = f1a's one line (no closing time); C-1b: a «Para vos» card = 9.4's one line */
+    ${open ? `<span class="meta">${rh ? `${rh}<span>·</span>` : ''}<span class="dot"></span><b>Abierto</b>${pv ? '' : `${vm.desk ? '' : ` · ${closeFact(r.cfg, now, vm.serverNow)}`}${fee ? ` · ${fee}` : ''}`}${again}</span>`   /* SBS asm9 D1: the desk = f1a's one line (no closing time); C-1b: a «Para vos» card = 9.4's one line */
       : `<span class="closedline"><span class="dot off"></span>Cerrado · ${esc(opensText(r.cfg, now))}${vm.schedulingLive && !r.gone && hasSlot(r.cfg, now) ? '<span class="lnk">Programar pedido</span>' : ''}</span>`}
     ${pills ? `<span class="pills">${pills}</span>` : ''}
   </button>`;

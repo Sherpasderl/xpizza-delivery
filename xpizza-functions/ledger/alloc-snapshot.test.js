@@ -58,7 +58,7 @@ cell('S1-COPY: the snapshot copies the money components of the record it rides w
     offer: { offer_id: 'of_1', rev: 2, type: 'pct', name: 'Martes 20 %', discount_cents: 4000, waived_envio_cents: 0, funded_by: 'restaurant' },
     redemption: { discount_cents: 0, model: 'add_free' }, desc_rebaja_cents: 4000 });
   const s = LA.snapshotOf(rec, LA.modeOf({ body: { entry_mode: 'app' }, clientHdr: HDR_APP }));
-  assert.deepStrictEqual(s, { v: 1, mode: 'app', mismatch: false, evidence: { client_app: 'capp', client_deployment: 'orders-app' }, rid: 'x_pizza',
+  assert.deepStrictEqual(s, { v: LA.ALLOC_V, mode: 'app', mismatch: false, evidence: { client_app: 'capp', client_deployment: 'orders-app' }, rid: 'x_pizza',
     created_at: 1763300000000, payment_method: 'cash', order_type: 'pickup', total_cents: 29000,
     food: { subtotal_cents: 20000, tax_cents: 3000, desc_rebaja_cents: 4000 },
     envio: { delivery_cents: 5000, promo_discount_cents: 1000, delivery_discount_funder: 'sherpa' }, tip_cents: 2000,

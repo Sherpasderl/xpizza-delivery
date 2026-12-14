@@ -20,6 +20,7 @@ const OPS = require('./ops');
 const EV = require('./evidence');
 const RB = require('./rebuild');
 const MAP = require('./payee-map');
+const REC = require('./payee-record');
 const DL = require('../driver-ledger/ledger-core');
 const { idOf } = require('./projector');
 const { pagedScan } = require('./paged-scan');
@@ -93,7 +94,8 @@ async function discover(db, { payee, week, win, prevCarried = {} }) {
 }
 
 // ONE attempt for (payee, W) ⇒ { outcome, … }. deps: { db, clock, newId }
-async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toString('hex') }, { payee, week }) {
+// s8b: the ONE test seam (PLAN-payouts-s8b r5 §4) — false seals the S11 C2 body exactly (old-bundle cells); production never passes it
+async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toString('hex'), s8b = true }, { payee, week }) {
   const now = clock();
   const today = hnDate(now); const tomorrow = hnDate(now + 86400000);
   // the cutover gate BEFORE any write: no live_from (S6) ⇒ refused, never an assumed start
@@ -140,7 +142,19 @@ async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toSt
   await Promise.all(orders.map(async (x) => { const c = await val(db, `${ROOT}/ckpt/${payee}/by_order/${x.orderId}`); if (isObj(c)) Object.assign(ckpt, c); }));
   for (const id of Object.keys(payeeOps)) { const c = await val(db, `${ROOT}/ckpt/${payee}/payee_ops/${id}`); if (isObj(c)) ckpt[id] = c; }
   const inp = { payee, week, cut, log, orders, payeeOps, ckpt, prevCarried, liveFrom: live };
+  // S8b (r5 §1.3, §2.2): the in-scope orders' fiscal records (the SAME order set as the checkpoint) + the recipient frozen at the cut
+  if (s8b) {
+    const fisPrev = {};
+    await Promise.all(orders.map(async (x) => { const f = await val(db, `${ROOT}/fis/${payee}/${x.orderId}`); if (isObj(f)) fisPrev[x.orderId] = f; }));
+    inp.fisPrev = fisPrev; inp.recipient = REC.recipientAt(await val(db, `${REC.NODE}/${payee}/revs`), cut);
+  }
   const plan = SC.planStatement(inp);
+  // the fiscal manifest; a replay-invariant violation ABANDONS the attempt (never committed, never thrown through the job — r5 §2.5)
+  let fiscal = null;
+  if (s8b) {
+    try { fiscal = SC.planManifest({ plan, ckpt, fisPrev: inp.fisPrev, recipient: inp.recipient, payee, week }); }
+    catch (e) { if (e && e.code === 'fis_invariant') return { outcome: 'abandoned', reason: 'fis_invariant', attempt_id: attemptId }; throw e; }
+  }
   // an ANOMALY is alerted at once, whatever this attempt's outcome (a readiness exit below must not suppress it) — create-once by order
   await deliverAlerts(db, payee, week, plan.alerts.filter((a) => a.type === 'payout_anomaly'), now);
   // BAC readiness for card collections stated in W
@@ -148,7 +162,7 @@ async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toSt
   if (card && !SC.bacReady(await val(db, 'ledger/bac_imports'), week, cut)) return { outcome: 'not_ready', reason: 'bac_coverage', attempt_id: attemptId };
   // carried entries keep the window op ids they were found with (re-read next week)
   for (const [oid, c] of Object.entries(plan.carried)) { const ids = [...(want.get(oid) || [])].sort(); if (ids.length) c.op_ids = ids; }
-  const bundle = SC.buildBundle({ payee, week, attemptRef: { attempt_id: attemptId, sealed_at: cut }, inputs: SC.inputsOf(inp), plan, prior: SC.priorOf(isObj(node0) ? node0 : {}) });
+  const bundle = SC.buildBundle({ payee, week, attemptRef: { attempt_id: attemptId, sealed_at: cut }, inputs: SC.inputsOf(inp), plan, prior: SC.priorOf(isObj(node0) ? node0 : {}), fiscal, s8b });
   // ── stability (r7 §3.5) ──
   const runs1 = { today: await val(db, `ledger/run/${today}`), tomorrow: await val(db, `ledger/run/${tomorrow}`) };
   if (!SC.sameRun(runs0.today, runs1.today) || !SC.sameRun(runs0.tomorrow, runs1.tomorrow)) return { outcome: 'abandoned', reason: 's5_moved', attempt_id: attemptId };
@@ -166,9 +180,11 @@ async function sealAttempt({ db, clock, newId = () => crypto.randomBytes(8).toSt
 }
 
 // create-once Central alerts (codes + ids only). An anomaly is keyed by ORDER (alerted once, whatever the week); the others by week.
+// keyed by ORDER (alerted once, whatever the week): an anomaly; S8b's uncovered fiscal reduction (r5 §2.4, one per order)
+const ORDER_KEYED = new Set(['payout_anomaly', 'payout_nc_uncovered']);
 async function deliverAlerts(db, payee, week, alerts, at) {
   for (const a of alerts || []) {
-    const id = (a.type === 'payout_anomaly' ? `payout_${a.type}_${payee}_${a.order_id}` : `payout_${a.type}_${payee}_${week}_${a.order_id || a.op_id || 'x'}`).replace(/[^A-Za-z0-9_-]/g, '_');
+    const id = (ORDER_KEYED.has(a.type) ? `payout_${a.type}_${payee}_${a.order_id}` : `payout_${a.type}_${payee}_${week}_${a.order_id || a.op_id || 'x'}`).replace(/[^A-Za-z0-9_-]/g, '_');
     await db.ref(`dispatcher_alerts/${id}`).transaction((cur) => (cur === null ? { ...a, payee_id: payee, week, created_at: at } : undefined));
   }
 }
@@ -180,6 +196,8 @@ async function applyCaches(db, payee, week, bundle) {
   for (const [jid, c] of Object.entries(bundle.ckpt_after || {})) {
     if (c.order_id) u[`${ROOT}/ckpt/${payee}/by_order/${c.order_id}/${jid}`] = c; else u[`${ROOT}/ckpt/${payee}/payee_ops/${jid}`] = c;
   }
+  // S8b (r5 §2.2): each touched order's WHOLE fiscal record, in the same update as the checkpoint, before the watermark
+  for (const [oid, f] of Object.entries(isObj(bundle.fis_after) ? bundle.fis_after : {})) u[`${ROOT}/fis/${payee}/${oid}`] = f;
   if (Object.keys(u).length) await db.ref().update(u);
   for (const [oid, p] of Object.entries(bundle.order_payee || {})) await db.ref(`${ROOT}/order_payee/${oid}`).transaction((cur) => (cur === null ? p : undefined));
   await deliverAlerts(db, payee, week, bundle.alerts, isObj(bundle.attempt_ref) ? bundle.attempt_ref.sealed_at : null);

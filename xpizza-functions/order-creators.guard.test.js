@@ -34,9 +34,60 @@ const fields = new Map();
 // written that way would escape check A until B4b lands.
 for (const w of census.writes) { assert.strictEqual(w.key.split('#').length, 4, `write key ${w.key} is exactly file#fn#field#how`); const [file, fn, field] = w.key.split('#'); const s = `${file}#${fn}`; if (!fields.has(s)) fields.set(s, new Set()); fields.get(s).add(field); }
 const creators = [...fields].filter(([, f]) => f.has('order_id') || f.has('created_at')).map(([s]) => s).sort();
-assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all'], `creation sinks: ${creators.join(', ')}`);
-for (const c of creators) assert.ok(fields.get(c).has('restaurant_id'), `${c} writes restaurant_id`);
-ok('A: the R3 write inventory\'s creation sinks are exactly createOrder + chargeOnlineOrder, each writing restaurant_id');
+assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all', 'xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt'], `creation sinks: ${creators.join(', ')}`);
+// the hosted create sink writes no restaurant_id key of its own: it persists chargeOnlineApp's record, whose restaurant_id is check B's
+// binding — A2 proves the spread carries it untouched (no override, no other source)
+const HOSTED_SINK = 'xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt';
+for (const c of creators) if (c !== HOSTED_SINK) assert.ok(fields.get(c).has('restaurant_id'), `${c} writes restaurant_id`);
+ok('A: the R3 write inventory\'s creation sinks are exactly createOrder + chargeOnlineOrder + the hosted create sink, each writing restaurant_id');
+
+// ── A2: the hosted create sink (payouts one-clock, advisor 12-09) persists chargeOnlineApp's record — the CAS create branch of
+// acquireHostedAttempt returns EXACTLY { ...pendingOrderRecord, created_at, active_attempt_id, payment_fingerprint }. The record
+// (index.js chargeOnlineApp.all: order_id + restaurant_id: restaurantId, check B) is never re-sourced: no other key, no other spread, and
+// (Codex #774 P3-4) the input binding is never rebound, mutated or shadowed anywhere in acquireHostedAttempt — the spread IS the caller's record.
+const HOSTED_KEYS = ['created_at', 'active_attempt_id', 'payment_fingerprint'];
+function checkHostedCreate(src) {
+  const errs = [];
+  const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true });
+  let fn = null;
+  walk(ast, (nd) => { if (nd.type === 'FunctionDeclaration' && nd.id && nd.id.name === 'acquireHostedAttempt') fn = nd; });
+  if (!fn) return ['acquireHostedAttempt: not found'];
+  const rets = [];
+  walk(fn.body, (nd) => {
+    if (nd.type === 'ReturnStatement' && nd.argument && nd.argument.type === 'ObjectExpression'
+      && nd.argument.properties.some((p) => p.type === 'SpreadElement' && p.argument.type === 'Identifier' && p.argument.name === 'pendingOrderRecord')) rets.push(nd.argument);
+  });
+  if (rets.length !== 1) return [`acquireHostedAttempt: ${rets.length} returns spread pendingOrderRecord (want exactly 1, the create branch)`];
+  const [head, ...rest] = rets[0].properties;
+  if (!(head.type === 'SpreadElement' && head.argument.name === 'pendingOrderRecord')) errs.push('the create return does not START with ...pendingOrderRecord');
+  const keys = rest.map((p) => (p.type === 'Property' && !p.computed && p.key ? (p.key.name || p.key.value) : `<${p.type}>`));
+  // provenance: pendingOrderRecord is read only — no assignment to it or through it, no update / delete, no Object.assign / defineProperty
+  // target, and no inner binding of the same name (a shadow would make the spread name another object)
+  const rooted = (nd) => { let x = nd; while (x && x.type === 'MemberExpression') x = x.object; return !!x && x.type === 'Identifier' && x.name === 'pendingOrderRecord'; };
+  const names = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'AssignmentPattern' ? names(p.left) : p.type === 'RestElement' ? names(p.argument)
+    : p.type === 'ArrayPattern' ? p.elements.flatMap(names) : p.type === 'ObjectPattern' ? p.properties.flatMap((q) => names(q.type === 'RestElement' ? q : q.value)) : []);
+  walk(fn.body, (nd) => {
+    if (nd.type === 'AssignmentExpression' && (rooted(nd.left) || names(nd.left).includes('pendingOrderRecord'))) errs.push(`pendingOrderRecord written at ${nd.start}`);
+    if ((nd.type === 'UpdateExpression' || (nd.type === 'UnaryExpression' && nd.operator === 'delete')) && rooted(nd.argument)) errs.push(`pendingOrderRecord mutated at ${nd.start}`);
+    if (nd.type === 'CallExpression' && nd.callee.type === 'MemberExpression' && nd.callee.object.name === 'Object' && ['assign', 'defineProperty', 'defineProperties', 'setPrototypeOf'].includes(nd.callee.property.name) && nd.arguments[0] && rooted(nd.arguments[0])) errs.push(`pendingOrderRecord mutated by Object.${nd.callee.property.name} at ${nd.start}`);
+    if (nd.type === 'VariableDeclarator' && names(nd.id).includes('pendingOrderRecord')) errs.push(`pendingOrderRecord shadowed at ${nd.start}`);
+    if (/Function/.test(nd.type) && nd.params.some((p) => names(p).includes('pendingOrderRecord'))) errs.push(`pendingOrderRecord shadowed by a parameter at ${nd.start}`);
+  });
+  if (JSON.stringify(keys) !== JSON.stringify(HOSTED_KEYS)) errs.push(`the create return overrides [${keys.join(', ')}], want exactly [${HOSTED_KEYS.join(', ')}]`);
+  return errs;
+}
+const HOSTED_SRC = fs.readFileSync(path.join(__dirname, 'pixelpay-hosted-charge.js'), 'utf8');
+assert.deepStrictEqual(checkHostedCreate(HOSTED_SRC), [], '🔴 A2: the hosted create sink persists chargeOnlineApp\'s record + only created_at / active_attempt_id / payment_fingerprint');
+{ const AT = '  const orderRef = db.ref(`orders/${orderId}`);\n';
+  const HNEG = [
+    ['restaurant_id overridden in the create return', (s) => s.split('created_at: clock(), active_attempt_id: decided.newAaid,').join("created_at: clock(), restaurant_id: 'x', active_attempt_id: decided.newAaid,")],
+    ['the input rebound (restaurant_id / order_id replaced)', (s) => s.split(AT).join(`  pendingOrderRecord = { ...pendingOrderRecord, restaurant_id: 'x', order_id: 'y' };\n${AT}`)],
+    ['the input mutated in place', (s) => s.split(AT).join(`  pendingOrderRecord.restaurant_id = 'x';\n${AT}`)],
+    ['the input mutated by Object.assign', (s) => s.split(AT).join(`  Object.assign(pendingOrderRecord, { order_id: 'y' });\n${AT}`)],
+    ['the input shadowed by an inner binding', (s) => s.split(AT).join(`  { const pendingOrderRecord = null; void pendingOrderRecord; }\n${AT}`)],
+  ];
+  for (const [label, mut] of HNEG) { const m = mut(HOSTED_SRC); assert.notStrictEqual(m, HOSTED_SRC, `A2 negative "${label}" applied`); assert.ok(checkHostedCreate(m).length > 0, `A2 negative "${label}" must FAIL`); } }
+ok('A2: the hosted create sink returns exactly { ...pendingOrderRecord, created_at, active_attempt_id, payment_fingerprint } + the input is never rebound / mutated / shadowed (5 NEGs FAIL)');
 
 // ── B: the persisted value, per handler ──
 function walk(node, fn, parent = null) {

@@ -13,6 +13,9 @@ const { parseEffectiveFrom } = require('./set-driver-rate-core');   // one sourc
 const { payoutOwner } = require('./payout-owner-gate');
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+// the owner's next step for a refusal that is a RULE, not a typo (value-free)
+const GUIDANCE = { onboard_as_new_restaurant: 'a branch never changes company: onboard it as a new restaurant' };
+const refusedLines = (codes, err) => { err(`payout-payee: REFUSED — ${codes.join(',')}`); for (const c of codes) if (GUIDANCE[c]) err(`payout-payee: ${GUIDANCE[c]}`); };
 const refused = (codes) => Object.assign(new Error(`refused: ${codes.join(',')}`), { code: 'refused', codes });
 
 // argv (without node + script) → { cmd: 'map', rid, payee, from, apply } | { cmd: 'rev', payee, record, apply } | { error: code }
@@ -121,7 +124,7 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
       const log = (await db.ref(MAP.NODE).once('value')).val();
       const { refusals } = MAP.planEntry(log, req, (await clockFor())());
       out(`payout-payee map ${req.apply ? 'APPLY' : 'DRY RUN'} — ${MAP.entriesOf(log).length} log entries`);
-      if (refusals.length) { err(`payout-payee: REFUSED — ${refusals.join(',')}`); return 1; }
+      if (refusals.length) { refusedLines(refusals, err); return 1; }
       if (!req.apply) { out('(dry run — nothing written; add --apply)'); return 0; }
       const { key } = await appendMap(db, req, gate.actor, await clockFor());
       out(`payout-payee: appended ${MAP.NODE}/${key} (actor recorded)`);
@@ -136,7 +139,7 @@ async function runCli({ argv, resolvePrincipalInfo, getDb, serverNow = null, out
     out(`payout-payee: appended revision ${w.key} (actor recorded)`);
     return 0;
   } catch (e) {
-    err(`payout-payee: ${e && e.code === 'refused' ? `REFUSED — ${e.codes.join(',')}` : 'FAILED'}`);
+    if (e && e.code === 'refused') refusedLines(e.codes, err); else err('payout-payee: FAILED');
     return 1;
   }
 }

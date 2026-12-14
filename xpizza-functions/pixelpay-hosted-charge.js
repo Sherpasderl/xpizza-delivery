@@ -96,7 +96,7 @@ function freshIssueRefusal({ controlRefuseFresh = false, menuRefuseFresh = false
   return null;
 }
 
-async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null) {
+async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {
   const canon = once(canonicalFp);
   const a8 = once(textBinding && textBinding.a8Fp);
   const freshFp = (textBinding && textBinding.fresh === 'a8') ? a8() : fingerprint;
@@ -167,7 +167,12 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
       if (decided.kind === 'create') {
         if (cur !== null) return;                                       // exists → abort, re-decide
         if (!freshFp) return;                                           // A8a: an 'a8' fresh binding with no candidate → never a mixed record
-        return { ...pendingOrderRecord, active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };
+        // ONE CLOCK (payouts, advisor 12-08/12-09; NOTE-payouts-hosted-created-at-two-clocks; Codex #774 P2-2): a CONCRETE created_at sampled
+        // HERE, inside the create updater — never the server sentinel (the SDK sends the raw node, the server would stamp ITS arrival time, but
+        // hands back the LOCAL estimate, which withCommittedCreatedAt freezes into the ledger snapshot) and never the request's nowTs (the awaited
+        // work before this CAS would move the ledger day / rate / payee). Every reader takes the COMMITTED value: the order's created_at = the
+        // frozen snapshot's = the attempt's hosted_created_at; the gap to the commit is this updater's own run.
+        return { ...pendingOrderRecord, created_at: clock(), active_attempt_id: decided.newAaid, payment_fingerprint: freshFp };
       }
       const c = cur || order; if (require('./payments/sdk/flow').isSdkOrder(c)) return;
       if (!c) return;
@@ -226,7 +231,7 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
           order_id: orderId,
           hosted_state: 'creating',
           hosted_order_id: hostedOrderId,
-          hosted_created_at: now,
+          hosted_created_at: decided.kind === 'create' ? committed.created_at : now,   // a create's attempt is timed by the COMMITTED order (one clock); install / recover / rotate: the attempt's own time
           hosted_expires_at: expiresAt,
           poll_token: pollToken,
           total_cents: pendingOrderRecord.total_cents,

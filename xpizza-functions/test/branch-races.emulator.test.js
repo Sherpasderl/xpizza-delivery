@@ -14,6 +14,7 @@ const { runScenarios } = require('./_branch-races');
   const app = admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-xpizza', databaseURL: `http://${process.env.FIREBASE_DATABASE_EMULATOR_HOST}?ns=${NS}` }, 'branch-races');
   const db = app.database();
   await db.ref().set(null);
+  await require('./_seed-id-claims').seedIdClaims(db);   // G7a A0: the owner's REAL id-claim seed on the (empty) namespace, before any scenario creates
   const r = await runScenarios(() => db, { perScenarioMs: 30000 });
   if (r.failed.length) { console.error(`\nbranch-races.emulator: FAIL (${r.failed.length}/${r.total})`); process.exit(1); }
   console.log(`\nbranch-races.emulator: OK (${r.done})`);

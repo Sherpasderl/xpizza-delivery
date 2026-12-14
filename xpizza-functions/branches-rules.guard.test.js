@@ -26,7 +26,7 @@ const grants = (node, at = '') => {
   }
   return out;
 };
-for (const k of ['brand_ops', 'branch_op_ids', 'rid_reservations', 'brand_branch_names', 'route_pins']) {
+for (const k of ['brand_ops', 'branch_op_ids', 'rid_reservations', 'id_claims', 'id_claims_meta', 'brand_branch_names', 'route_pins']) {
   assert.ok(rules[k], `FAIL: /${k} rule missing`);
   assert.deepStrictEqual([rules[k]['.read'], rules[k]['.write']], [false, false], `FAIL: /${k} must be an explicit server-only deny`);
   assert.deepStrictEqual(grants(rules[k]), [], `FAIL: /${k} has a grant beneath`);

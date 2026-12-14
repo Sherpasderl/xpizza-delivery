@@ -16,6 +16,7 @@ const acorn = require('acorn');
 // ratings-reader-contract)
 const OUT_OF_SCOPE = '(out-of-scope)';
 const RULINGS = {
+  'admin/config-writes.js|AUDIT.proofDoc(ctx.fs, ctx.audit.key)': { firestore: true },   // G6 S2: the audit proof document (admin_audit_proofs/{key})
   'catalog/catalog-publish.js|sourceRefOf(db, rid)': { firestore: true },
   'catalog/context-source.js|contextRefOf(rtdb, rid)': { path: 'catalog_snapshot_ctx/{}' },
   'catalog/context-writer.js|activePointerRef(db, rid)': { firestore: true },
@@ -69,7 +70,7 @@ const RULINGS = {
   "payments/sdk/cards.js|page|q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "payments/sdk/record-token.js|page|after ? q.startAt(after).limitToFirst(batch + 1) : q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "payments/sdk/token-queue.js|get|after ? q.startAt(after).limitToFirst(batch + 1) : q.limitToFirst(batch)": { path: OUT_OF_SCOPE, note: "not a gated family" },
-  "platform-config/drift.js|checkDrift|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
+  "platform-config/drift.js|readProjection|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "platform-config/reader.js|read|projectionRef(db, rid)": { path: OUT_OF_SCOPE, note: "not a gated family" },
   "prep-stats.js|read|q": { path: "orders/{}/restaurant_id", note: "runPrepStats (its own scheduled export, index.js:7640); SAFE: no gated orders get in that function" },
   "ratings/aggregate-producer.js|fulfilledOn|V2.indexRef(db, rid).orderByKey().startAt(lo).endAt(hi).limitToFirst(DAY_BUDGET + 1)": { path: OUT_OF_SCOPE, note: "not a gated family" },
@@ -82,6 +83,9 @@ const RULINGS = {
   "stats/stats-api.js|ordersCsv|q.endBefore(toMs).limitToFirst(ORDERS_CSV_PAGE)": { path: "", note: "orders ROOT query (ancestor), clean (RG-ANC)" },
   "stats/stats-job.js|readOrdersBounded|q": { path: "", note: "orders ROOT query (ancestor), clean (RG-ANC)" },
   "superseded-capture.js|pagedPass|q.limitToFirst(PAGE + 1)": { path: "", note: "payment_attempts ROOT query (ancestor), clean (RG-ANC)" },
+  "payouts/dispute-core.js|anyRow|q.limitToFirst(1)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
+  "payouts/dispute-core.js|(top)|qq.limitToLast(CAP.page + 1)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
+  "payouts/dispute-core.js|(top)|qq.limitToFirst(CAP.page + 2)": { path: OUT_OF_SCOPE, note: "disputes ROOT query (PAYOUTS S10, DM.ROOT): not a gated family" },
   // readCursor(ref): one of the four cursor refs (catalog_ctx_cursor/{rid}, catalog_ctx_restaurant_cursor, catalog_ctx_verify_cursor/{rid},
   // catalog_ctx_verify_restaurant_cursor) — audit row 8 / plan row 17
   'catalog/identity-record-writer.js|readCursor|ref': { path: 'catalog_ctx_cursor/{}' },

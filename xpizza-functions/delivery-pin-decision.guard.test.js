@@ -45,10 +45,23 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   // exact blob of their PURE composition — git merge-file of (asm16 tip before the member, main 7d63f41b3, the member), proven by
   // asm16-assembly/prove-rules.js (proofs/). Members composed here: B7 d6a7f4ba1 (5f) + payouts S5+S8 7f7052d4c (3a, one tip; proofs/rules-B7-S5-S8.json). One entry per file,
   // REPLACED (never accumulated) when another member composes in. Any other rules change stays red; never re-based to «whatever HEAD has».
+  // REPLACED (advisor 12-03) by 3a payouts S11 #599 fold: the asm16 composition (4d8b46a6b / 68a796bc4 / a86683101) + ONLY the index-only
+  // node ledger_settings/payees/log .indexOn ["payee","rid"] (proof: D4c-grill/NOTE-payouts-s11-fold-rules-pin.diff); 2e re-proves at compose.
+  // REPLACED (3a payouts S8b, r5 §8 / Codex #613-6): the S11 FINAL blobs (fff47833 / 01beec61 / 6611fdc5) + ONLY the index-only node
+  // ledger/payout/fiscal_queue .indexOn ["tried_at"] (proof: D4c-grill/NOTE-payouts-s8b-rules-pin.diff); 2e re-proves at compose.
+  // REPLACED (3a payouts S10, the attribution lock commit): the S8b FINAL blobs (ad812ed2 / b5b97204 / 36b03b15) + ONLY the
+  // orders/{id}/delivered_by_uid .validate lock (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 1); 2e re-proves at compose.
+  // REPLACED (3a payouts S10 itself): the lock blobs + ONLY the server-only disputes/* + dispute_uploads/* nodes (.read/.write false,
+  // .indexOn) (proof: D4c-grill/NOTE-payouts-s10-rules-pin.diff part 2); 2e re-proves at compose.
   const B7_RULES = {
-    'xpizza-reference/database.rules.json': '4d8b46a6bf2070900419831baf9d05d147604afa',
-    'xpizza-reference/f2-narrow/N-full.rules.json': '68a796bc4c951f4925b1225c4d684040aad69cc1',
-    'xpizza-reference/f2-narrow/N-human.rules.json': 'a86683101af8c31d8f8fa40ddac5bbdeb8ae4270',
+    // REPLACED (asm18, 2e): the asm17 composition + PAYOUTS S7–S10 / one-clock (3a, ace46d42b: payout-batch, dispute and
+    // orders/*/delivered_by_uid lock nodes; proof D4c-grill/asm18-assembly/proofs/rules-asm18-3a.json) + G6 S3 (5f, 925eb355f: admin_ops,
+    // server-only). Proven the PURE merge-file(ours 81f8fcd5e, base 0ba19b623 = the true merge-base, 5f 925eb355f) == staged:
+    // proofs/rules-asm18-5f.json; the narrow files equal tools/f2-narrow-rules.js --write. The asm18-3a blobs (f205b839 / acf9f811 /
+    // b868d509) and 5f's LANE blobs (09685d35 / 4abb2a51 / ef52ddd6) are retired.
+    'xpizza-reference/database.rules.json': '190391d6f40ec73ab3048d6829dd9d0653c2fa1f',
+    'xpizza-reference/f2-narrow/N-full.rules.json': '442bb543cdfdd5751edbe0ad1f7596b013ee81dc',
+    'xpizza-reference/f2-narrow/N-human.rules.json': '8cb943306f55564f2112ecad8efed8afa4d7ede2',
   };
   for (const f of ['xpizza-reference/database.rules.json', 'xpizza-reference/f2-narrow/N-full.rules.json', 'xpizza-reference/f2-narrow/N-human.rules.json']) {
     const base = cp.execFileSync('git', ['show', `${BASE}:${f}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
@@ -65,7 +78,7 @@ ok('the stage has one writer (the owner\'s CLI core), never an export; the calla
   const raw = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const base = cp.execFileSync('git', ['show', `${INV.BASE}:xpizza-functions/index.js`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(raw, base, 'non-vacuity — index.js carries the pin-rollout edits');
-  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', raw))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
+  assert.strictEqual(INV.unapplyPinRollout('index.js', require('./tools/p2aiso-module-inverse').unapplyP2aIsoModule('index.js', require('./tools/payouts-module-inverse').unapplyPayouts('index.js', require('./tools/g6s1-module-inverse').unapplyG6S1('index.js', require('./tools/s1-module-inverse').unapplyS1Admission('index.js', require('./tools/d9-inverse').unapplyD9('index.js', raw)))))), base, `🔴 index.js minus the pin-rollout hunks is not ${INV.BASE}:index.js`);
   for (const h of INV.HUNKS) { const k = Math.floor(h.now.length / 2); assert.throws(() => INV.unapplyPinRollout('index.js', raw.replace(h.now, h.now.slice(0, k) + '\u0000' + h.now.slice(k + 1))), /occurs 0 times/, '🔴 a byte inside a hunk is not noticed'); }
   ok(`index.js minus the ${INV.HUNKS.length} pin-rollout hunks is ${INV.BASE}:index.js byte-for-byte; a changed byte is refused`);
 }

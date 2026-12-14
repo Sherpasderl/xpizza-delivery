@@ -41,6 +41,18 @@
   "category-name.browser.test.mjs",
   "choice-transitions.js",
   "control-state.js",
+  "disputa-api.test.mjs",
+  "disputa-logic.js",
+  "disputa-logic.test.mjs",
+  "disputas-contract-fake.mjs",
+  "disputas-logic.js",
+  "disputas-logic.test.mjs",
+  "disputas-s10-parity.test.mjs",
+  "disputas-s10-world.mjs",
+  "disputas-view.test.mjs",
+  "disputas-wire.js",
+  "disputas-wire.test.mjs",
+  "disputas.js",
   "drawer-harness.mjs",
   "editor.js",
   "editor.test.mjs",
@@ -93,6 +105,12 @@
   "ops-dom.js",
   "package-lock.json",
   "package.json",
+  "pagos-flag.js",
+  "pagos-logic.js",
+  "pagos-logic.test.mjs",
+  "pagos-s10-world.mjs",
+  "pagos-view.test.mjs",
+  "pagos.js",
   "pausar-backfill.test.mjs",
   "pause-control.js",
   "pause-control.test.mjs",
@@ -111,6 +129,8 @@
   "portal-calendar.js",
   "portal-fonts.css",
   "portal-fonts.test.mjs",
+  "portal-format.js",
+  "portal-format.test.mjs",
   "portal-logic.js",
   "portal-look.test.mjs",
   "portal-no-amber.test.mjs",
@@ -134,6 +154,14 @@
   "render.js",
   "render.test.mjs",
   "rendimiento.test.mjs",
+  "restaurantes-config-logic.js",
+  "restaurantes-config-logic.test.mjs",
+  "restaurantes-contract-fake.mjs",
+  "restaurantes-logic.js",
+  "restaurantes-logic.test.mjs",
+  "restaurantes-s1-world.mjs",
+  "restaurantes-view.test.mjs",
+  "restaurantes.js",
   "review-lines.js",
   "review-lines.test.mjs",
   "review-products.test.mjs",
@@ -217,8 +245,8 @@
    "bytes": 15821
   },
   "netlify.toml": {
-   "sha256": "19d652c8a70380312a0de8a1bc681a5b3cf6401c4b1d7141e8ab57d2be4eb9da",
-   "bytes": 4023
+   "sha256": "1a852a4a95da7cac86778781cba8d08e67745fd6e36019ce172ecb2b48a8a1b6",
+   "bytes": 4177
   },
   "package-lock.json": {
    "sha256": "2a0d35b67d76dd7ddc912326272387f6e960371c9a490ad009e7c8d091de7a7f",
@@ -245,8 +273,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "754460592eae496d92d8d093f24cb97407a3fff0ad56d442f658a37cfde9e6ac",
-   "bytes": 259089
+   "sha256": "ba1ac25e8ec325d521fc2c1841180c05a2acc05c2cb8e826fb7820b176408c53",
+   "bytes": 341690
   }
  },
  "diff_aid": {
@@ -327,7 +355,14 @@
    "--env-band": "rgba(14,159,91,.25)",
    "--env-limit": "rgba(14,159,91,.12)",
    "--env-out": "rgba(10,10,11,.1)",
-   "--env-other": "#FFFFFF"
+   "--env-other": "#FFFFFF",
+   "--paper": "#FCFCF9",
+   "--paper-ink": "#0A0A0B",
+   "--paper-mute": "#5E5E63",
+   "--paper-line": "#E0E0D8",
+   "--sk1": "#F0F0EB",
+   "--sk2": "#E4E4DE",
+   "--pg-sk": "linear-gradient(90deg,var(--sk1) 0%,var(--sk2) 50%,var(--sk1) 100%)"
   },
   "declarations": [
    [
@@ -1541,6 +1576,594 @@
     ".drow.big",
     "border-color",
     "var(--sand-line)"
+   ],
+   [
+    "",
+    ".ds .ds-act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".ds .ds-back",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-back",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-card h3 .ds-hint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-card",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".ds .ds-chip.ds-sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm.ds-rej",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-confirm.ds-rej",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-credit",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-dfoot .ds-help",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-due b.ds-duesoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-due span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-empty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-empty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-evi s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-evi",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-evi",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-lb .ds-req",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-fld .ds-under",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-foot .ds-n",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kv .ds-none",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kv s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-kvnote",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-lede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-nophoto",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-notice b",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-notice",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt span small",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-opt",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-opt",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton .ds-rd",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-opton",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton .ds-rd",
+    "border-color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-opt.ds-rej.ds-opton",
+    "border-color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-photo .ds-pt s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-pill",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-pill",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-priv .ds-plab",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-cv",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-left",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-left.ds-leftsoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-q .ds-who span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-q",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-q",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-qh",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-quote .ds-lab",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-quote",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-rdin.ds-rdlav",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ds .ds-rdin.ds-rdrose",
+    "background",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-refuse b",
+    "color",
+    "var(--red-text)"
+   ],
+   [
+    "",
+    ".ds .ds-refuse",
+    "background",
+    "var(--red-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result .ds-rb s",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-result",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp .ds-rb b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-exp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rej",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".ds .ds-result.ds-rev",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".ds .ds-sect .ds-cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".ds .ds-seg button",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button.ds-segon",
+    "background",
+    "var(--tint2)"
+   ],
+   [
+    "",
+    ".ds .ds-seg button.ds-segon",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".ds .ds-seg",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-ta",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".ds .ds-ta",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".ds .ds-thumb",
+    "background",
+    "linear-gradient(145deg,var(--card-2) 0%,var(--board-2) 55%,var(--card) 100%)"
+   ],
+   [
+    "",
+    ".ds .ds-thumb",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-dot",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-dot.ds-dotnone",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-ln",
+    "background",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".ds .ds-tl .ds-s.ds-none b",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".ds .ds-tl i",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -5558,6 +6181,18 @@
    ],
    [
     "",
+    ".ndot",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".ndot.urgent",
+    "background",
+    "var(--rose-text)"
+   ],
+   [
+    "",
     ".newtag",
     "background",
     "var(--green-soft)"
@@ -6296,6 +6931,618 @@
    ],
    [
     "",
+    ".pg .act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".pg .back",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .back",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .br .bs",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .calm p b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .calm p i",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .calm p i",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .calm p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .calm",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".pg .chip.lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".pg .chip.mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".pg .chip.neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".pg .chip.rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".pg .chip.sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".pg .day span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dcust .dcap",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dcust .dquote .dnophoto",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dexp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dform .lbl .dopt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dform .lbl",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dgrp",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .dhint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .doc .di",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .doc .di",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .doc .ds",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .dsent .dthumb",
+    "background",
+    "var(--card-2)"
+   ],
+   [
+    "",
+    ".pg .fig .fl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .fig .fs",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .figs",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .foot .fcnt",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ic .r",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .il b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .il",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ilab",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .ileg b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .ileg",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .it .ln",
+    "border-color",
+    "var(--paper-line)"
+   ],
+   [
+    "",
+    ".pg .inv .numl",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv .words b",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .inv .words",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .inv",
+    "background",
+    "var(--paper)"
+   ],
+   [
+    "",
+    ".pg .inv",
+    "color",
+    "var(--paper-ink)"
+   ],
+   [
+    "",
+    ".pg .ln .ils",
+    "color",
+    "var(--paper-mute)"
+   ],
+   [
+    "",
+    ".pg .ln .ls .due",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".pg .ln .ls",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .ln .lv.lneg",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .ln .lv.lpos",
+    "color",
+    "var(--green-text)"
+   ],
+   [
+    "",
+    ".pg .notice .ic",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .notice .ic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .notice p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .notice",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .payee .bic",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .payee .bic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .payee .pyl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .payee .pys",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .payee",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .pgcard .dnote",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pgcard .pghelp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pgcard h3 .pghint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pgcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .pgempty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .pgempty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pinned",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .pinned",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .pyline b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg .pyline",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .sect .cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .sk",
+    "background",
+    "var(--pg-sk)"
+   ],
+   [
+    "",
+    ".pg .stale",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .stat .sico",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .stat .sico",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".pg .stat span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .stat",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot .tdi",
+    "background",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "border-color",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.done",
+    "color",
+    "var(--accent-ink)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.wait",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".pg .tl .pgdot.wait",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".pg .tl .tlr",
+    "background",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".pg .tl .tlr.done",
+    "background",
+    "var(--green)"
+   ],
+   [
+    "",
+    ".pg .tl .ts",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk .wa.wneg",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk .wc",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".pg .wk .wn",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".pg .wk",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg .wk",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg button.od",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".pg button.od",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".pg details summary",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
     ".phbar i",
     "background",
     "#fff"
@@ -6926,6 +8173,534 @@
    ],
    [
     "",
+    ".rn .rn-act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rn .rn-act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".rn .rn-callout",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rn .rn-callout",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rn .rn-callout.rn-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-callout.rn-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rn .rn-callout.rn-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-callout.rn-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rn .rn-cfull i",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-lav i",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-mint i",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-neu i",
+    "background",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-rose i",
+    "background",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-sky i",
+    "background",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".rn .rn-chip.rn-sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".rn .rn-crumb i",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rn .rn-crumb",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rn .rn-crumb",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-chg",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-chg",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-chg",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-new",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-new",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-new",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-same",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-same",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rn .rn-dchip.rn-same",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-drow .rn-k",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-drow .rn-was",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-drow",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rn .rn-errbox b",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rn .rn-errbox p",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rn .rn-errbox",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-ferr",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rn .rn-fnote",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-inval input",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rn .rn-inval input",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rn .rn-inval",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rn .rn-inval",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rn .rn-inval.rn-bad",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-inval.rn-bad",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rn .rn-inval.rn-chg",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-inval.rn-chg",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rn .rn-inval:focus-within",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-inval:focus-within",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rn .rn-lab",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-lede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-mhead p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-modal",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-pick button",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rn .rn-pick button",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-pick button.rn-picked",
+    "background",
+    "var(--tint2)"
+   ],
+   [
+    "",
+    ".rn .rn-pick button.rn-picked",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".rn .rn-pick",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-pill i",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rn .rn-pill",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-pill",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rn .rn-pill.rn-open i",
+    "background",
+    "var(--green-text)"
+   ],
+   [
+    "",
+    ".rn .rn-pill.rn-open",
+    "background",
+    "var(--green-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-pill.rn-open",
+    "border-color",
+    "var(--green-line)"
+   ],
+   [
+    "",
+    ".rn .rn-pill.rn-open",
+    "color",
+    "var(--green-text)"
+   ],
+   [
+    "",
+    ".rn .rn-rb-dot.rn-warn",
+    "background",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rn .rn-sec h3 .rn-hint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-sec p.rn-help",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-sec",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rn .rn-status .rn-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-status",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rn .rn-status.rn-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-status.rn-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rn .rn-status.rn-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rn .rn-status.rn-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rn .rn-where .rn-w span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rn .rn-where .rn-w",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rn .rn-who",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".row.added",
     "background",
     "var(--green-soft)"
@@ -6953,6 +8728,1074 @@
     ".rowchev:hover",
     "color",
     "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-act",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-act",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".rs .rs-act.rs-q2",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-aud",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-back",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-back",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-btn.rs-del",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-btn.rs-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-btn.rs-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rs .rs-btn.rs-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-callout",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-callout.rs-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-callout.rs-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rs .rs-card h3 .rs-h3hint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-card",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-cb i",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-cb",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-cb",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-cb.rs-lock i",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-cb.rs-lock i",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rs .rs-cb.rs-lock i",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-cb.rs-on i",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-cb.rs-on i",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-cdot-lav",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-cdot-mint",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-cfoot .rs-cfn",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-cgate",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-lav",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-lav",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-lav",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-neu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".rs .rs-chip.rs-sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".rs .rs-ci .rs-ic.rs-icbad",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-ci .rs-ic.rs-icok",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-ci .rs-ic.rs-icpend",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-ci .rs-l s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-ci.rs-bad .rs-l s",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-ci.rs-chg .rs-l s",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-ci.rs-pend .rs-l s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-ci.rs-pend.rs-chg .rs-l s",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-ckh span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-ckh span.rs-ckbad",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-ckh span.rs-ckok",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-closes b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-closes",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-confirm",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-confirm.rs-rej",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-confirm.rs-rej",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rs .rs-crow .rs-crv em",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-crow .rs-go",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".rs .rs-crow .rs-t s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-crow",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-crow",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-crow.rs-unset .rs-crv",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-cstatus .rs-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-cstatus",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-cstatus.rs-drift",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-cstatus.rs-drift",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rs .rs-dash",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-dash",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-chg",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-chg",
+    "border-color",
+    "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-chg",
+    "color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-new",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-new",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-new",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-same",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-same",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rs .rs-dchip.rs-same",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-drow .rs-k",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-drow .rs-v.rs-mono",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-drow .rs-was",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-drow",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-empty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-empty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-entry .rs-ico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-entry s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-entry",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-entry",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-ferr",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-fld label .rs-req",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-fld label",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-fnote",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-help",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-hr .rs-inp input:disabled",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-hr .rs-inp.rs-bad input:disabled",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-hr .rs-to",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-inp .rs-ph",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-inp .rs-pre",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-inp input",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-inp input",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-inp",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-inp",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-bad .rs-ph",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-bad",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-bad",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-ro input",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-ro",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-inp.rs-ro",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-lede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-legend b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-legend",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-none",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-opt small",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-opt",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-opt",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-opt.rs-opton .rs-rd i",
+    "background",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-opt.rs-opton .rs-rd",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-opt.rs-opton",
+    "background",
+    "var(--lav-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-opt.rs-opton",
+    "border-color",
+    "var(--lav-text)"
+   ],
+   [
+    "",
+    ".rs .rs-pill",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-pill",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-q .rs-cv",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-q .rs-hint",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-q .rs-hint.rs-ok",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-q .rs-n",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-q",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-q",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-qh",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-refuse b",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-refuse",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-result .rs-rb s",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-result",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-result",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-neu .rs-rb b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-neu",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-neu",
+    "border-color",
+    "var(--line)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-neu",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-sky",
+    "background",
+    "var(--sky-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-sky",
+    "border-color",
+    "var(--sky-line)"
+   ],
+   [
+    "",
+    ".rs .rs-result.rs-sky",
+    "color",
+    "var(--sky-text)"
+   ],
+   [
+    "",
+    ".rs .rs-row .rs-t s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-sect .rs-cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".rs .rs-seg button",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-seg button",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-seg button.rs-segon",
+    "background",
+    "var(--tint2)"
+   ],
+   [
+    "",
+    ".rs .rs-seg button.rs-segon",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".rs .rs-seg",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-segwrap .rs-lab",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-state",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-state",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-state.rs-off",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-state.rs-off",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".rs .rs-state.rs-off",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numdone",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numdone",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numdone",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numon",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numon",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-step .rs-num.rs-numon",
+    "color",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-step",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-step",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-step.rs-done",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".rs .rs-step.rs-done",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".rs .rs-step.rs-done",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".rs .rs-step.rs-on",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-step.rs-on",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-stepper b",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".rs .rs-stepper button",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".rs .rs-stepper button",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-stepper",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".rs .rs-sw .rs-s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-tick .rs-t s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".rs .rs-toast",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".rs .rs-toast",
+    "color",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".rs .rs-tog i",
+    "background",
+    "var(--knob)"
+   ],
+   [
+    "",
+    ".rs .rs-tog",
+    "background",
+    "var(--tog-off)"
+   ],
+   [
+    "",
+    ".rs .rs-tog.rs-togon",
+    "background",
+    "var(--green)"
    ],
    [
     "",
@@ -8492,6 +11335,24 @@
    ],
    [
     "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta .ds-metasoon",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".ds .ds-q .ds-meta",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
     ".eqsc td:nth-child(2),.eqsc td:nth-child(3)",
     "color",
     "var(--mute)"
@@ -8609,6 +11470,42 @@
     ".mtop",
     "background",
     "var(--panel)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-q .rs-meta",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-q .rs-meta.rs-ok",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-stepc .rs-bar i",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-stepc .rs-bar",
+    "background",
+    "var(--line2)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-stepc .rs-sl b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".rs .rs-stepc .rs-sl",
+    "color",
+    "var(--mute)"
    ]
   ]
  }

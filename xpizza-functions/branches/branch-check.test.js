@@ -5,6 +5,7 @@ const assert = require('assert');
 const { checkBrand } = require('./branch-check');
 const S = require('./branch-store');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
+const { seeded: seeded_base } = require('../test/_seed-id-claims');   // G7a A0: a world runs the owner's REAL id-claim seed before its first create
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const NOW = 1_800_000_000_000;
@@ -15,7 +16,7 @@ const codes = (r) => r.findings.map((f) => `${f.code}${f.rid ? `:${f.rid}` : ''}
 
 (async () => {
   // a consistent brand: a listed first draft + a sibling draft; the check writes NOTHING
-  const db = fakeRtdb({ platform_config: { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } } });
+  const db = (await seeded_base(fakeRtdb({ platform_config: { service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } } })));
   const r1 = await S.createBrandWithDraft(db, { brandId: 'tb_k', brandName: 'K', input: input('tb_k', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
   const r2 = await S.createDraft(db, { input: input('tb_k', 'Norte'), opId: 'o2', callerUid: 'own', now: NOW });
   const w0 = db.writes.length;
@@ -30,11 +31,10 @@ const codes = (r) => r.findings.map((f) => `${f.code}${f.rid ? `:${f.rid}` : ''}
   bad.root.restaurants.tb_k_i = { identity: { brand_id: 'tb_k', location_name: 'I' } };   // identity of the brand, not listed
   bad.root.rid_reservations.tb_k_gone = { op_id: 'og', brand_id: 'tb_k' };           // reservation with no draft / identity
   bad.root.branch_op_ids.tb_k.og = { payload_hash: 'h', rid: 'tb_k_gone' };          // mapping to a rid with no draft / identity
-  bad.root.brand_branch_names.tb_k.huerfana = { op_id: 'nobody' };                    // name reservation with no mapping
   const r = await checkBrand(bad, 'tb_k');
   assert.deepStrictEqual(codes(r), [`draft_without_mapping:tb_k_x`, `draft_without_reservation:tb_k_x`, `identity_not_listed:tb_k_i`, `listed_without_branch:${r1.rid}`,
-    `orphan_mapping:${r1.rid}`, `orphan_mapping:tb_k_gone`, `orphan_name`, `orphan_reservation:${r1.rid}`, `orphan_reservation:tb_k_gone`].sort(), 'CHECK-FINDS every class is reported');
-  ok('every class of inconsistency is reported: listed without branch, draft without reservation / mapping, identity not listed, orphan reservation / mapping / name');
+    `orphan_mapping:${r1.rid}`, `orphan_mapping:tb_k_gone`, `orphan_reservation:${r1.rid}`, `orphan_reservation:tb_k_gone`].sort(), 'CHECK-FINDS every class is reported');
+  ok('every class of inconsistency is reported: listed without branch, draft without reservation / mapping, identity not listed, orphan reservation / mapping');
 
   // Codex r4 #2: a mapping with NO rid (an incomplete / stray create) is reported by op id too
   const inc0 = fakeRtdb({ branch_op_ids: { tb_k: { stray: { payload_hash: 'h', inc: 'cA' } } } });

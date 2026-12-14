@@ -24,8 +24,9 @@ const census = JSON.parse(fs.readFileSync(path.join(__dirname, 'contract', 'cens
 const fields = new Map();
 for (const w of census.writes) { const [file, fn, field] = w.key.split('#'); const s = `${file}#${fn}`; if (!fields.has(s)) fields.set(s, new Set()); fields.get(s).add(field); }
 const creators = [...fields].filter(([, f]) => f.has('order_id') || f.has('created_at')).map(([s]) => s).sort();
-assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all'], `NS-A: the creation sinks are exactly createOrder + chargeOnlineOrder — a new creator must refuse the namespace too (got ${creators.join(', ')})`);
-ok('A: the creation sinks are exactly createOrderApp.all + chargeOnlineApp.all');
+// the hosted create sink persists chargeOnlineApp's own record (its order_id is the one chargeOnlineApp's refusal checked; order-creators.guard A2)
+assert.deepStrictEqual(creators, ['xpizza-functions/index.js#chargeOnlineApp.all', 'xpizza-functions/index.js#createOrderApp.all', 'xpizza-functions/pixelpay-hosted-charge.js#acquireHostedAttempt'], `NS-A: the creation sinks are exactly createOrder + chargeOnlineOrder — a new creator must refuse the namespace too (got ${creators.join(', ')})`);
+ok('A: the creation sinks are exactly createOrderApp.all + chargeOnlineApp.all + the hosted create sink (chargeOnlineApp\'s record)');
 
 function handler(app) {
   let h = null;

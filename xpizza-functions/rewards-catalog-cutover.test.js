@@ -189,8 +189,12 @@ process.on('exit', (c) => { if (c === 0 && !finished) { console.error('FATAL: re
        OFW.withOffer from the handler's ONE resolved table set — the same tables the net and both gates read. Enumerated and pinned. */
     assert.strictEqual((SRC.match(/OFW\.withOffer\(\{[^;]{0,300}?tables: pricingTables/g) || []).length, 2,
       'BOTH order handlers price the restaurant offer from the SAME resolved pricingTables (marketing price)');
-    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 11,
-      "the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings share the ONE resolved pricingTables");
+    /* PAYOUTS S8b-L added the TWELFTH to FIFTEENTH: each order writer's frozen snapshot lines (cash held + ASAP, SDK, hosted) are priced by
+       ledger/alloc-lines linesFor from the handler's ONE resolved table set — the same tables the order itself was priced from. Enumerated and pinned. */
+    assert.strictEqual((SRC.match(/require\('\.\/ledger\/alloc-lines'\)\.linesFor\(\{ record: [^;]{0,120}?, body, restaurantId, tables: pricingTables \}\)/g) || []).length, 4,
+      'the 4 order writers price the snapshot lines from the SAME resolved pricingTables (payouts S8b-L)');
+    assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 15,
+      "the 3 redemption seams + the 2 reorder-attribution sites + the 2 confirmed-net gates + the 1 canonical + the 1 'a8' createOrder recompute + the 2 offer pricings + the 4 snapshot-lines writers share the ONE resolved pricingTables");
     assert.strictEqual((SRC.match(/attachCustomerAttribution\([^;]*?tables: pricingTables[^;]*?\);/g) || []).length, 2,
       'and 2 of the 5 are the attribution sites (reorder recipe), not extra redemption seams');
     // THE invariant: each order handler resolves the tables exactly once. Two resolves in one handler

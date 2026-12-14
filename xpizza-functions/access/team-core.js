@@ -63,12 +63,13 @@ const teamRevoke = asOwner((b) => ({ type: 'revoke_manager', uid: b.uid, ...(b.r
 // «Puede editar el menú y los precios» on/off for a manager (all their branches)
 const teamSetMenuPermission = asOwner((b) => ({ type: 'set_manager_perms', uid: b.uid, can_edit_menu: b.can_edit_menu }));
 // the owner's «Editar» (PLAN-portal-team-invites G2): the FULL new branch set + the menu permission in ONE transaction
-const teamUpdateManager = asOwner((b) => ({ type: 'update_manager', uid: b.uid, rids: b.rids, can_edit_menu: b.can_edit_menu }));
+// PAYOUTS S11 C1: + the OPTIONAL payouts.read toggle (absent = keep; only when the body names it)
+const teamUpdateManager = asOwner((b) => ({ type: 'update_manager', uid: b.uid, rids: b.rids, can_edit_menu: b.can_edit_menu, ...(b.can_read_payouts !== undefined ? { can_read_payouts: b.can_read_payouts } : {}) }));
 
 // Read-only (not gated): the brand's owner lists the roster. Never the index, never another brand.
 // Read-only (not gated): the brand's owner lists the team — PLAN-portal-team-invites G1:
 //   owner   {uid, name, email}   the CALLER (the list is owner-only); name / email from the caller's verified token
-//   managers [{uid, name, email, rids, can_edit_menu}]   name / email from the profile written at acceptance (null if none)
+//   managers [{uid, name, email, rids, can_edit_menu, can_read_payouts?: true}]   (can_read_payouts present only when granted)   name / email from the profile written at acceptance (null if none)
 //   pending  [{inviteId, name, email, rids, can_edit_menu, created_at, expires_at}]   each CURRENT invite that is still open and
 //            unexpired, read by id through invites_current (never a scan of member_invites)
 //   uses_platform_factura  boolean: any of the brand's listed locations issues facturas through the platform (T-b: the
@@ -99,7 +100,9 @@ async function teamList(deps, ctx, body) {
         const p = isObj(profiles[uid]) ? profiles[uid] : {};
         // the ONE per-manager setting (codex build r1 P2-3) — never an OR over branch grants
         byUid[uid] = byUid[uid] || { uid, name: typeof p.name === 'string' ? p.name : null, email: typeof p.email === 'string' ? p.email : null,
-          rids: [], can_edit_menu: isObj(perms[uid]) && perms[uid].can_edit_menu === true };
+          rids: [], can_edit_menu: isObj(perms[uid]) && perms[uid].can_edit_menu === true,
+          // S11 C1 (the Equipos payouts toggle): present ONLY when granted (absent = false), so every existing list body is byte-identical
+          ...(isObj(perms[uid]) && perms[uid].can_read_payouts === true ? { can_read_payouts: true } : {}) };
         byUid[uid].rids.push(rid);
       }
     }

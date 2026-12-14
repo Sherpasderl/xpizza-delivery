@@ -7,3 +7,7 @@ ios/App/build/
 android/.gradle/
 android/app/build/
 android/build/
+
+# C-4 iOS (advisor 12-08): the Firebase app registrations (owner O-4) never enter git — both platforms, here (android/.gitignore has it commented out)
+**/google-services.json
+**/GoogleService-Info.plist

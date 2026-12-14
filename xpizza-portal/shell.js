@@ -52,6 +52,7 @@ function clearPersisted(uid) {
     for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith(`sherpa.portal.editor.${uid}.`)) sessionStorage.removeItem(k); }
     sessionStorage.removeItem(`sherpa.portal.envio.${uid}`);   // ENVÍO (Codex r1 F4): the admin pricing cache never outlives its session
     sessionStorage.removeItem(`sherpa.portal.pin.${uid}`);     // G6 «Entrega con PIN»: the admin PIN-setting cache, the same rule
+    sessionStorage.removeItem(`sherpa.portal.restaurantes.${uid}`);   // G6-a «Restaurantes»: the admin brand-list cache, the same rule
   } catch (_) { /* nothing to do */ }
 }
 
@@ -374,6 +375,7 @@ function renderChrome() {
   for (const id of ['navinicio', 'mninicio']) { const n = $(id); if (n) n.classList.toggle('hidden', !HOME); }   // INICIO: first in the nav (map order)
   renderRegistered();
   for (const id of badges.keys()) paintBadge(id);   // codex follow-up r1: a label rewrite above (mnsuc) drops its badge → re-apply
+  for (const id of dots.keys()) paintDot(id);       // … and its «Disputas» dot
 }
 // PORTAL-UI 1b §3.4 (owner-approved frames s2-empty / s2-onedraft): the lifecycle-only shell — the brand in the switcher, the nav
 // = «Sucursales» only (section labels hidden), the ops chrome hidden, the brand line «N sucursal(es)» counting its drafts.
@@ -414,6 +416,7 @@ function renderLifecycleChrome(sel) {
   $('mnav').classList.add('show');
   renderRegistered();
   for (const id of badges.keys()) paintBadge(id);
+  for (const id of dots.keys()) paintDot(id);
 }
 function spanIcon(name) { const s = el('span', 'lk'); s.append(icon(name)); return s; }
 function dotFor(b) {
@@ -572,6 +575,7 @@ const MGROUPS = Object.freeze({ 'Menú': 'mnprod', 'Operación': 'mnsuc', 'Negoc
 const BUILTIN = Object.freeze({ inicio: ['navinicio', 'mninicio'], menu: ['navprod', 'mnprod'], ventas: ['navventas', 'mnventas'], suc: ['navsuc', 'mnsuc'] });
 const REG = [];
 const badges = new Map();   // viewId → text | null
+const dots = new Map();     // viewId → 'on' | 'urgent' | null — U3 «Disputas» (MK-7 v4): a boolean dot, never a count
 let navRendered = false;
 const placeAfter = (ref, node) => { if (ref && typeof ref.after === 'function') ref.after(node); };
 
@@ -588,6 +592,9 @@ export function registerView(def) {
   for (const f of fns) if (typeof d[f] !== 'function') throw new Error(`registerView: ${f} must be a function`);
   if ((d.group === 'Sherpa') !== (d.admin === true)) throw new Error('registerView: the Sherpa group is for admin views only');
   if (d.revoke !== undefined && typeof d.revoke !== 'function') throw new Error('registerView: revoke must be a function');
+  // optional reselect(sel) (Codex #758): a MOUNTED view hears the selection the shell applies IN PLACE (a deferred discovery under
+  // unsaved work repaints the shell without a reload); it gets every repaint and must be a no-op when nothing it reads changed
+  if (d.reselect !== undefined && typeof d.reselect !== 'function') throw new Error('registerView: reselect must be a function');
   // optional icon: ONE SVG path `d` (path commands + numbers only), drawn like the built-in nav icons; absent → label only
   if (d.icon !== undefined && (typeof d.icon !== 'string' || d.icon.length > 512 || !/^[MmLlHhVvCcSsQqTtAaZz0-9 ,.\-]+$/.test(d.icon))) throw new Error('registerView: icon must be an SVG path d string');
   const nav = el('button', 'nav hidden');
@@ -606,13 +613,14 @@ export function registerView(def) {
   placeAfter(last ? last.mn : $(MGROUPS[d.group]), mn);
   placeAfter(REG.length ? REG[REG.length - 1].main : $('viewsuc'), main);
   const r = { id: d.id, group: d.group, label: d.label, visible: d.visible, mount: d.mount, unmount: d.unmount, canLeave: d.canLeave, nav, mn, main, mounted: false,
-    admin: d.admin === true, revoke: d.revoke || null, pending: d.pending || null };
+    admin: d.admin === true, revoke: d.revoke || null, pending: d.pending || null, reselect: d.reselect || null };
   const wrapMount = r.mount;
   r.mount = (elm, sel) => { r.mounted = true; return wrapMount(elm, sel); };
   nav.addEventListener('click', () => goto(r.id));
   mn.addEventListener('click', () => goto(r.id));
   REG.push(r);
   paintBadge(r.id);
+  paintDot(r.id);
 }
 
 const knownView = (viewId) => Object.prototype.hasOwnProperty.call(BUILTIN, viewId) || REG.some((r) => r.id === viewId);
@@ -632,6 +640,29 @@ function paintBadge(viewId) {
     if (!b) { b = el('span', 'ncount'); b.dataset.navbadge = '1'; n.append(b); }
     b.textContent = text === null ? '' : text;   // textContent only
     b.classList.toggle('hidden', text === null);
+  }
+}
+
+// U3 (MK-7 v4 frames 1, 2, 14): a quiet lavender dot when something waits, a rose ringed dot when a deadline is < 6 h away, nothing
+// otherwise. It carries an accessible label (the dot alone is not read); state is 'on' | 'urgent' | null; anything else clears it.
+const DOT_LABEL = Object.freeze({ on: 'Hay disputas pendientes', urgent: 'Hay una disputa por vencer' });
+export function setNavDot(viewId, state) {
+  if (!knownView(viewId)) return;
+  dots.set(viewId, state === 'on' || state === 'urgent' ? state : null);
+  paintDot(viewId);
+}
+function paintDot(viewId) {
+  const reg = REG.find((r) => r.id === viewId);
+  const targets = reg ? [reg.nav, reg.mn] : (Object.prototype.hasOwnProperty.call(BUILTIN, viewId) ? BUILTIN[viewId] : []).map((id) => $(id));
+  const state = dots.has(viewId) ? dots.get(viewId) : null;
+  for (const n of targets) {
+    if (!n) continue;
+    let d = Array.from(n.children || []).find((c) => c && c.dataset && c.dataset.navdot === '1');
+    if (!d && state === null) continue;
+    if (!d) { d = el('span', 'ndot'); d.dataset.navdot = '1'; d.setAttribute('role', 'img'); n.append(d); }
+    d.classList.toggle('hidden', state === null);
+    d.classList.toggle('urgent', state === 'urgent');
+    if (state === null) d.removeAttribute('aria-label'); else d.setAttribute('aria-label', DOT_LABEL[state]);
   }
 }
 
@@ -662,6 +693,7 @@ function renderRegistered() {
     if (on && r.admin) adm = true;
     if (!on && S.view === r.id) goto('menu');
     if (!on && r.revoke) { try { r.revoke(); } catch (e) { console.error('portal view revoke', r.id, e && e.message); } }
+    if (on && r.mounted && r.reselect) { try { r.reselect(viewSel(r)); } catch (e) { console.error('portal view reselect', r.id, e && e.message); } }
   }
   if (biz) $('navbiz').classList.remove('hidden');
   $('navadmlabel').classList.toggle('hidden', !adm);

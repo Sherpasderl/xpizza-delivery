@@ -15,7 +15,8 @@ const { withPath } = require('./test/_ref-path');
 //     including every entry of an update — changes nothing; update() refuses a non-object patch and overlapping paths;
 //     {'.sv':'timestamp'} resolves to now(), {'.sv':{increment:n}} to the previous numeric value + n (n when absent / not a number).
 // Optional hooks let a test interleave work deterministically: beforeRead(path, api), beforeTx(path, api),
-// beforeWrite(path, value, api); now() is the clock a {'.sv':'timestamp'} write resolves to.
+// beforeWrite(path, value, api); now() is the clock a {'.sv':'timestamp'} write resolves to; localNow() (optional) is the clock a TRANSACTION's
+// returned snapshot resolves its sentinels with — the SDK's local estimate, while the server stores now() (absent ⇒ the stored value).
 // NOT MODELLED (production does not write these — grep-checked 11-16, Codex #112 accepted residual): an overlap with the root ''
 // path, a//b path normalization, .priority / .value keys (the model is STRICTER there: refused), function values, more than 32
 // levels of nesting. Do not assume full SDK fidelity for them.
@@ -50,6 +51,8 @@ function resolveServerValues(v, now, prevAt = () => null, rel = '') {
   for (const [k, x] of Object.entries(v)) out[k] = resolveServerValues(x, now, prevAt, rel ? `${rel}/${k}` : k);
   return out;
 }
+// the value at a relative path inside a plain value (null when absent)
+function atRel(v, rel) { let n = v; for (const k of rel ? rel.split('/') : []) { if (n == null || typeof n !== 'object') return null; n = n[k]; } return n === undefined ? null : n; }
 function prune(v) {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'object') return v;
@@ -141,7 +144,13 @@ function makeHonestDb(initial = {}, hooks = {}) {
           await Promise.resolve();                                 // a write may land while the function's result is in flight
           if (!same(getAt(p), seen)) { seen = getAt(p); nx = fn(sdkView(seen)); continue; }   // conflict → re-run
           validateKeys(nx, p || '/');                              // the ORIGINAL result, before it is reshaped
-          setAt(p, keyedLike(nx, seen));
+          const out = keyedLike(nx, seen);
+          setAt(p, out);
+          // TWO CLOCKS (payouts one-clock fix, 12-08): the SDK sends the UNRESOLVED node (the server stamps on arrival) and RETURNS it resolved
+          // LOCALLY — Date.now + .info/serverTimeOffset, before the trip (@firebase/database currentOutputSnapshotRaw / …Resolved). With a
+          // localNow hook the returned snapshot is that local resolution (an increment resolves against the value the function saw); without
+          // one, the stored value, exactly as before.
+          if (hooks.localNow) return { committed: true, snapshot: snap(prune(resolveServerValues(clone(out), hooks.localNow(), (rel) => atRel(seen, rel)))) };
           return { committed: true, snapshot: snap(getAt(p)) };
         }
         throw new Error(`transaction on ${p} did not converge`);
@@ -208,19 +217,23 @@ function makeHonestDb(initial = {}, hooks = {}) {
         };
         // a cursor key the SDK accepts (Codex #488 #9): a non-empty string with no . # $ [ ] / or control character, ≤ 768 UTF-8 bytes
         const keyArg = (k, w) => { if (typeof k !== 'string' || !k || /[.#$\[\]\/\x00-\x1f\x7f]/.test(k) || Buffer.byteLength(k) > 768) throw new Error(`${w}: invalid key "${k}"`); return k; };
-        const sel = (keep, n, ended = false) => ({ async once() {
+        // PAYOUTS S10 (PLAN-payouts-s10-FINAL §2.7; advisor ruling 12-05): limitToLast(m) keeps the LAST m children of the query order (the SDK
+        // still hands them back ascending); ONE limit per query, as the SDK refuses a second (differential: test/honest-model-limittolast-parity.emulator.test.js)
+        const sel = (keep, n, ended = false, last = false) => ({ async once() {
           if (hooks.beforeRead) await hooks.beforeRead(p, api);
           const v = getAt(p);
           if (v == null || typeof v !== 'object') return snap(null);
-          const keys = Object.keys(v).filter((k) => keep(cv(v[k]), k)).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b)).slice(0, n);
+          const all = Object.keys(v).filter((k) => keep(cv(v[k]), k)).sort((a, b) => cmpV(cv(v[a]), cv(v[b])) || keyCmp(a, b));
+          const keys = last ? all.slice(Math.max(0, all.length - n)) : all.slice(0, n);
           const out = {}; for (const k of keys) out[k] = v[k];
           return snap(keys.length ? out : null, keys);
-        }, limitToFirst(m) { if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m, ended); },
+        }, limitToFirst(m) { if (last) throw new Error('limitToFirst: a limit was already set'); if (!Number.isInteger(m) || m < 1) throw new Error(`limitToFirst: invalid limit ${m}`); return sel(keep, m, ended); },
+          limitToLast(m) { if (last || n !== undefined) throw new Error('limitToLast: a limit was already set'); if (!Number.isInteger(m) || m < 1) throw new Error(`limitToLast: invalid limit ${m}`); return sel(keep, m, ended, true); },
           // PAYOUTS (r9 §3): endBefore(x) keeps values ranking strictly below x (an upper bound chained after startAt)
           // endBefore(x[, key]) — ONCE (the SDK refuses a second ending point); a key bounds the tie group strictly below (x, key)
           endBefore(x, key) { if (ended) throw new Error('endBefore: the ending point was already set'); const b = prim(x, 'endBefore');
-            if (key === undefined) return sel((y, k) => keep(y, k) && cmpV(y, b) < 0, n, true);
-            keyArg(key, 'endBefore'); return sel((y, k) => { const c = cmpV(y, b); return keep(y, k) && (c < 0 || (c === 0 && keyCmp(k, key) < 0)); }, n, true); } });
+            if (key === undefined) return sel((y, k) => keep(y, k) && cmpV(y, b) < 0, n, true, last);
+            keyArg(key, 'endBefore'); return sel((y, k) => { const c = cmpV(y, b); return keep(y, k) && (c < 0 || (c === 0 && keyCmp(k, key) < 0)); }, n, true, last); } });
         // startAt(x) — and startAt(x, key): the (value, key) cursor of a paged scan (r9 §3; ties broken by key, as RTDB orders them).
         // An empty key throws, as the Admin SDK does (#371-1).
         return { startAt(x, key) { const b = prim(x, 'startAt'); if (key === undefined) return sel((y) => cmpV(y, b) >= 0);
