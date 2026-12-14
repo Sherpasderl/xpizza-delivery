@@ -211,7 +211,7 @@
   "team-logic.js",
   "team.js",
   "team.test.mjs",
-  "test/anuncio-real-world.mjs",
+  "test/fixtures/anuncio-real-world.mjs",
   "unsaved-fold.mjs",
   "ventas-harness.mjs",
   "ventas-logic.js",

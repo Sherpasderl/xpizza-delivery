@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { DIR, loadPortalModules } from './marketing-harness.mjs';
-import { OWNER, T0, W1, W2, RID, A, rq, freeWorld, world } from './test/anuncio-real-world.mjs';
+import { OWNER, T0, W1, W2, RID, A, rq, freeWorld, world } from './test/fixtures/anuncio-real-world.mjs';
 import * as AL from './anuncio-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');

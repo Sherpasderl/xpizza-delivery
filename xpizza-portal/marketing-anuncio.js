@@ -608,7 +608,31 @@ function rawSvg(viewBox, cls, kids) {
   const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', viewBox); if (cls) s.setAttribute('class', cls);
   for (const [tag, at] of kids) {
     const n = document.createElementNS(SVGNS, tag);
-    for (const k of Object.keys(at)) if (k === 'rot') n.setAttribute('transform', `${ROT}(${at.rot.join(' ')})`); else n.setAttribute(k, String(at[k]));
+    // an explicit allow-list of the attribute names these drawings use, each written by its literal name (portal-no-amber judges a
+    // literal name AND a literal colour; a dynamic one is unjudgeable). Key order is kept, so the markup is byte-identical; any other key is skipped.
+    for (const k of Object.keys(at)) {
+      switch (k) {
+        case 'rot': n.setAttribute('transform', `${ROT}(${at.rot.join(' ')})`); break;
+        case 'd': n.setAttribute('d', String(at.d)); break;
+        case 'cx': n.setAttribute('cx', String(at.cx)); break;
+        case 'cy': n.setAttribute('cy', String(at.cy)); break;
+        case 'r': n.setAttribute('r', String(at.r)); break;
+        case 'rx': n.setAttribute('rx', String(at.rx)); break;
+        case 'ry': n.setAttribute('ry', String(at.ry)); break;
+        case 'fill':   // the drawing's own six colours, each literal (portal-no-amber judges them: none in the amber band); any other is skipped
+          switch (at.fill) {
+            case '#A8683C': n.setAttribute('fill', '#A8683C'); break;
+            case '#C98B5A': n.setAttribute('fill', '#C98B5A'); break;
+            case '#FAF5F2': n.setAttribute('fill', '#FAF5F2'); break;
+            case '#A8261F': n.setAttribute('fill', '#A8261F'); break;
+            case '#C9382B': n.setAttribute('fill', '#C9382B'); break;
+            case '#2F9E5B': n.setAttribute('fill', '#2F9E5B'); break;
+            default: break;
+          }
+          break;
+        default: break;
+      }
+    }
     s.append(n);
   }
   return s;

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { DIR } from './marketing-harness.mjs';
-import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire, rq } from './test/anuncio-real-world.mjs';
+import { OWNER, OTHER, T0, W1, W2, RID, freeWorld, world, wire, rq } from './test/fixtures/anuncio-real-world.mjs';
 import * as AL from './anuncio-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');

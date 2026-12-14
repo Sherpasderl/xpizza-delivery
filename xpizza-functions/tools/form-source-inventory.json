@@ -3070,7 +3070,7 @@
   "xpizza-portal/real-backend.mjs",
   "xpizza-portal/ref-tree.mjs",
   "xpizza-portal/stats-harness.mjs",
-  "xpizza-portal/test/anuncio-real-world.mjs"
+  "xpizza-portal/test/fixtures/anuncio-real-world.mjs"
  ],
  "seed": [
   {
