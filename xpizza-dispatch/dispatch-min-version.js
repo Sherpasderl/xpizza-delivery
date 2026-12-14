@@ -1,4 +1,4 @@
-// PLAN-driver-min-version-gate r2 B — Central's «app desactualizada» warning (manual Dispatch and reassignOrder are EXEMPT from the
+// PLAN-driver-min-version-gate r2 B — Central's «app desactualizada» warning (manual Dispatch assign and reassign are EXEMPT from the
 // server gate; the owner sees which on-shift drivers the automatic routes would skip and hand-assigns knowingly). Pure; no DOM.
 // The rule mirrors xpizza-functions/driver-build-gate.js buildOk EXACTLY (dispatch-min-version.test.mjs CM-PARITY): a driver on a live
 // shift is outdated unless driver_build/{uid} carries that shift id AND build_code ≥ config/driver_min_version. No floor (absent or

@@ -56910,8 +56910,8 @@
   "id": "mv-fail-off",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "  try { v = (await db.ref(FLOOR_PATH).once('value')).val(); } catch (_) { return { state: 'bad', reason: 'unavailable' }; }",
-  "to": "  try { v = (await db.ref(FLOOR_PATH).once('value')).val(); } catch (_) { return { state: 'off' }; }",
+  "from": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return { state: 'bad', reason: 'unavailable' }; }",
+  "to": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return { state: 'off' }; }",
   "label": "gate: a failed floor read fails OPEN (gate off)",
   "kills_with": [
    "🔴 MV-BAD: a failed floor read"
