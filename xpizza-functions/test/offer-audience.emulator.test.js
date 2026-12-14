@@ -89,6 +89,11 @@ const bodyOf = (method, s, extra = {}) => ({ restaurant_id: RID, order_id: oid(m
 const member = (uid) => ({ 'x-firebase-id-token': uid });
 const quote = (items, headers = {}) => post(app.quoteOrder, { restaurant_id: RID, items, mode: 'delivery', pin: { ...PIN, confirmed: true }, entry_mode: 'app' }, headers);
 const order = async (id) => (await rtdb.ref(`orders/${id}`).get()).val();
+// What a GATE REFUSAL leaves behind, read from the store. Cash: no order. Card: hosted's order is acquire → gate (hosted-charge-flow.js), so the
+// pending order the acquire wrote is there, with its attempt RETIRED as never created (the gate's own reason) and NO checkout on either record.
+const left = async (id) => { const o = await order(id); if (!o) return null; const a = (await rtdb.ref(`payment_attempts/${o.active_attempt_id}`).get()).val() || {};
+  return { status: o.status, payment_status: o.payment_status, attempt: a.hosted_state || null, reason: a.failed_create_reason || null, checkout: !!(a.hosted_checkout_url || a.checkout_url || o.checkout_url) }; };
+const LEFT = { cash: null, online: { status: 'pending_payment', payment_status: 'pending', attempt: 'failed_create', reason: 'quote_gate_refused', checkout: false } };
 const payload = (t) => JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString('utf8'));
 const profile = async (uid, ph) => rtdb.ref(`user_profiles/${uid}`).set({ phone: OTP.normalizePhone(ph), phone_hash: OTP.phoneHash(ph), created_at: 1, last_login: 1 });   // the verifyOtp expression
 const offerDeps = () => ({ db: rtdb, verifyIdToken: async (t) => { if (t !== `t-${OWNER}`) throw new Error('bad token'); return { uid: OWNER }; }, now: () => Date.now(),
@@ -222,7 +227,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
       let r = await once(cq.send(body, SIG, shown));
       let decision = null; let afterRefusal = null;
       if (r.status === 409) {
-        afterRefusal = { order: await order(body.order_id), charged: CHARGED.length - charged0 };
+        afterRefusal = { left: await left(body.order_id), charged: CHARGED.length - charged0 };
         decision = await cq.handleRejection({ err: r.json, shownCents: shown, retried: false, hasReward: false, sheet: async (o) => { sheets.push(o); return false; } });
         if (decision.handled && decision.resend) { if (between) await between(); r = await once(cq.send(body, SIG, decision.expectedNetCents)); }
       }
@@ -245,7 +250,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
             const b = bodyOf(method, s, { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents }); const c0 = CHARGED.length;
             await clean(); const r = await run(() => post(HANDLER[method], b, member('u_aud2')));
             assert.deepStrictEqual([r.status, r.json && r.json.error], [409, 'quote_invalid'], `🔴 QK-E-REFUSED: key ${label}, ${method}, enforce ${enforce}: a sent token is refused (${r.text.slice(0, 160)})`);
-            assert.deepStrictEqual([await order(b.order_id), CHARGED.length - c0], [null, 0], `🔴 QK-E-NOTHING-WRITTEN: key ${label}, ${method}, enforce ${enforce}: no order, no hold, no checkout`);
+            assert.deepStrictEqual([await left(b.order_id), CHARGED.length - c0], [LEFT[method], 0], `🔴 QK-E-NOTHING-WRITTEN: key ${label}, ${method}, enforce ${enforce}: no payable order, no checkout (cash: no order; card: the attempt retired, never created)`);
           }
         }
         await rtdb.ref('config/token_enforce').remove();
@@ -263,7 +268,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
         const b = bodyOf(method, s, { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents }); const c0 = CHARGED.length;
         await clean(); const r = await QTK.withoutKey(() => post(HANDLER[method], b, member('u_qk_e')));
         assert.deepStrictEqual([r.status, r.json && r.json.error], [409, 'quote_invalid'], `🔴 QK-E-AUD-REFUSED: ${method}: an audience token with no usable key is refused at the gate (${r.text.slice(0, 160)})`);
-        assert.deepStrictEqual([await order(b.order_id), CHARGED.length - c0], [null, 0], `🔴 QK-E-AUD-NOTHING: ${method}: nothing written, no checkout — the discount is never granted on an unverified token`);
+        assert.deepStrictEqual([await left(b.order_id), CHARGED.length - c0], [LEFT[method], 0], `🔴 QK-E-AUD-NOTHING: ${method}: no payable order, no checkout — the discount is never granted on an unverified token`);
       }
       ok('QK-E-AUD an audience-discounted token with no usable key: refused 409 quote_invalid on cash and card, nothing written');
     }
@@ -280,7 +285,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
         assert.deepStrictEqual(out.sent, [{ kind: 'signed', status: 409, error: 'quote_invalid', token: true, ceiling: net }, { kind: 'degraded', status: 200, error: null, token: false, ceiling: net }],
           `🔴 QK-F1-LOOP: ${who}, ${method}: refused once (quote_invalid), then the client's own unsigned resend at the shown net is accepted`);
         assert.deepStrictEqual([out.decision.silent, out.decision.mintNewOrderId, out.sheets.length], [true, false, 0], `🔴 QK-F1-SILENT: ${who}, ${method}: no sheet, the same order id`);
-        assert.deepStrictEqual(out.afterRefusal, { order: null, charged: 0 }, `🔴 QK-F1-NO-HOLD: ${who}, ${method}: the refusal wrote nothing and opened no checkout`);
+        assert.deepStrictEqual(out.afterRefusal, { left: LEFT[method], charged: 0 }, `🔴 QK-F1-NO-HOLD: ${who}, ${method}: the refusal left no payable order and opened no checkout`);
         const o = await order(b.order_id);
         assert.deepStrictEqual([o && o.total_cents, out.charged], [net, method === 'online' ? 1 : 0], `🔴 QK-F1-ONE-ORDER: ${who}, ${method}: ONE order at the SAME price; ${method === 'online' ? 'one checkout' : 'no checkout'}`);
         if (method === 'online') assert.strictEqual(Math.round(CHARGED[CHARGED.length - 1] * 100), net, `🔴 QK-F1-AMOUNT: ${who}: the checkout amount is the shown net`);
@@ -300,7 +305,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
         assert.deepStrictEqual(out.sent.map((x) => [x.kind, x.status, x.error]), [['signed', 409, 'quote_invalid'], ['degraded', 409, 'price_increased']],
           `🔴 QK-F4-EXCLUDED: ${who}, ${method}: the unsigned resend is priced WITHOUT the audience discount ⇒ price_increased (why the release needs the audience program off)`);
         assert.strictEqual(out.r.json.net_total_cents, gross + FEE, `🔴 QK-F4-NET: ${who}, ${method}: the refusal states the undiscounted net`);
-        assert.deepStrictEqual([await order(b.order_id), out.charged], [null, 0], `🔴 QK-F4-NOTHING: ${who}, ${method}: nothing written, nothing charged`);
+        assert.deepStrictEqual([await left(b.order_id), out.charged], [LEFT[method], 0], `🔴 QK-F4-NOTHING: ${who}, ${method}: no payable order, nothing charged`);
       }
       ok('QK-F4 the excluded case: an audience discount + an old-key token ⇒ quote_invalid, then price_increased at the undiscounted net; nothing written (both client modules × cash, card)');
     }
@@ -328,7 +333,7 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
       const d = MENU.dishes.find((x) => !x.launcher && !(MENU.weekendOnlyCats.has(String(x.cat)) || MENU.pickupOnlyCats.has(String(x.cat))));
       const republishUp = async () => {
         const src = buildSourceFromCode(RID);
-        const it = src.items.find((i) => String(i.key) === String(MENU.dish(d.key).id));
+        const it = src.items.find((i) => String(i.display && i.display.id) === String(MENU.dish(d.key).id));   // the source row of the served dish, by its display id
         assert.ok(it, 'premise: the cart\'s dish is in the source');
         it.price += 10; it.display = { ...it.display, price: it.price };
         const active = await getActivePointer(fs, RID);
