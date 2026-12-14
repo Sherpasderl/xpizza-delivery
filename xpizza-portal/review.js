@@ -1114,6 +1114,8 @@ export function receiptFor(res, captured, opts = {}) {
   const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (k) => String(k);
   return {
     photoNames: photosOnly ? photoKeys.map(nameOf) : null,
+    // B12b (5f r3 §2.2 «Response»; mockup frame 3): a FIRST publication of a restaurant that is not serving yet — the server's own field
+    notYetActive: !!(res && res.first_publication === true && res.active === false),
     versionId: (res && typeof res.versionId === 'string' && res.versionId) ? res.versionId : null,
     // EVERY surface, not just `changed`. An added or removed item is genuinely a change, and a
     // receipt that counted only `changed` would read "estos 0 cambios" on a real publish the moment
@@ -1167,7 +1169,8 @@ export function renderReceipt(root, receipt) {
   // DISH PHOTOS B (P9) × PLAN-public-menu-display T1 (R6): the photos-only and names-only sentences are mutually exclusive by
   // construction (each requires EVERY changed line to be its kind); anything mixed keeps today's sentence
   const secs = Array.isArray(receipt.sections) ? receipt.sections : [];
-  if (receipt.photoNames) r.append(el('p', null, PHOTO.receipt(receipt.photoNames)));
+  if (receipt.notYetActive) r.append(el('p', null, 'Tu menú está publicado. Tus clientes lo van a ver cuando Sherpa active tu restaurante en la app.'));   // B12b frame 3
+  else if (receipt.photoNames) r.append(el('p', null, PHOTO.receipt(receipt.photoNames)));
   else if (secs.length && secs.length === receipt.count) r.append(el('p', null, sectionsReceipt(secs)));
   else r.append(el('p', null, receipt.count === 1
     ? 'Tu menú en vivo ya muestra este precio. Los clientes que ordenen ahora verán la nueva versión.'
