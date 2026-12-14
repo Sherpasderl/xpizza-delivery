@@ -67,7 +67,7 @@
    "application-sleep": 2
   },
   "clocks": {
-   "business-sample": 260,
+   "business-sample": 258,
    "display": 59,
    "persisted-stamp": 62,
    "business-comparison": 15,
@@ -67934,10 +67934,10 @@
   },
   {
    "key": "xpizza-functions/sweep-acquire.js:capped>anon:setTimeout",
-   "line": 150,
+   "line": 171,
    "delay": "ms",
    "class": "io-deadline",
-   "reviewed": "gcp-cost S2b (PLAN-gcp-cost-fixes-simplify §S2b): capped() bounds the P1a bounded-read acquisition (the feed-mode flag read + acquireFeed) at FEED_DEADLINE_MS (20000) so a sweepPendingOrders tick can never hang; the timer IS the deadline (load-bearing, NOT unref'd) and is cleared the instant the promise settles. On expiry/error readFeedOrders falls back to the full /orders read (rule 27); flag default OFF ⇒ already the full read — REAL"
+   "reviewed": "gcp-cost S2b (PLAN-gcp-cost-fixes-simplify §S2b; SIMPLIFIED per OWNER rule-36 after Codex #861): capped() bounds BOTH per-tick reads readFeedOrders makes — the feed-mode flag read at FLAG_READ_DEADLINE_MS (500) and the bounded acquireFeed acquisition at FEED_ACQUIRE_DEADLINE_MS (8000) — so a sweepPendingOrders tick can never hang; the timer IS the deadline (load-bearing, NOT unref'd) and is cleared the instant the promise settles. On a flag timeout, an acquisition timeout, or a range rejection readFeedOrders falls back to its ONE full /orders read (rule 27); flag default OFF ⇒ already the full read — REAL"
   },
   {
    "key": "xpizza-functions/tracking/flag.js:_withTimeout>anon:setTimeout",
@@ -69896,16 +69896,6 @@
   {
    "key": "xpizza-functions/support/support-tickets.js:makeSupportTickets>anon:Date.now()",
    "line": 95,
-   "class": "business-sample"
-  },
-  {
-   "key": "xpizza-functions/sweep-acquire.js:readFeedOrders:Date.now()",
-   "line": 194,
-   "class": "business-sample"
-  },
-  {
-   "key": "xpizza-functions/sweep-acquire.js:readFeedOrders>anon:Date.now()",
-   "line": 203,
    "class": "business-sample"
   },
   {

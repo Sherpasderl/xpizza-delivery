@@ -70,6 +70,11 @@ function orderedView(orderedIds, view) {
 //
 //   roedDb                  a read-only db facade (sweep-ro-facade.roDb(db)); only reads can reach RTDB.
 //   opts.terminalStatuses   HEAL_TERMINAL_STATUSES (Set or array) — passed in, never imported.
+//   opts.suppressFullFallback  when true, a range rejection THROWS (carrying feedRangeFailed) instead of issuing the G3
+//                              full read. The cutover (readFeedOrders) sets this so IT is the single owner of the
+//                              fallback full read — a late rejection on a timed-out, abandoned acquisition can then
+//                              never start a SECOND full read ([#861 class 1]). Default false: the standalone G3 (used
+//                              by the equivalence tool + emulator parity) is unchanged.
 // The read path is the literal 'orders' (the sweep never reads another tree), so the ref-scan resolves it precisely.
 //
 // Returns { ordersView, order, degraded, counters[, feedRangeFailed] }:
@@ -103,6 +108,14 @@ async function acquireFeed(roedDb, opts) {
     snaps = await Promise.all(queries);
   } catch (e) {
     const feedRangeFailed = (e && e.message) || String(e);
+    if (o.suppressFullFallback) {
+      // [#861 class 1] The cutover owns the single fallback full read. Propagate the failure instead of issuing our own
+      // G3 read, so a rejection that arrives AFTER readFeedOrders has already timed out this acquisition and started its
+      // own full read can never start a SECOND one. readFeedOrders maps this to one full read + a fixed 'acquire_error'.
+      const err = new Error(feedRangeFailed);
+      err.feedRangeFailed = feedRangeFailed;
+      throw err;
+    }
     // G3: a partial failure means ONE authoritative FULL read for this tick — complete, no rescan. Partial ranges discarded.
     const fullSnap = await roedDb.ref('orders').once('value');
     const full = fullSnap.val() || {};
@@ -130,21 +143,29 @@ async function acquireFeed(roedDb, opts) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// S2b CUTOVER (PLAN-gcp-cost-fixes-simplify r1 §S2b). readFeedOrders is the live sweep body's drop-in for the full
-// `/orders` snapshot: a simple ON/OFF switch behind the feed-mode flag, with a rule-27 fallback to a full read on
-// ANYTHING other than a clean, complete bounded read. Flipping the flag back to OFF restores full reads instantly.
-// [#856 P1] HARD liveness cap on the flag read AND the bounded range acquisition. Deliberately well under the dispatch
-// sequencing budget: the worst case on the bounded path is this cap + ONE full /orders read if the ranges hang —
-// FEED_ACQUIRE_DEADLINE_MS (8s) + a full read (~45s observed on released main) ≈ 53s < the 60s budget (rule 27). A
-// never-settling range therefore can never, by itself, blow the budget; an OFF flip aborts even sooner (see below).
-const FEED_ACQUIRE_DEADLINE_MS = 8000;
+// S2b CUTOVER (PLAN-gcp-cost-fixes-simplify r1 §S2b; SIMPLIFIED per OWNER rule-36 after Codex #861). readFeedOrders is
+// the live sweep body's drop-in for the full `/orders` snapshot: a simple ON/OFF switch behind the feed-mode flag with
+// a rule-27 fallback to a full read on ANYTHING other than a clean, complete bounded read. Flipping the flag back to
+// OFF restores full reads on the very next tick.
+//
+// DESIGN (deliberately minimal — no cache, no off-flip race, no module-global promise; those three accreted the #861
+// defects): each tick FIRST awaits the flag read under a hard FLAG_READ_DEADLINE_MS cap, THEN branches:
+//   • the flag is exactly 'bounded'                         ⇒ the bounded acquisition (capped at FEED_ACQUIRE_DEADLINE_MS)
+//   • anything else (off / absent / junk / timeout / error) ⇒ today's full /orders read, unchanged (the released path)
+// readFeedOrders is the SINGLE owner of the fallback full read (acquireFeed is called with suppressFullFallback), so a
+// bounded failure OR the acquisition timeout starts EXACTLY ONE full read and no abandoned continuation can duplicate it.
+//
+// TIMING vs the 60s dispatch sequencing budget (rule 27):
+//   • OFF / fallback path:  FLAG_READ_DEADLINE_MS (0.5s) + a full read (~45s observed on released main) ≈ 45.5s < 60s.
+//   • bounded, ranges hang: 0.5s (flag) + FEED_ACQUIRE_DEADLINE_MS (8s) + a full read (~45s) ≈ 53.5s < 60s.
+// So the worst-case ADDED latency over the released full read is just the 0.5s flag cap — comfortably within budget.
+const FLAG_READ_DEADLINE_MS = 500;    // hard cap on the per-tick mode-flag read (worst-case 0.5s added latency)
+const FEED_ACQUIRE_DEADLINE_MS = 8000;  // hard cap on the bounded range acquisition when the flag says 'bounded'
 
 const TIMEOUT = Symbol('sweep_feed_timeout');
-const OFF_FLIP = Symbol('sweep_feed_off_flip');   // [#856 P1] the concurrent flag read returned a non-bounded mode
-const PENDING_FOREVER = new Promise(() => {});     // a race loser that never settles (no timer ⇒ no event-loop hold)
 // Resolve to the promise's value (or { __err } on rejection), or to TIMEOUT if `ms` elapses first. The timer is the
 // deadline itself (load-bearing — NOT unref'd, or the loop could exit before it fires); it is cleared the instant the
-// promise settles so a fast path never waits on it.
+// promise settles, so a fast path never waits on it and no ref'd timer lingers across ticks ([#861 class 3]).
 function capped(promise, ms) {
   let t;
   const timer = new Promise((resolve) => { t = setTimeout(() => resolve(TIMEOUT), ms); });
@@ -162,72 +183,33 @@ function logFallback(duty, reason) {
 
 // readFeedOrders(db, duty, opts) → the plain `{ id: order }` map the live body iterates.
 //   db      the real (writable) admin db — wrapped here in the SC2 read-only facade so every read is read-only.
-//   duty    a label for the fallback logs (the live P1a body passes 'p1a'). Only P1a is bounded; see
-//           PLAN r2 — P1b stays on the full read.
-//   opts.terminalStatuses     HEAL_TERMINAL_STATUSES — passed in by the live body, never imported.
-//   opts.deadlineMs           per-step liveness cap (default FEED_ACQUIRE_DEADLINE_MS).
-// OFF / missing / junk / unreadable flag, or a timed-out or errored acquisition ⇒ a full read. A rejected range is
-// handled INSIDE acquireFeed (one authoritative G3 full read ⇒ degraded, complete).
-// [#849 P1] Per-instance last-known-good feed mode. The OFF/fallback full read must NEVER wait on the mode flag — a
-// slow or hanging flag would push the /orders read past the 60s dispatch sequencing budget (rule 27) and skip eligible
-// same-hub assignments. So the decision to SKIP the full read is made from this cache (synchronous, no await), NOT from
-// a fresh flag read: only a cached 'bounded' that is still fresh skips it. A cold instance (unknown) or a cached
-// non-bounded mode starts the full read IMMEDIATELY — the released behaviour. The flag is still read every tick to
-// refresh the cache (so a flip takes effect within ~one TTL), but its result is never awaited before the full read.
-// [#856 P2] TTL comfortably ABOVE the one-minute sweep cadence, so ordinary scheduling / prelude jitter (an interval a
-// touch over 60s) never expires a healthy 'bounded' between ticks. Kill-switch latency is NOT bounded by this TTL: a
-// flag flip to a non-bounded mode aborts the SAME tick (the OFF-flip race below), so a flip to OFF takes effect at once,
-// not after a TTL. The cache is stamped at refresh COMPLETION (not invocation start), so the full window counts from
-// when the mode was last confirmed.
-const MODE_CACHE_TTL_MS = 300000;   // 5 min — 5× the 1-min cadence
-let _modeCache = { mode: null, at: 0 };
-function cachedMode(now) { return (now - _modeCache.at) <= MODE_CACHE_TTL_MS ? _modeCache.mode : null; }
-function rememberMode(mode, now) { _modeCache = { mode, at: now }; }
-function __resetModeCache() { _modeCache = { mode: null, at: 0 }; }               // test hook: simulate a cold instance
-function __primeModeCache(mode, at) { _modeCache = { mode, at }; }                // test hook: a warm/stale cache
-
+//   duty    a label for the fallback logs (the live P1a body passes 'p1a'). Only P1a is bounded; PLAN r2 keeps P1b full.
+//   opts.terminalStatuses   HEAL_TERMINAL_STATUSES — passed in by the live body, never imported.
+//   opts.flagDeadlineMs     cap on the mode-flag read (default FLAG_READ_DEADLINE_MS).
+//   opts.deadlineMs         cap on the bounded range acquisition (default FEED_ACQUIRE_DEADLINE_MS).
 async function readFeedOrders(db, duty, opts = {}) {
   const o = opts;
+  const flagDeadlineMs = o.flagDeadlineMs == null ? FLAG_READ_DEADLINE_MS : o.flagDeadlineMs;
   const deadlineMs = o.deadlineMs == null ? FEED_ACQUIRE_DEADLINE_MS : o.deadlineMs;
-  // a timestamp (ms); injectable for the LKG-TTL tests. Written as `opts.now` (an allowed DATA member of the now-clock
-  // guard) so the `now` binding passes write-provenance's COMMON-'now' soundness check — see contract/now-clock.guard.test.js.
-  const now = opts.now == null ? Date.now() : opts.now;
   const ro = roDb(db);
   const fullRead = async () => { const s = await ro.ref('orders').once('value'); return s.val() || {}; };
 
-  // Refresh the LKG cache every tick, but NEVER block the full read on it. readFeedMode never rejects (it maps its own
-  // read error to 'full'); capped turns a HANG into TIMEOUT. A real read refreshes the cache, stamped at refresh
-  // COMPLETION ([#856 P2]: the inline `opts.now == null ? Date.now() : opts.now` re-reads the clock here, so the full
-  // TTL counts from when the mode was last CONFIRMED, not from this tick's start); a timeout leaves the cache alone.
-  const flagP = capped(readFeedMode(ro), deadlineMs).then((m) => {
-    if (m === TIMEOUT) logFallback(duty, 'flag_timeout'); else rememberMode(m, opts.now == null ? Date.now() : opts.now);
-    return m;
-  });
-  flagP.catch(() => {});   // the refresh is fire-and-forget (capped never rejects; belt-and-suspenders)
-
-  if (cachedMode(now) !== 'bounded') {
-    // unknown (cold instance) OR a cached non-bounded mode ⇒ RELEASED behaviour: the full /orders read starts NOW,
-    // concurrent with the flag read, and is returned WITHOUT awaiting the flag — a slow/hanging flag cannot delay it.
+  // Await the mode flag under a hard cap. readFeedMode never rejects (it maps its own read error to 'full'); capped
+  // turns a HANG into TIMEOUT. Anything that is not a clean 'bounded' ⇒ the released full read.
+  const mode = await capped(readFeedMode(ro), flagDeadlineMs);
+  if (mode !== 'bounded') {
+    if (mode === TIMEOUT) logFallback(duty, 'flag_timeout');   // off / absent / junk resolve to 'full' and need no log
     return await fullRead();
   }
 
-  // a fresh cached 'bounded' ⇒ take the bounded acquisition (the savings path), bounded on THREE sides so this tick can
-  // never exceed the 60s sequencing budget (rule 27): (a) the acquisition completes cleanly; (b) [#856 P1] the CONCURRENT
-  // flag read returns a NON-bounded mode (an OFF flip) ⇒ the full read starts at once, THIS tick (not the next) — a kill
-  // switch takes effect immediately, it never waits out a TTL; (c) a hard FEED_ACQUIRE_DEADLINE_MS cap on hung ranges.
-  // A flag TIMEOUT is NOT an abort (the acquisition's own cap covers liveness) — the LKG cache already decided 'bounded'.
-  const offFlip = flagP.then((m) => (m !== TIMEOUT && m !== 'bounded') ? OFF_FLIP : PENDING_FOREVER);
-  const acq = await Promise.race([
-    capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses }), deadlineMs),
-    offFlip,
-  ]);
-  if (acq === OFF_FLIP) { logFallback(duty, 'flag_off_flip'); return await fullRead(); }
+  // 'bounded' ⇒ the savings path. readFeedOrders OWNS the single fallback full read: acquireFeed is told to suppress its
+  // own G3, so a range rejection (even one that arrives after this acquisition has timed out) surfaces as __err / is
+  // discarded rather than issuing a second full read ([#861 class 1]). The acquisition is hard-capped so hung ranges
+  // can't blow the budget.
+  const acq = await capped(acquireFeed(ro, { terminalStatuses: o.terminalStatuses, suppressFullFallback: true }), deadlineMs);
   if (acq === TIMEOUT) { logFallback(duty, 'acquire_timeout'); return await fullRead(); }
   if (acq && acq.__err) { logFallback(duty, 'acquire_error'); return await fullRead(); }
-
-  // acq.degraded means acquireFeed already fell back to its ONE authoritative full read (G3): ordersView is COMPLETE,
-  // no second read, no rescan ([#746-8]). Otherwise ordersView is the bounded feed (savings realized).
-  return acq.ordersView;
+  return acq.ordersView;   // the clean bounded feed (savings realized)
 }
 
-module.exports = { acquireFeed, readFeedOrders, rtdbKeyOrder, __resetModeCache, __primeModeCache };
+module.exports = { acquireFeed, readFeedOrders, rtdbKeyOrder };

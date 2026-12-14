@@ -211,100 +211,87 @@ const db = (orders, hooks) => roDb(makeFakeDb(orders, hooks));
     ok('ACQ-COUNTERS: §2e tally counts exactly the range reads performed, bytes summed per category');
   }
 
-  // READFEED-TIMING-SLOW-FLAG [#849 P1] — on OFF/fallback the full /orders read must NOT wait on the mode flag. A slow
-  // flag (modeled 300ms here) must not delay the full read (600ms): the prelude finishes at ~max(orders), the released
-  // timing, not flag+orders. We test the ACTUAL read start, beyond the structural Promise.all assertion. (Cold instance.)
+  // ACQ-SUPPRESS-FALLBACK [#861 class 1] — with { suppressFullFallback: true } (how the cutover calls it), a range
+  // rejection does NOT trigger acquireFeed's own G3 full read; it THROWS, carrying the failure reason. This makes
+  // readFeedOrders the SINGLE owner of the fallback full read, so a late rejection on a timed-out (abandoned)
+  // acquisition can never start a SECOND full read. (The DEFAULT behaviour — acquireFeed's own G3 — is unchanged and
+  // is still proved by ACQ-G3-FALLBACK; the equivalence tool + emulator parity rely on that default.)
   {
-    SA.__resetModeCache && SA.__resetModeCache();
-    const t0 = Date.now(); const FLAG = 300, ORDERS = 600;
-    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: FLAG, val: 'full' }, 'orders': { delay: ORDERS, val: { a1: { status: 'new' } } } });
-    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: 5000, now: t0 });
-    const elapsed = Date.now() - t0;
-    const ordersStart = log.find((e) => e.path === 'orders').start;
-    assert.ok(ordersStart < FLAG, `the /orders read STARTS immediately (${ordersStart}ms), not after the ${FLAG}ms flag`);
-    assert.ok(elapsed < FLAG + ORDERS - 150, `the prelude finishes at ~max(orders) (${elapsed}ms), not flag+orders (${FLAG + ORDERS}ms)`);
-    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'OFF ⇒ the full /orders read is returned');
-    ok('READFEED-TIMING-SLOW-FLAG [#849 P1]: on a cold instance the OFF/fallback full read never waits on a slow mode flag');
+    const calls = [];
+    const orders = { a1: { status: 'assigned' }, x0: { status: 'cancelled' } };
+    let threw = null;
+    try {
+      await acquireFeed(db(orders, { calls, rejectRangeAt: 1 }), { terminalStatuses: TERMINAL, suppressFullFallback: true });
+    } catch (e) { threw = e; }
+    assert.ok(threw, 'suppressFullFallback ⇒ a range rejection THROWS (no internal G3 read)');
+    assert.ok(threw.feedRangeFailed, 'the failure reason is carried on the error (for the fixed fallback log)');
+    assert.strictEqual(calls.filter((c) => c[0] === 'full-once').length, 0, 'acquireFeed issued NO full read — the cutover owns the single fallback');
+    ok('ACQ-SUPPRESS-FALLBACK [#861 class 1]: suppressFullFallback propagates the range failure instead of a duplicate G3 read');
   }
 
-  // READFEED-TIMING-HANGING-FLAG [#849 P1] — a HANGING flag must not push /orders past the dispatch budget either. With
-  // the flag never settling and deadlineMs(400) < orders(600), the released full read still finishes at ~orders.
+  // ── readFeedOrders: the SIMPLIFIED S2b cutover (OWNER rule-36, after Codex #861). No LKG cache, no off-flip race, no
+  // module-global permanent promise. Each tick awaits the flag (hard-capped at FLAG_READ_DEADLINE_MS); exactly 'bounded'
+  // ⇒ the bounded acquisition (capped at FEED_ACQUIRE_DEADLINE_MS) with readFeedOrders as the SINGLE fallback owner;
+  // anything else (off / absent / junk / timeout / error) ⇒ the released full read. ────────────────────────────────
+
+  // READFEED-FLAG-TIMEOUT [owner cell 1] — a flag read that HANGS must fall back to a full read within ~the flag
+  // deadline (not block the tick), and perform EXACTLY ONE full read (the bounded path is never entered).
   {
-    SA.__resetModeCache && SA.__resetModeCache();
-    const t0 = Date.now(); const ORDERS = 600, DEADLINE = 400;
-    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: Infinity }, 'orders': { delay: ORDERS, val: { a1: { status: 'new' } } } });
-    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: DEADLINE, now: t0 });
-    const elapsed = Date.now() - t0;
-    const ordersStart = log.find((e) => e.path === 'orders').start;
-    assert.ok(ordersStart < 150, `the /orders read STARTS immediately (${ordersStart}ms), never waiting on the hanging flag`);
-    assert.ok(elapsed < DEADLINE + ORDERS - 150, `the prelude finishes at ~max(orders) (${elapsed}ms), not flag-timeout+orders`);
-    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'a hanging flag ⇒ OFF ⇒ full read, dispatch not delayed');
-    ok('READFEED-TIMING-HANGING-FLAG [#849 P1]: a hanging mode flag never pushes /orders past the dispatch budget');
+    const t0 = Date.now(); const FLAGCAP = 200;
+    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: Infinity }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, flagDeadlineMs: FLAGCAP });
+    const fulls = log.filter((e) => e.path === 'orders' && !e.ranged);
+    assert.strictEqual(log.filter((e) => e.ranged).length, 0, 'no bounded acquisition on a flag timeout');
+    assert.strictEqual(fulls.length, 1, 'exactly ONE full read');
+    assert.ok(fulls[0].start >= FLAGCAP - 80 && fulls[0].start < FLAGCAP + 200, `the full read starts at ~the flag deadline (${fulls[0].start}ms ~ ${FLAGCAP}ms), not blocked on the hang`);
+    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'a flag timeout ⇒ the full /orders read');
+    ok('READFEED-FLAG-TIMEOUT [owner 1]: a hanging flag ⇒ exactly one full read, starting within ~the flag deadline');
   }
 
-  // READFEED-LKG-BOUNDED-SKIPS-FULL [#849 P1] — a fresh cached 'bounded', with the live flag AGREEING 'bounded', skips the
-  // full read and takes the bounded acquisition (the savings). The per-instance LKG cache is what ENTERS the bounded path
-  // (a slow/hanging flag can't delay that decision — proved by the TIMING cells); a RETURNED non-bounded mode is handled
-  // by the OFF-flip cell below ([#856 P1]). Here the flag confirms 'bounded', so no off-flip and no full read.
+  // READFEED-OFF-NO-STALENESS [owner cell 2] — with no cache, an OFF flag falls back to a full read on the VERY NEXT
+  // tick. Tick 1 reads 'bounded' (bounded acquisition, no full read); tick 2 reads 'off' and immediately does a full
+  // read — there is no stale 'bounded' carried over from the prior tick.
   {
-    const NOW = 1_000_000;
-    SA.__primeModeCache && SA.__primeModeCache('bounded', NOW);
-    const { db, log } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
-    await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, now: NOW });
-    const ranged = log.filter((e) => e.path === 'orders' && e.ranged);
-    const plainFull = log.filter((e) => e.path === 'orders' && !e.ranged);
-    assert.ok(ranged.length >= 1, 'a fresh cached bounded mode takes the bounded acquisition (range queries)');
-    assert.strictEqual(plainFull.length, 0, 'the full /orders read is SKIPPED — the savings path');
-    ok('READFEED-LKG-BOUNDED-SKIPS-FULL [#849 P1]: a fresh cached bounded mode (flag agreeing) skips the full read — the savings path');
+    const s1 = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+    await readFeedOrders(s1.db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });
+    assert.ok(s1.log.some((e) => e.ranged), 'tick 1 (bounded) took the bounded acquisition');
+    assert.strictEqual(s1.log.filter((e) => e.path === 'orders' && !e.ranged).length, 0, 'tick 1 did NO full read (savings path)');
+    const s2 = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'off' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+    const res = await readFeedOrders(s2.db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });
+    assert.strictEqual(s2.log.filter((e) => e.ranged).length, 0, 'tick 2 (OFF) did NO bounded acquisition — no stale bounded carryover');
+    assert.strictEqual(s2.log.filter((e) => e.path === 'orders' && !e.ranged).length, 1, 'tick 2 fell back to a full read on the very next tick');
+    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'OFF ⇒ the full /orders read');
+    ok('READFEED-OFF-NO-STALENESS [owner 2]: an OFF flag falls back on the very next tick, no stale bounded carryover');
   }
 
-  // READFEED-LKG-EXPIRED-STARTS-FULL [#849 P1] — a STALE cached bounded (older than the short TTL) is treated as unknown,
-  // so the full read starts immediately (released). Bounds the kill-switch latency to ~one TTL.
+  // READFEED-BOUNDED-HANG-ONE-FULL [owner cell 3, #861 class 1] — a 'bounded' tick whose RANGES HANG must fall back to
+  // EXACTLY ONE full read at ~the acquisition deadline. The abandoned acquisition's continuation must not later start a
+  // SECOND full read (it is suppressed: see ACQ-SUPPRESS-FALLBACK). Scaled down from the 8s production cap for the test.
   {
-    const NOW = 2_000_000;
-    SA.__primeModeCache && SA.__primeModeCache('bounded', NOW - 600_000);   // 10 min stale — past any "short" TTL
-    const { db, log } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
-    await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, now: NOW });
-    const plainFull = log.filter((e) => e.path === 'orders' && !e.ranged);
-    assert.ok(plainFull.length >= 1, 'an EXPIRED cached bounded mode is treated as unknown ⇒ the full read starts immediately');
-    ok('READFEED-LKG-EXPIRED-STARTS-FULL [#849 P1]: a stale cached bounded mode does not skip the full read');
+    const t0 = Date.now(); const ACQCAP = 300;
+    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, rangedDelay: Infinity, val: { a1: { status: 'new' } } } });
+    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: ACQCAP });
+    const fulls = log.filter((e) => e.path === 'orders' && !e.ranged);
+    assert.strictEqual(fulls.length, 1, 'EXACTLY one full read — no duplicate from the abandoned acquisition (#861 class 1)');
+    assert.ok(fulls[0].start >= ACQCAP - 80 && fulls[0].start < ACQCAP + 250, `the full read starts at ~the acquisition deadline (${fulls[0].start}ms ~ ${ACQCAP}ms)`);
+    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'hanging ranges ⇒ the single full-read fallback');
+    ok('READFEED-BOUNDED-HANG-ONE-FULL [owner 3, #861 class 1]: bounded + hanging ranges ⇒ exactly one full read at ~the acquisition deadline');
   }
 
-  // READFEED-OFFFLIP-ABORTS-WAIT [#856 P1] — a fresh cached 'bounded' enters the bounded acquisition, but if the
-  // CONCURRENT flag read returns a non-bounded mode (an OFF flip), the full /orders read must start AT ONCE — this tick,
-  // not the next — rather than waiting out the acquisition deadline. Here the ranges HANG and the flag returns 'full'
-  // after ~30ms with a generous 400ms acquisition deadline: the full read must start right after the flag (≈30ms), far
-  // under the deadline. (Closes the P1 regression where an OFF flip only took effect on the following invocation.)
+  // READFEED-NO-LINGERING-HANDLES [owner cell 4, #861 class 3] — many healthy bounded ticks must leave NO permanent
+  // promises or timers. The simplified design has no module-global PENDING_FOREVER and `capped` clears its timer the
+  // instant its promise settles, so after N completed ticks the ref'd-handle count must not have grown.
   {
-    const NOW = 3_000_000;
-    SA.__primeModeCache && SA.__primeModeCache('bounded', NOW);
-    const t0 = Date.now(); const FLAG = 30, DEADLINE = 400;
-    const { db, log } = timingDb(t0, { 'config/sweep_feed_mode': { delay: FLAG, val: 'full' }, 'orders': { delay: 0, rangedDelay: Infinity, val: { a1: { status: 'new' } } } });
-    const res = await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, deadlineMs: DEADLINE, now: NOW });
-    const fullStart = log.find((e) => e.path === 'orders' && !e.ranged).start;
-    assert.ok(fullStart < DEADLINE - 150, `the full /orders read STARTS on the OFF flip (${fullStart}ms), not after the ${DEADLINE}ms acquisition deadline`);
-    assert.deepStrictEqual(res, { a1: { status: 'new' } }, 'an OFF flip ⇒ the full /orders read is returned this tick');
-    ok('READFEED-OFFFLIP-ABORTS-WAIT [#856 P1]: a concurrent OFF flip starts the full read at once, within the deadline');
-  }
-
-  // READFEED-LKG-TTL-SURVIVES-CADENCE [#856 P2] — the cache TTL must be comfortably above the one-minute sweep cadence,
-  // so ordinary scheduling / prelude jitter (an interval a touch over 60s) never expires a healthy 'bounded' between
-  // ticks. A cache confirmed one cadence-interval ago — tested at BOTH 60,001ms and 61s old, each just over the 60s
-  // cadence — must still read 'bounded' and stay on the bounded acquisition (zero full reads). (Primed deterministically
-  // to the prior tick's COMPLETION stamp, so the probe is independent of the fire-and-forget self-refresh timing.)
-  {
-    let full = 0, ranged = 0;
-    for (const age of [60_001, 61_000]) {
-      const NOW = 10_000_000;
-      SA.__primeModeCache && SA.__primeModeCache('bounded', NOW - age);   // the previous tick confirmed bounded `age` ms ago
-      const { db, log } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
-      await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES, now: NOW });
-      full += log.filter((e) => e.path === 'orders' && !e.ranged).length;
-      ranged += log.filter((e) => e.path === 'orders' && e.ranged).length;
+    const timerCount = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+    const before = timerCount();
+    const N = 60;
+    for (let i = 0; i < N; i++) {
+      const { db } = timingDb(0, { 'config/sweep_feed_mode': { delay: 0, val: 'bounded' }, 'orders': { delay: 0, val: { a1: { status: 'new' } } } });
+      await readFeedOrders(db, 'p1a', { terminalStatuses: HEAL_TERMINAL_STATUSES });
     }
-    assert.strictEqual(full, 0, `a bounded cache 60,001ms / 61s old never relapses to a full read (TTL outlives the cadence); got ${full}`);
-    assert.ok(ranged >= 2, `each probe stayed on the bounded acquisition (${ranged} range reads over 2 probes)`);
-    ok('READFEED-LKG-TTL-SURVIVES-CADENCE [#856 P2]: a bounded cache 60,001ms / 61s old survives the 60s cadence — no full-read relapse');
+    const after = timerCount();
+    assert.ok(after <= before, `no ref'd Timeout handles linger after ${N} healthy ticks (before ${before}, after ${after})`);
+    ok(`READFEED-NO-LINGERING-HANDLES [owner 4, #861 class 3]: ${N} healthy bounded ticks leave no ref'd timers`);
   }
 
   console.log(`\nsweep-acquire: ${n} cells passed.`);
