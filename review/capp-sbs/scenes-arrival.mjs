@@ -44,7 +44,17 @@ function trackingRec(status, win, mode = 'delivery') {   // the REAL writer's pu
   return { ...rec, status, ...(status === 'out_for_delivery' ? { driver_name: 'Pedro', is_active_drop: true } : {}), ...win };
 }
 // o: { q: quote scenario (delivery) | qPick, pwDelay, place: placement scenario, track: { status, rec } }
+// the en-camino private read (§P: driver contact) → the REAL getOrderPrivate handler over an EMPTY honest RTDB: its own 404 not_found (the
+// order's private node is not in this SBS world), so the screen draws en camino without a contact — the mockup's frame 6 draws none either
+const PRIV = (() => { const { makeOrderPrivate } = FN_REQ('./order-private'), { makeHonestDb } = FN_REQ('./_honest-rtdb-model'); const db = makeHonestDb({});
+  return makeOrderPrivate({ getDatabase: () => db, verifyIdToken: async () => { throw new Error('not reached: no order'); }, now: () => sbsNow() }); })();
+async function privAnswer(req, u) {
+  const res = { code: 0, body: null, set() { return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  const h = req.headers || {}; await PRIV.getOrderPrivate({ method: req.method, query: Object.fromEntries(u.searchParams), get: (k) => h[String(k).toLowerCase()] }, res);
+  return json(res.body, res.code);
+}
 const pwExtra = (o) => (req, u) => {
+  if (u.host.endsWith('cloudfunctions.net') && u.pathname.endsWith('/getOrderPrivate')) return privAnswer(req, u);
   if (u.host.endsWith('cloudfunctions.net') && req.method === 'POST') {
     let b = null; try { b = JSON.parse(req.postData || 'null'); } catch (_) { b = null; }
     if (u.pathname.endsWith('/quotePromise') && b) {
@@ -121,6 +131,7 @@ const f2 = (p) => { need(/^Listo hoy /.test(p.asap || '') && RANGE.test(p.asapB 
 const f7 = (p) => { need(p.asap === 'Hora por confirmar', `frame 7: «${p.asap}»`); need(p.note === 'Te confirmamos la hora de llegada por WhatsApp cuando salga tu pedido.', `frame 7: the note «${p.note}»`); };
 const f3 = (p) => { need(p.title === 'Pedido recibido', `frame 3: the title «${p.title}»`); need(p.win === 'Llega 7:40 – 7:55 p.m.', `frame 3: «${p.win}»`); need(!p.late, 'frame 3: no late line'); };
 const f6 = (p) => { need(p.win === 'Llega 7:55 – 8:10 p.m.', `frame 6: «${p.win}»`); need(p.late === 'Va un poco tarde. Antes: 7:40 – 7:55 p.m.', `frame 6: «${p.late}»`); };
+const f6c = (p) => { f6(p); need(/está en camino$/.test(p.title || ''), `frame 6: en camino «${p.title}»`); };
 const f4 = (p) => { need(p.title === 'Pedido recibido', `frame 4: the title «${p.title}»`); need(/^Listo \d{1,2}:\d{2} – \d{1,2}:\d{2} [ap]\.m\.$/.test(p.win || ''), `frame 4: «${p.win}»`); need(!p.late, 'frame 4: no late line'); };
 const fNo = (p) => { need(p.win === 'Hora por confirmar', `no-time received: «${p.win}»`); };
 const f9 = (p) => { need(/^Llega mañana 5:00 – 5:30 p\.m\.$/.test(p.win || ''), `frame 9: «${p.win}»`); };
@@ -145,7 +156,9 @@ for (const w of [390, 360]) SCENES.push(
   sc(`AW-4-received-pickup-${w}`, w, { track: { status: 'new', mode: 'pickup', rec: AFX.tracking.pickup_placed.rec } }, [...toCheckout, click('[data-act="type"][data-val="pickup"]'), { wait: 300 }, asapLanded,
     { run: `(() => { const b = document.querySelector('[data-act="pay"][data-val="online"]'); if (b) b.click(); })()` }, { wait: 300 }, { until: 'document.querySelector("#cta:not([disabled])")', ms: 15000 }, click('#cta'), { wait: 800 },
     { run: `(() => { const g = document.querySelector('#layer [data-act="placing-go"]'); if (g) g.click(); })()` }, { until: 'document.querySelector(".mk-sheet .mk-title") && document.querySelector(".mk-window")', ms: 30000 }, { wait: 600 }], f4, 4),
-  sc(`AW-6-late-${w}`, w, { track: { status: 'ready', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6, 6),
+  // frame 6 as drawn: en camino (the driver picked it up late); and the same late display at kitchen-ready (where the fixture re-writes it)
+  sc(`AW-6-late-${w}`, w, { track: { status: 'out_for_delivery', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6c, 6),
+  sc(`AW-6-late-ready-${w}`, w, { track: { status: 'ready', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6, null),
   sc(`AW-received-notime-${w}`, w, { q: 'notime_prep', place: 'notime_prep', track: { status: 'new', rec: AFX.tracking.delivery_notime.rec } }, [...toCheckout, asapLanded, ...placeCash, windowShown, { wait: 600 }], fNo, null),
   sc(`AW-9-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(1), ...placeCash, windowShown, { wait: 600 }], f9, 9),
   sc(`AW-far-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(4), ...placeCash, windowShown, { wait: 600 }], fFar, null),
