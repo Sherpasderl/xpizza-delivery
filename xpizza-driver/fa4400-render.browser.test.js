@@ -438,40 +438,53 @@ for (const w of [320, 390]) {
   }
 }
 
-// ---------- 385 slice: EVERY slide-CTA kind clears the thumb ≥8px (16b) ----------
-// The shared .slide-text fix (justify-content:safe center + padding-left:68px, over the thumb at left:6+width:52 ⇒
-// right 58px) governs accept/pickup/delivered/completed/at-restaurant/start/endshift; the cuadre slide uses its own
-// .cuadre-slide .slide-text (left:60, thumb right 5+50=55). At 320/360/390 the label's left-most client rect must sit
-// ≥8px to the RIGHT of the thumb's right edge — it never overlaps the knob, however the label wraps. Rendered from the
-// REAL index.html <style> + Figtree so metrics match the device; the long delivered label «Entregado · … L {monto}»
-// is the worst case (it WRAPS at 320/360). Faithful to slideConfirmHtml markup (slide-fill/slide-text/slide-thumb).
+// ---------- 385 slice: EVERY slide-CTA kind clears the thumb >=8px AND wraps to <=2 clean lines (16b/16c) ----------
+// Codex #883 P2: measure the ACTUAL renderer markup inside each kind's LIVE container — a bare wrapper hides the real
+// lane width and the context-specific selectors. Real containers (width of the .slide-confirm at 320px):
+//   - active CTAs (accept/pickup/delivered/completed/at-restaurant): #screen-onshift.delivering > #onshift-content >
+//     #active-order-slot.solo (padding 0 13) > .action-zone (margin 11 13) > .slide-confirm (margin 0 16) => ~236px.
+//     The margin-zero selector is scoped to `.sv-actions .slide-confirm`, so it does NOT apply inside .action-zone.
+//   - start: #screen-offshift > .off2-foot (padding 10 16) > .slide-confirm (margin 0 16) => ~256px.
+//   - endshift: #idle-state > .disp-endshift-foot (padding 2 0) > .slide-confirm (margin 0 16) => ~288px.
+//   - cuadre: .cuadre-foot (padding 10 16) > .cuadre-slide (its own .cuadre-slide .slide-text rule, nowrap) => ~288px.
+// Labels are the REAL writer strings (delivered = «Entregado · {firstName} L {monto}», stacked-view.js:379).
+// The probe reports slideW so the slot run shows each kind's true lane; the <=2-line ceiling is measured there (16c).
 const CLR_ARROW = '<svg width="23" height="23" viewBox="0 0 24 24"></svg>';
-const rawSlide = (cls, label) => `<div class="slide-confirm ${cls}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
-const rawCuadre = (label) => `<div class="cuadre-slide"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const rawSlide = (cls, label, id) => `<div class="slide-confirm ${cls}" id="${id}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const rawCuadre = (label, id) => `<div class="cuadre-slide" id="${id}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const DELIV = 'Entregado · Alejandra L 385';   // real named-cash delivered label: firstName + en-space + NBSP amount
+// Active CTAs share ONE #screen-onshift.delivering > #active-order-slot.solo (a single valid id); the others each carry
+// their own container (no #screen-onshift clash in the same document).
+const ACTIVE_OPEN = '<div id="screen-onshift" class="delivering"><div id="onshift-content"><div id="active-order-slot" class="solo">';
+const ACTIVE_CLOSE = '</div></div></div>';
 const CLR_KINDS = {
-  accept: rawSlide('accept', 'Aceptar pedido'),
-  pickup: rawSlide('pickup', 'Recogí el pedido'),
-  delivered: rawSlide('delivered', 'Entregado · Alejandra Reyes L 385'),
-  completed: rawSlide('delivered completed', 'Entregado · Alejandra Reyes L 385'),
-  atrest: rawSlide('at-restaurant', 'Ya estoy en el restaurante'),
-  startsh: rawSlide('start', 'Iniciar turno'),
-  endsh: rawSlide('endshift', 'Terminar turno'),
-  cuadre: rawCuadre('Confirmar entrega de efectivo'),
+  accept:    { grp: 'active', html: `<div class="action-zone">${rawSlide('accept', 'Aceptar pedido', 'accept')}</div>` },
+  pickup:    { grp: 'active', html: `<div class="action-zone">${rawSlide('pickup', 'Recogí el pedido', 'pickup')}</div>` },
+  delivered: { grp: 'active', html: `<div class="action-zone">${rawSlide('delivered', DELIV, 'delivered')}</div>` },
+  completed: { grp: 'active', html: `<div class="action-zone">${rawSlide('delivered completed', DELIV, 'completed')}</div>` },
+  atrest:    { grp: 'active', html: `<div class="action-zone">${rawSlide('at-restaurant', 'Ya estoy en el restaurante', 'atrest')}</div>` },
+  startsh:   { grp: 'solo',   html: `<div id="screen-offshift"><div class="off2-foot">${rawSlide('start', 'Iniciar turno', 'startsh')}</div></div>` },
+  endsh:     { grp: 'solo',   html: `<div id="idle-state"><div class="disp-endshift-foot">${rawSlide('endshift', 'Terminar turno', 'endsh')}</div></div>` },
+  cuadre:    { grp: 'solo',   html: `<div class="cuadre-foot">${rawCuadre('Confirmar entrega de efectivo', 'cuadre')}</div>` },
 };
 const CLR_IDS = Object.keys(CLR_KINDS);
-function clrMeasure(width) {
+const clrBody = () => ACTIVE_OPEN
+  + CLR_IDS.filter((k) => CLR_KINDS[k].grp === 'active').map((k) => CLR_KINDS[k].html).join('')
+  + ACTIVE_CLOSE
+  + CLR_IDS.filter((k) => CLR_KINDS[k].grp === 'solo').map((k) => CLR_KINDS[k].html).join('');
+function clrMeasure(width, extraStyle) {
   const d = mkdtempSync(join(tmpdir(), 'fa4400-clr-'));
   const prof = mkdtempSync(join(tmpdir(), 'fa4400-clrchrome-'));
   const page = join(d, `clr-${width}.html`);
-  const divs = CLR_IDS.map((k) => `<div id="${k}">${CLR_KINDS[k]}</div>`).join('');
-  const probe = `function clr(sel){var c=document.querySelector('#'+sel);if(!c)return{err:'no node'};`
+  const probe = `function clr(sel){var c=document.getElementById(sel);if(!c)return{err:'no node'};`
     + `var th=c.querySelector('.slide-thumb');var st=c.querySelector('.slide-text');if(!th||!st)return{err:'no slide parts'};`
     + `var tr=th.getBoundingClientRect();var r=document.createRange();r.selectNodeContents(st);var rects=[].slice.call(r.getClientRects());`
     + `if(!rects.length)return{err:'no rects'};var minL=Math.min.apply(null,rects.map(function(x){return x.left;}));`
-    + `return{clearance:Math.round(minL-tr.right),lines:rects.length,font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`;
+    + `var top=Math.min.apply(null,rects.map(function(x){return x.top;}));var bot=Math.max.apply(null,rects.map(function(x){return x.bottom;}));`
+    + `return{clearance:Math.round(minL-tr.right),lines:rects.length,textH:Math.round(bot-top),confH:Math.round(c.getBoundingClientRect().height),slideW:Math.round(c.getBoundingClientRect().width),font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`;
   const doc = `<!doctype html><html lang=es><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">`
-    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}</style></head><body>`
-    + divs
+    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}${extraStyle || ''}</style></head><body>`
+    + clrBody()
     + `<script>window.addEventListener('load',async()=>{try{await document.fonts.ready;}catch(e){}`
     + probe
     + `var o={};${JSON.stringify(CLR_IDS)}.forEach(function(k){o[k]=clr(k);});`
@@ -485,13 +498,34 @@ function clrMeasure(width) {
 const CLR = { 320: clrMeasure(320), 360: clrMeasure(360), 390: clrMeasure(390) };
 for (const w of [320, 360, 390]) {
   for (const k of CLR_IDS) {
-    t(`385 slice: ${k} slide CTA clears the thumb ≥8px @${w}px, real Figtree (16b)`, () => {
+    t(`385 slice: ${k} slide CTA clears the thumb >=8px @${w}px, real container, real Figtree (16b)`, () => {
       const m = CLR[w][k];
       assert.ok(m && !m.err, `${k}@${w}: clearance probe failed: ${JSON.stringify(m)}`);
       assert.equal(m.font, 'Figtree', `${k}@${w}: not Figtree (metrics untrustworthy): ${JSON.stringify(m)}`);
       assert.ok(m.clearance >= 8, `${k}@${w}: label left edge overlaps the thumb — clearance ${m.clearance}px < 8px: ${JSON.stringify(m)}`);
+      assert.ok(m.lines <= 2, `${k}@${w}: label wraps to ${m.lines} lines (>2) in its live container (slide ${m.slideW}px) — crammed (16c): ${JSON.stringify(m)}`);
     });
   }
 }
+// Documented exception (16c): a PATHOLOGICAL 18-char single-token name may use a 3rd line, but STILL clears the thumb
+// and fits inside the track. Real Honduran names are <=2 lines (asserted above); this bounds the worst case.
+t('385 slice: an extreme 18-char name still clears the thumb and fits the track (<=3 lines) @320, real container', () => {
+  const EXT = 'Entregado · Wolfeschlegelstein L 385';
+  const save = CLR_KINDS.delivered.html;
+  CLR_KINDS.delivered.html = `<div class="action-zone">${rawSlide('delivered', EXT, 'delivered')}</div>`;
+  try {
+    const m = clrMeasure(320).delivered;
+    assert.ok(m && !m.err && m.font === 'Figtree', `extreme probe failed: ${JSON.stringify(m)}`);
+    assert.ok(m.clearance >= 8, `extreme name overlaps the thumb: ${JSON.stringify(m)}`);
+    assert.ok(m.lines <= 3, `extreme name exceeds 3 lines: ${JSON.stringify(m)}`);
+    assert.ok(m.textH <= m.confH, `extreme name overflows the ${m.confH}px track (textH ${m.textH}): ${JSON.stringify(m)}`);
+  } finally { CLR_KINDS.delivered.html = save; }
+});
+// Wrapping mutant (proves the <=2 ceiling is non-vacuous): narrow the lane and the delivered label MUST exceed 2 lines.
+t('385 slice: WRAPPING MUTANT — a narrowed lane forces delivered >2 lines (the <=2 ceiling has teeth) @320', () => {
+  const m = clrMeasure(320, '.slide-confirm .slide-text{padding-left:150px !important;}').delivered;
+  assert.ok(m && !m.err, `mutant probe failed: ${JSON.stringify(m)}`);
+  assert.ok(m.lines >= 3, `a 150px-padded lane did NOT force >2 lines — the <=2 assertion would be vacuous: ${JSON.stringify(m)}`);
+});
 
 console.log(`✓ fa4400-render (browser): ${passed} checks passed`);
