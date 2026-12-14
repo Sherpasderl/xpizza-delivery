@@ -1043,6 +1043,37 @@ function sectionOp(draft, opts, fn) {
 const isPermutation = (next, was) => Array.isArray(next) && next.length === was.length && new Set(next.map(String)).size === next.length
   && was.every((x) => next.map(String).includes(String(x)));
 const takenNames = (st, exceptId = null) => [...catsOf(st), ...stagedOf(st)].filter((c) => c && String(c.id) !== String(exceptId)).map((c) => sectionFold(c.name || ''));
+// ── B12b — a category's availability (PLAN-portal-B12b r0 + 5f PLAN-5f-B12b-server-r3 §2.1; mockup frames 4b/5/6) ─────────────────────
+// LIVE (declared) category: membership of its id in structure.pickup_only_cats / weekend_only_cats — a list is ABSENT or NON-EMPTY,
+// never [] (the first entry makes the key appear, the last removal deletes it); appended, the stored order kept. STAGED category: the
+// flag on its staged entry, present ONLY when true; a staged id never enters a list (the promoting save writes it, promoteStaged).
+// weekend_policy is server-owned and never touched. All or nothing, sections ON only (sectionOp).
+const AVAIL_FLAGS = [['pickup_only', 'pickup_only_cats'], ['weekend_only', 'weekend_only_cats']];
+const listOf = (st, list) => (st && st.structure && Array.isArray(st.structure[list]) ? st.structure[list].map(String) : []);
+function setListed(st, list, id, on) {
+  const cur = Array.isArray(st.structure[list]) ? st.structure[list] : [];
+  const has = cur.map(String).includes(id);
+  if (on && !has) st.structure[list] = [...cur, id];
+  if (!on && has) { const next = cur.filter((x) => String(x) !== id); if (next.length) st.structure[list] = next; else delete st.structure[list]; }
+}
+export function categoryAvailability(draft, id) {
+  const st = draftSource(draft); const k = String(id);
+  const staged = stagedOf(st).find((c) => c && String(c.id) === k);
+  const out = {};
+  for (const [flag, list] of AVAIL_FLAGS) out[flag] = staged ? staged[flag] === true : listOf(st, list).includes(k);
+  return out;
+}
+export function setCategoryAvailability(draft, id, flags = {}, opts = {}) {
+  return sectionOp(draft, opts, (st) => {
+    const k = String(id);
+    const staged = stagedOf(st).find((c) => c && String(c.id) === k);
+    if (!staged && !catsOf(st).some((c) => c && String(c.id) === k)) throw sectionRefusal('category_unknown');
+    for (const [flag, list] of AVAIL_FLAGS) {
+      if (typeof flags[flag] !== 'boolean') continue;
+      if (staged) { if (flags[flag]) staged[flag] = true; else delete staged[flag]; } else setListed(st, list, k, flags[flag]);
+    }
+  });
+}
 export function addCategory(draft, name, { after } = {}, opts = {}) {
   return sectionOp(draft, opts, (st) => {
     const w = sectionWriter();
@@ -1122,6 +1153,7 @@ function promoteStaged(draft, st, staged) {
   const byId = new Map(catsOf(st).map((c) => [String(c.id), c]));
   st.structure.categories = ids.map((i) => byId.get(String(i)) || { id: staged.id, name: staged.name });
   setStaged(st, stagedOf(st).filter((c) => String(c.id) !== String(staged.id)));
+  for (const [flag, list] of AVAIL_FLAGS) if (staged[flag] === true) setListed(st, list, String(staged.id), true);   // B12b §2.1: the promoting save writes the intent
 }
 // 3(a) (advisor 11-13): a section declared in THIS draft (absent from the stored draft's categories) whose last dish leaves goes back to
 // staged — its stored entry when it had one, else anchored after the nearest section the stored draft declares — in stored order
@@ -1133,7 +1165,8 @@ function unpromote(draft, st, cat) {
   const c = cats[i];
   const stored = stagedOf(draft.orig).find((x) => String(x.id) === String(cat));
   const declaredBefore = cats.slice(0, i).map((x) => String(x.id)).filter((id) => !draftOnlySection(draft, id));
-  const entry = stored ? { ...clone(stored), name: c.name } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };
+  const entry = stored ? { id: stored.id, name: c.name, after: stored.after } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };
+  for (const [flag, list] of AVAIL_FLAGS) if (listOf(st, list).includes(String(cat))) { entry[flag] = true; setListed(st, list, String(cat), false); }   // B12b: back to staged intent
   st.structure.categories = cats.filter((x) => String(x.id) !== String(cat));
   const rank = (x) => { const k = stagedOf(draft.orig).findIndex((y) => String(y.id) === String(x.id)); return k === -1 ? Infinity : k; };
   setStaged(st, [...stagedOf(st), entry].map((x, n) => [x, n]).sort((p, q) => (rank(p[0]) - rank(q[0])) || (p[1] - q[1])).map(([x]) => x));
