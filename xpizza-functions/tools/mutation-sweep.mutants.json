@@ -4810,7 +4810,10 @@
    "node",
    "../composition.test.mjs"
   ],
-  "kills_with": "the ceiling must be on the body under the name the adapter reads"
+  "kills_with": [
+   "the ceiling rode alongside the expired token",
+   "the ceiling must be on the body under the name the adapter reads"
+  ]
  },
  {
   "id": "b9-12",
