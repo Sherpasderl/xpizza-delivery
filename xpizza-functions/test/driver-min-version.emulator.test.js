@@ -9,9 +9,11 @@
  *   MV-AUTO     floor set: a below-floor driver at the hub is skipped for an at-floor driver farther away; only below-floor /
  *               unreported / stale-shift drivers ⇒ no assignment + no_drivers_available.
  *   MV-SWEEP    the sweep re-offer skips a below-floor driver.        MV-TIMEOUT  the timeout reassign skips a below-floor driver.
- *   MV-WINDOW   the ACCEPTED limit (Codex #872, advisor 12-14, rule 6c): there is NO post-claim re-check — a floor raised between
- *               selection and the claim lets that ONE placement through exactly as today (the claim/finalize window is untouched);
- *               the next placement is filtered.
+ *   MV-WINDOW   the ACCEPTED limit (Codex #872/#875, advisor 12-14, rule 6c): there is NO post-claim re-check — the placements
+ *               already IN FLIGHT when the floor is raised (past the filter; one per concurrent invocation) finish exactly as today
+ *               (the claim/finalize window is untouched), the same state as orders placed a moment before the raise; every
+ *               placement selected after the raise is filtered.
+ *   MV-WINDOW-CONC  the real bound: two concurrent placements selected before a raise BOTH finalize; the next one is filtered.
  *   MV-BAD      a malformed floor ⇒ no automatic placement + ONE keyed dispatcher alert.
  *   MV-HELD     a below-floor driver's already-held task (manual Dispatch, exempt) is still accepted through the real driver SDK
  *               under production rules — held work is never gated.
@@ -172,8 +174,9 @@ const gapAt = new Map();
     await retire(['m1']); await db.ref().update(taskUpd('m1', { status: 'cancelled' })); await db.ref('drivers/dK/status').set('available');
     ok('MV-TIMEOUT: the timeout reassign skips the below-floor driver');
 
-    // ── MV-WINDOW: no post-claim re-check — a floor raised between selection and the claim lets that ONE placement through (today's
-    //    claim/finalize ordering, untouched); the next placement is filtered (Codex #872, advisor 12-14: accepted under rule 6c) ──
+    // ── MV-WINDOW: no post-claim re-check — a placement already past the filter when the floor is raised finishes as today (today's
+    //    claim/finalize ordering, untouched); the next placement is filtered. The bound is the placements IN FLIGHT at the raise (one
+    //    per concurrent invocation — MV-WINDOW-CONC), not one per raise (Codex #872/#875, advisor 12-14: accepted under rule 6c) ──
     const raise = (v) => () => db.ref('config/driver_min_version').set(v);
     const freeK = () => db.ref().update({ 'drivers/dK/status': 'available', 'drivers/dK/active': true, 'drivers/dK/timeout_until': null, 'drivers/dK/current_task_id': null });
     await offShiftAllBut(['dK']); await freeK();
@@ -185,7 +188,28 @@ const gapAt = new Map();
     await auto('p2');
     assert.strictEqual(await assigned('p2'), null, '🔴 MV-WINDOW: the NEXT placement is filtered by the raised floor');
     await retire(['p2']); await db.ref(FLOOR).set(5); await freeK();
-    ok('MV-WINDOW: a floor raised between selection and the claim lets at most that one placement through (today\'s ordering); the next is filtered');
+    ok('MV-WINDOW: a placement in flight when the floor is raised finishes as today (today\'s ordering); the next is filtered');
+
+    // ── MV-WINDOW-CONC (Codex #875): the bound is the placements IN FLIGHT at the raise — two concurrent invocations, both past the
+    //    filter, both held at their claim until BOTH arrive; the floor is raised there (before either claim); both finalize; the next
+    //    placement is filtered ──
+    await db.ref().update({ 'drivers/dW': driver('W', 'sW1') }); await report('dW', 5);   // a 2nd at-floor driver (the REAL report)
+    await offShiftAllBut(['dK', 'dW']); await freeK();
+    await db.ref().update({ 'orders/c1': order('c1'), ...taskUpd('c1'), 'orders/c2': order('c2'), ...taskUpd('c2'), 'orders/c3': order('c3'), ...taskUpd('c3') });
+    assert.strictEqual(await val(FLOOR), 5, 'premise: floor 5, both drivers at the floor');
+    let arrived = 0, release; const bothIn = new Promise((r) => { release = r; });
+    const atClaim = async () => { if (++arrived === 2) { await raise(6)(); release(); } await bothIn; };
+    gapAt.set('tasks/c1_delivery/assigned_driver_id', atClaim); gapAt.set('tasks/c2_delivery/assigned_driver_id', atClaim);
+    await Promise.all([auto('c1'), auto('c2')]);
+    assert.strictEqual(arrived, 2, 'premise: both placements were past the filter (at their claim) when the floor was raised');
+    assert.strictEqual(await val(FLOOR), 6, 'premise: the floor was raised');
+    for (const o of ['c1', 'c2']) assert.ok(['dK', 'dW'].includes(await assigned(o)), `🔴 MV-WINDOW-CONC: ${o}, in flight at the raise, finalizes as today (got ${await assigned(o)})`);
+    await retire(['c1', 'c2']); await db.ref().update({ ...taskUpd('c1', { status: 'cancelled' }), ...taskUpd('c2', { status: 'cancelled' }) });
+    await freeK(); await db.ref().update({ 'drivers/dW/status': 'available', 'drivers/dW/active': true, 'drivers/dW/current_task_id': null, 'drivers/dW/timeout_until': null });
+    await auto('c3');
+    assert.strictEqual(await assigned('c3'), null, '🔴 MV-WINDOW-CONC: the placement selected AFTER the raise is filtered');
+    await retire(['c3']); await db.ref(FLOOR).set(5); await offShiftAllBut(['dK']); await freeK();
+    ok('MV-WINDOW-CONC: the bound is the placements in flight at the raise (two concurrent ⇒ both finalize); the next is filtered');
 
     // ── MV-ISOLATE (advisor 12-14 (b)) ──
     // autoAssign: one invocation per order — a stalled gate on i1 holds only i1; i2 places at once meanwhile
