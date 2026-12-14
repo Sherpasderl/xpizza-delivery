@@ -173,6 +173,19 @@ const ALERT = 'dispatcher_alerts/driver_min_version_invalid';
     assert.strictEqual(await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 100), 1500), true, '🔴 MV-STALL-REPORT: a hanging report read after the claim ⇒ refused within the claim deadline');
     assert.ok(Date.now() - t0 < 600); undo();
   }
+  {
+    // slot B r2 (emulator MV-HANG): a stalled floor read must not eat the alert's time — the keyed alert is COMMITTED by the time the
+    // gate refuses, with a real write latency (the fake commits instantly; a hosted write does not), all within the claim deadline
+    const db = await world(5); const undo = hangAt(db, (p) => p === 'config/driver_min_version');
+    const orig = db.ref; db.ref = (p) => { const r = orig(p); if (p !== ALERT) return r; return { ...r, once: (...x) => r.once(...x), transaction: (...x) => new Promise((ok) => setTimeout(ok, 50)).then(() => r.transaction(...x)) }; };
+    const t0 = Date.now();
+    const r = await within(BG.refusedAfterClaim(db, 'dA', Date.now() + 1000), 2500); const took = Date.now() - t0;
+    db.ref = orig; undo();
+    const committed = ((await db.ref(ALERT).once()).val() || {}).reason;
+    assert.strictEqual(r, true, 'premise: refused');
+    assert.ok(took < 1100, `within the claim deadline (took ${took} ms)`);
+    assert.strictEqual(committed, 'unavailable', '🔴 MV-STALL-ROOM: the stalled floor read leaves room for the keyed alert — committed by the time the gate refuses');
+  }
   ok('MV-STALL: every gate read (and the alert write) is bounded — a stall after the claim ⇒ refused within the claim deadline + the keyed alert; before the claim ⇒ no placement');
 
   // ── MV-RUN (advisor 12-14 (b)): a sweep RUN shares one gate scope — the FIRST stall marks the floor «unknown» for the rest of the

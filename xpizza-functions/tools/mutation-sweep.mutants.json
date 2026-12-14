@@ -56910,8 +56910,8 @@
   "id": "mv-fail-off",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return unavailable(run); }",
-  "to": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return { state: 'off' }; }",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return unavailable(run); }",
+  "to": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return { state: 'off' }; }",
   "label": "gate: a failed floor read fails OPEN (gate off)",
   "kills_with": [
    "🔴 MV-BAD: a failed floor read"
@@ -57080,7 +57080,7 @@
   "id": "mv-stall-unbounded",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return unavailable(run); }",
+  "from": "  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return unavailable(run); }",
   "to": "  try { v = (await db.ref('config/driver_min_version').once('value')).val(); } catch (_) { return unavailable(run); }",
   "label": "gate: the floor read is unbounded (a stall holds the claim)",
   "kills_with": [
@@ -57095,7 +57095,7 @@
   "id": "mv-post-unbounded",
   "slice": "minver-gate",
   "file": "driver-build-gate.js",
-  "from": "    [rec, shift] = await bounded(Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]), left(end));",
+  "from": "    [rec, shift] = await bounded(Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]), readLeft(end));",
   "to": "    [rec, shift] = await Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]);",
   "label": "gate: the post-claim report / shift reads are unbounded",
   "kills_with": [
@@ -57347,6 +57347,21 @@
   "command": [
    "node",
    "../xpizza-driver/build-sync.test.js"
+  ]
+ },
+ {
+  "id": "mv-alert-room",
+  "slice": "minver-gate",
+  "file": "driver-build-gate.js",
+  "from": "const readLeft = (end) => Math.max(0, end - ALERT_MS - Date.now());",
+  "to": "const readLeft = (end) => Math.max(0, end - Date.now());",
+  "label": "gate: a stalled read eats the whole budget (no room left for the keyed alert)",
+  "kills_with": [
+   "🔴 MV-STALL-ROOM"
+  ],
+  "command": [
+   "node",
+   "driver-build-gate.test.js"
   ]
  }
 ]

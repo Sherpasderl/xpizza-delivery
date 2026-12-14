@@ -30,12 +30,14 @@ const isFloor = (v) => Number.isSafeInteger(v) && v > 0;
 
 const runScope = ({ ms = GATE_MS } = {}) => ({ unknown: false, alerted: false, ms });
 const left = (end) => Math.max(0, end - Date.now());
+const ALERT_MS = 500;   // the last slice of every gate budget is the keyed alert's: a stalled read never eats the alert's time
+const readLeft = (end) => Math.max(0, end - ALERT_MS - Date.now());
 const unavailable = (run) => { if (run) run.unknown = true; return { state: 'bad', reason: 'unavailable' }; };
 
 async function readFloor(db, end = Date.now() + GATE_MS, run = null) {
   if (run && run.unknown) return { state: 'bad', reason: 'unavailable' };   // this run already saw the floor stall: fail-closed, no wait
   let v;
-  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), left(end))).val(); } catch (_) { return unavailable(run); }
+  try { v = (await bounded(db.ref('config/driver_min_version').once('value'), readLeft(end))).val(); } catch (_) { return unavailable(run); }
   if (v === null || v === undefined) return { state: 'off' };
   return isFloor(v) ? { state: 'on', floor: v } : { state: 'bad', reason: 'invalid' };
 }
@@ -57,7 +59,7 @@ async function keepEligible(db, eligible, drivers, run = null) {
   let f = await readFloor(db, end, run);
   if (f.state === 'off') return eligible.length > 0;
   let builds = null;
-  if (f.state === 'on') { try { builds = (await bounded(db.ref('driver_build').once('value'), left(end))).val() || {}; } catch (_) { f = unavailable(run); } }
+  if (f.state === 'on') { try { builds = (await bounded(db.ref('driver_build').once('value'), readLeft(end))).val() || {}; } catch (_) { f = unavailable(run); } }
   if (f.state === 'bad') { eligible.splice(0, eligible.length); await alertBad(db, f.reason, Date.now() + ms, run); return false; }
   const kept = eligible.filter((c) => buildOk(f.floor, builds[c.driverId], drivers && drivers[c.driverId] && drivers[c.driverId].current_shift_id));
   eligible.splice(0, eligible.length, ...kept);
@@ -72,11 +74,12 @@ async function refusedAfterClaim(db, uid, end = null, run = null) {
   if (f.state === 'bad') { await alertBad(db, f.reason, end, run); return true; }
   let rec, shift;
   try {
-    [rec, shift] = await bounded(Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]), left(end));
+    [rec, shift] = await bounded(Promise.all([db.ref(`driver_build/${uid}`).once('value'), db.ref(`drivers/${uid}/current_shift_id`).once('value')]), readLeft(end));
   } catch (_) { unavailable(run); await alertBad(db, 'unavailable', end, run); return true; }
   const okNow = buildOk(f.floor, rec.val(), shift.val());
   if (!okNow) console.warn(`driver-min-version: ${uid} below the floor / not reported on the live shift at the claim — refused`);
   return !okNow;
 }
 
-module.exports = { FLOOR_PATH, NODE, ALERT_PATH, GATE_MS, runScope, readFloor, buildOk, keepEligible, refusedAfterClaim };
+module.exports = {
+  ALERT_MS, FLOOR_PATH, NODE, ALERT_PATH, GATE_MS, runScope, readFloor, buildOk, keepEligible, refusedAfterClaim };

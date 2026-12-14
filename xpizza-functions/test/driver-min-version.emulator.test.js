@@ -68,6 +68,8 @@ const retire = (oids) => db.ref().update(Object.fromEntries(oids.map((o) => [`or
 
 // READ SPY — every once() path the routes issue (MV-OFF-EQ: driver_build is never read while the floor is absent)
 const reads = [];
+const readLog = [];   // { p, t } — every once() with its time
+const firstRead = (p, since) => (readLog.find((x) => x.p === p && x.t >= since) || {}).t;
 const onRead = new Map();     // path → one-shot async action run just before that read
 const hangRead = new Map();   // path → how many reads of it stall
 const FLOOR = 'config/driver_min_version';
@@ -78,7 +80,7 @@ const gateNodeReads = () => reads.filter((x) => x === 'driver_build' || x.starts
   while (o && !Object.prototype.hasOwnProperty.call(o, 'once')) o = Object.getPrototypeOf(o);
   const orig = o.once;
   o.once = function (...a) {
-    const p = decodeURIComponent(new URL(this.toString()).pathname).replace(/^\//, ''); reads.push(p);
+    const p = decodeURIComponent(new URL(this.toString()).pathname).replace(/^\//, ''); reads.push(p); readLog.push({ p, t: Date.now() });
     const h = hangRead.get(p); if (h > 0) { hangRead.set(p, h - 1); return new Promise(() => {}); }   // a stalled read (never settles)
     const act = onRead.get(p); if (act) { onRead.delete(p); return Promise.resolve(act()).then(() => orig.apply(this, a)); }
     return orig.apply(this, a);
@@ -241,10 +243,11 @@ const gapAt = new Map();
 
     // ── MV-HANG (Codex #864 P1-2): a hanging post-claim floor read ⇒ rolled back within the bound, never finalized late ──
     await db.ref().update({ 'orders/g1': order('g1'), ...taskUpd('g1'), 'dispatcher_alerts/driver_min_version_invalid': null });
-    gapAt.set('tasks/g1_delivery/assigned_driver_id', () => { hangRead.set(FLOOR, 1); });
-    const tg = Date.now(); await auto('g1'); const gms = Date.now() - tg;
+    let tg = 0; gapAt.set('tasks/g1_delivery/assigned_driver_id', () => { tg = Date.now(); hangRead.set(FLOOR, 1); });   // timed from the CLAIM (autoAssign sleeps a 30 s grace first)
+    await auto('g1'); const gms = Date.now() - tg;
+    assert.ok(tg > 0, 'premise: the claim ran');
     assert.strictEqual(await assigned('g1'), null, '🔴 MV-HANG: a hanging post-claim floor read ⇒ rolled back, never finalized');
-    assert.ok(gms < 6000, `🔴 MV-HANG: bounded (≈3 s), took ${gms} ms`);
+    assert.ok(gms < 4500, `🔴 MV-HANG: bounded by the 3 s post-claim budget from the claim, took ${gms} ms`);
     assert.ok((await alertsOf('g1')).includes('no_drivers_available'), 'MV-HANG: the no-taker alert');
     assert.strictEqual(((await val('dispatcher_alerts/driver_min_version_invalid')) || {}).reason, 'unavailable', 'MV-HANG: the keyed alert (unavailable)');
     hangRead.clear(); await retire(['g1']); await db.ref('dispatcher_alerts/driver_min_version_invalid').set(null); await freeK();
@@ -253,16 +256,19 @@ const gapAt = new Map();
     // ── MV-ISOLATE (advisor 12-14 (b)) ──
     // autoAssign: one invocation per order — a stalled gate on i1 holds only i1; i2 places at once meanwhile
     await db.ref().update({ 'orders/i1': order('i1'), ...taskUpd('i1'), 'orders/i2': order('i2'), ...taskUpd('i2') });
-    hangRead.set(FLOOR, 1);
-    const ta = Date.now(); const pA = auto('i1');
-    for (let w = 0; w < 100 && hangRead.get(FLOOR) > 0; w++) await new Promise((r) => setTimeout(r, 20));
-    assert.strictEqual(hangRead.get(FLOOR), 0, 'premise: i1 is stalled on its floor read');
-    const tb = Date.now(); await auto('i2'); const bms = Date.now() - tb;
-    assert.strictEqual(await assigned('i2'), 'dK', '🔴 MV-ISOLATE auto: the other order places while i1 is stalled');
-    assert.ok(bms < 2500, `🔴 MV-ISOLATE auto: i2 is not delayed by i1's stall (took ${bms} ms)`);
-    await pA; const ams = Date.now() - ta;
+    hangRead.set(FLOOR, 1);   // the FIRST floor read to arrive stalls: i1's (it starts 300 ms ahead; both sleep the same 30 s grace)
+    const t0 = Date.now(); let aDone = 0, bDone = 0;
+    const pA = auto('i1').then(() => { aDone = Date.now(); });
+    await new Promise((r) => setTimeout(r, 300));
+    const pB = auto('i2').then(() => { bDone = Date.now(); });
+    await Promise.all([pA, pB]);
+    const aGate = firstRead(FLOOR, t0); const bGate = readLog.filter((x) => x.p === FLOOR && x.t >= t0)[1] && readLog.filter((x) => x.p === FLOOR && x.t >= t0)[1].t;
+    assert.strictEqual(hangRead.get(FLOOR), 0, 'premise: one floor read stalled');
     assert.strictEqual(await assigned('i1'), null, 'MV-ISOLATE auto: the stalled order places nothing (fail-closed)');
-    assert.ok(ams < 6000, `MV-ISOLATE auto: the stalled order is bounded (took ${ams} ms)`);
+    assert.strictEqual(await assigned('i2'), 'dK', '🔴 MV-ISOLATE auto: the other order places while i1 is stalled');
+    assert.ok(bDone < aDone, `🔴 MV-ISOLATE auto: i2 finished BEFORE the stalled i1 (i2 ${bDone - t0} ms, i1 ${aDone - t0} ms)`);
+    assert.ok(bDone - bGate < 2500, `🔴 MV-ISOLATE auto: i2 is not delayed by i1's stall (gate → done ${bDone - bGate} ms)`);
+    assert.ok(aDone - aGate < 4500, `MV-ISOLATE auto: the stalled order is bounded (gate → done ${aDone - aGate} ms)`);
     hangRead.clear(); await retire(['i1', 'i2']); await db.ref().update(taskUpd('i2', { status: 'cancelled' })); await db.ref('dispatcher_alerts/driver_min_version_invalid').set(null); await freeK();
     // sweep: ONE gate scope per run — a floor stall costs the run ONE bound, every order is visited, ONE alert; the next run reads fresh
     await db.ref().update({ ...Object.fromEntries(['w1', 'w2', 'w3'].map((o) => [`orders/${o}`, order(o, { created_at: NOW - 30 * 60000 })])), ...taskUpd('w1'), ...taskUpd('w2'), ...taskUpd('w3') });
