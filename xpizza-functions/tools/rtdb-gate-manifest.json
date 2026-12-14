@@ -2587,11 +2587,14 @@
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore"
   ],
   "restaurant-config.js|getIdentity": [
+   "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity",
    "index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity",
    "index.js|createOrderApp.all > restaurant-config.js|getIdentity",
    "index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity",
    "index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity",
-   "index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity"
+   "index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity",
+   "portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity",
+   "portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity"
   ],
   "retention-sweep.js|runTaskPass": [
    "index.js|exports.retentionSweepTasks > retention-sweep.js|runRetentionSweep > retention-sweep.js|runTaskPass"

@@ -58692,5 +58692,20 @@
   "kills_with": [
    "FM-READINESS-CLI"
   ]
+ },
+ {
+  "id": "b12b4-01",
+  "slice": "b12b-4",
+  "label": "with the switch ON every diff gains a sections block (the flip changes an ordinary edit's answer)",
+  "file": "catalog/review-diff.js",
+  "from": "  if (!sections || !s4OpPresent(args.live, args.draftBuilt)) return out;",
+  "to": "  if (!sections) return out;",
+  "command": [
+   "node",
+   "catalog/s4-switch-equivalence.test.js"
+  ],
+  "kills_with": [
+   "EQ-2"
+  ]
  }
 ]

@@ -529,9 +529,27 @@ const HUNKS = Object.freeze([
   "now": "fs: admin.firestore(), ",
   "was": "",
   "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": ",\n   \"portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\"",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-ref-scan.js",
+  "now": "first-menu.js|sourceRefOf(db, rid)': { firestore: true },   // B12b: the stored source of a catalog with no active pointer (restaurants/{rid}/meta/source)\n  'catalog/",
+  "was": "",
+  "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js"]);
+const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
