@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
 import { realWorld } from './restaurantes-s1-world.mjs';
+import * as S1 from './restaurantes-s1-world.mjs';   // Codex #862-1: the shim's ordered query (_sdkOrdered)
 import { dateText } from './restaurantes-logic.js';   // the view's own date formatter (Codex #851-4: the full «Publicado · …» line)
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
@@ -1387,6 +1388,36 @@ test('[G6B REAL] audit_voided on a draft rename re-sends the SAME op_id and toke
   assert.equal(await draftNameOf(w, calls[0].body.id), 'Trejo Norte');
   assert.ok(P.text().includes('Nombre · Trejo Norte'));
 });
+// Codex #862-1: the sweep's ordered query follows RTDB order (the SDK's own engine, offline). Rows MISSING `at` sort first and fill
+// the batch, so the real sweep never reaches the one valid intent behind them: the attempt is NOT voided and the write lands once.
+test('[G6B REAL] #862 · 50 outbox rows missing `at` ahead of the ONE valid intent: the REAL sweep finishes none of them; the rename lands on the first call', async () => {
+  const { w } = await worldThree();
+  const rid = (await w.call('adminGetBrand', { brand_id: 'pdv' })).body.branches.find((b) => b.lifecycle === 'draft').rid;
+  let swept = null; let before = null;
+  w.db.hooks[`restaurants/${rid}`] = async () => {
+    delete w.db.hooks[`restaurants/${rid}`];
+    const bad = {}; for (let i = 0; i < 50; i += 1) bad[`m${String(i).padStart(2, '0')}`] = { state: 'intent' };
+    await w.db.ref('admin_audit_outbox').update(bad);
+    before = (await w.db.ref('admin_audit_outbox').once('value')).val();
+    swept = await w.sweep(w.callNow + w.SWEEP_AFTER_MS); w.callNow += w.SWEEP_AFTER_MS + 1;
+  };
+  const P = await page({ srv: server(null, { real: w }) });
+  await P.signIn(); await P.open(); await settle(60); await openRenameOf(P, 1); await settle(60);
+  await renameDraftTo(P, 'Trejo Norte');
+  const valid = Object.entries(before || {}).filter(([, v]) => v && typeof v.at === 'number');
+  assert.equal(valid.length, 1, 'premise: the REAL writer\'s one intent (with `at`) sits behind the 50 malformed rows');
+  assert.deepEqual(swept, { finished: 0, pruned: 0 }, '🔴 RTDB order: the 50 rows missing `at` fill the batch, the valid intent is not reached');
+  assert.equal(P.n('adminRename').length, 1, 'not voided ⇒ no retry');
+  assert.equal(await draftNameOf(w, P.n('adminRename')[0].body.id), 'Trejo Norte', 'the write lands once in the REAL store');
+  assert.ok(P.text().includes('Nombre · Trejo Norte'));
+});
+test('#862 · the shim\'s ordered query is RTDB\'s order: null/missing < false < true < numbers ≤ endAt (ties by key); strings and objects sort after numbers', async () => {
+  const rows = { a: { at: 5 }, b: { x: 1 }, c: { at: true }, d: { at: false }, e: { at: 'str' }, f: { at: 3 }, g: { at: { k: 1 } }, h: { at: 99 }, i: { at: null, y: 1 }, j: { at: 3 } };
+  assert.deepEqual(await S1._sdkOrdered(rows, 'at', 10, 100), ['b', 'i', 'd', 'c', 'f', 'j', 'a'], 'endAt(10): the missing/null, the booleans, then the numbers ≤ 10');
+  assert.deepEqual(await S1._sdkOrdered(rows, 'at', 10, 3), ['b', 'i', 'd'], 'limitToFirst after the order');
+  assert.deepEqual(await S1._sdkOrdered(rows, 'at', undefined, undefined), ['b', 'i', 'd', 'c', 'f', 'j', 'a', 'h', 'e', 'g'], 'no bound: strings, then objects, last');
+  assert.deepEqual(await S1._sdkOrdered({}, 'at', 10, 50), [], 'an empty outbox answers empty');
+});
 test('[G6B REAL] a deferred brand rename stays «publicando» while the stored projection is BEHIND, even though it carries its old time; «Publicado» only once the REAL resync publishes', async () => {
   const { w, c } = await worldThree();
   assert.equal(await PUB.publishAfterCommit({ db: w.db, now: () => 1_800_000_000_500 }, 'pdv', c), 'published', 'setup: the brand is projected');
@@ -1405,8 +1436,12 @@ test('[G6B REAL] a deferred brand rename stays «publicando» while the stored p
     T.held.shift()(); await settle(60);
     assert.ok(P.host().querySelector('.rn .rn-status.rn-lav'), 'still publicando after a poll that read the behind projection');
     assert.ok(!P.text().includes('Publicado'), '🔴 never «Publicado» from a behind projection\'s old time');
-    assert.equal(await PUB.publishAfterCommit({ db: w.db, now: () => 1_800_000_000_900 }, 'pdv'), 'published', 'the REAL resync');
+    // Codex #862-2: the resync lands 7 minutes after the first publication, so the two times read differently on screen
+    const RESYNC = 1_800_000_000_500 + 7 * 60_000;
+    assert.notEqual(dateText(RESYNC), dateText(1_800_000_000_500), 'premise: the two publication times are told apart on screen');
+    assert.equal(await PUB.publishAfterCommit({ db: w.db, now: () => RESYNC }, 'pdv'), 'published', 'the REAL resync');
     T.held.shift()(); await settle(60);
-    assert.ok(P.text().includes(`Publicado · ${dateText(1_800_000_000_900)}`), 'published: the mint status WITH the republish time (Codex #851-4)');
+    assert.ok(P.text().includes(`Publicado · ${dateText(RESYNC)}`), '🔴 published: the mint status WITH the republish time (Codex #851-4, #862-2)');
+    assert.ok(!P.text().includes(dateText(1_800_000_000_500)), '🔴 never the first publication\'s time');
   } finally { T.restore(); }
 });

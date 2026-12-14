@@ -25,6 +25,27 @@ const { projectionRef } = require('./platform-config/projection');
 // admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
 const { seedIdClaims } = require('./test/_seed-id-claims');
 const AUDIT = require('./admin/audit');   // Codex #851-2: the REAL audit sweep (admin/audit.js sweepAudit), as 5f's REN-DRAFT-RACES drives it
+// Codex #862-1: the ordered query is answered by the Firebase SDK's OWN query engine, offline (goOffline before any use: no
+// network, no project): the rows are written locally and the SDK orders, filters and limits them exactly as RTDB does
+// (null/missing < false < true < numbers < strings < objects, ties by key; endAt/limitToFirst in that order)
+const SDK = { app: require('@firebase/app'), db: require('@firebase/database') };
+let sdkDb = null; let sdkN = 0;
+function sdkOrdered(all, child, end, n) {
+  if (!sdkDb) {
+    const app = SDK.app.initializeApp({ databaseURL: 'https://s1-world-offline-default-rtdb.firebaseio.com', projectId: 's1-world-offline' }, 's1-world-offline');
+    sdkDb = SDK.db.getDatabase(app); SDK.db.goOffline(sdkDb);
+  }
+  const D = SDK.db; const at = D.ref(sdkDb, `q${++sdkN}`);
+  D.set(at, all).catch(() => {});   // offline: the local write is visible at once; its server ack never comes
+  let q = D.query(at, D.orderByChild(child));
+  if (end !== undefined) q = D.query(q, D.endAt(end));
+  if (n !== undefined) q = D.query(q, D.limitToFirst(n));
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('the offline SDK raised no event')), 2000);
+    D.onValue(q, (snap) => { const keys = []; snap.forEach((c) => { keys.push(c.key); }); clearTimeout(t); D.set(at, null).catch(() => {}); resolve(keys); }, { onlyOnce: true });   // the event is raised synchronously
+  });
+}
+export const _sdkOrdered = sdkOrdered;   // the [#862] cell compares the shim with a hand-stated RTDB order
 
 const NOW = 1_800_000_000_000;
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -42,15 +63,15 @@ function withKeyQuery(db) {
   const ref = db.ref;
   db.ref = (p) => {
     const r = ref(p);
-    // the audit sweep's ordered query: orderByChild(c).endAt(x).limitToFirst(n) — RTDB semantics as 5f's admin-writes.test.js
-    // withQueries states them (ascending by the child, ties by key); equalTo keeps the fake's own implementation
+    // the audit sweep's ordered query: orderByChild(c).endAt(x).limitToFirst(n), ordered and limited by the SDK's own engine
+    // (Codex #862-1, sdkOrdered above); equalTo keeps the fake's own implementation
     const byChild = r.orderByChild.bind(r);
     r.orderByChild = (child) => {
-      const q = { end: Infinity, n: Infinity };
+      const q = { end: undefined, n: undefined };
       const api = { ...byChild(child), endAt(x) { q.end = x; return api; }, limitToFirst(m) { q.n = m; return api; },
         async once() {
           const all = (await r.once('value')).val() || {};
-          const rows = Object.entries(all).filter(([, v]) => v && typeof v[child] === 'number' && v[child] <= q.end).sort((a, b) => a[1][child] - b[1][child] || (a[0] < b[0] ? -1 : 1)).slice(0, q.n);
+          const rows = (await sdkOrdered(all, child, q.end, q.n)).map((k) => [k, all[k]]);
           return { forEach(fn) { for (const [key, v] of rows) fn({ key, val: () => JSON.parse(JSON.stringify(v)) }); }, val: () => Object.fromEntries(rows), exists: () => rows.length > 0 };
         } };
       return api;
