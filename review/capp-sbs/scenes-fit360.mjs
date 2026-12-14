@@ -115,7 +115,7 @@ const DOT_PROBE = `(() => { const tg = document.querySelector('.mk-sheet .receip
   const lines = (L) => { const t = []; for (const b of L) if (!t.some((y) => Math.abs(y - b.top) < 4)) t.push(b.top); return t.length; };
   // the gap is measured from the title's LAST GLYPH: the text node ends with the word-space before the span («Resumen del pedido »), and
   // a range over the whole node includes that space, so it read 0 px with the space visibly there (slot A 12-14)
-  const glyphs = (n) => { const r = document.createRange(), k = n.textContent.replace(/\s+$/, '').length; r.setStart(n, 0); r.setEnd(n, k); return [...r.getClientRects()].filter((x) => x.width >= 1); };
+  const glyphs = (n) => { const r = document.createRange(), k = n.textContent.replace(/\\s+$/, '').length; r.setStart(n, 0); r.setEnd(n, k); return [...r.getClientRects()].filter((x) => x.width >= 1); };
   const T = rr(tn), G = glyphs(tn), S = rr(sp), last = G[G.length - 1], s0 = S[0], b = tg.getBoundingClientRect(), c = ic.getBoundingClientRect(), cs = getComputedStyle(tg);
   const textRight = Math.max(...T.map((x) => x.right), ...S.map((x) => x.right));
   return { tg: true, parts: true, title: tn.textContent.trim(), store: sp.textContent, titleLines: lines(T), storeLines: lines(S),
