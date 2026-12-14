@@ -64522,7 +64522,7 @@
    "file": "xpizza-functions/catalog/firestore-fake.js",
    "fn": "updateNow",
    "base": "data",
-   "line": 136,
+   "line": 148,
    "how": "Object.entries",
    "rule": "server:fixtures"
   },
@@ -64530,7 +64530,7 @@
    "file": "xpizza-functions/catalog/firestore-fake.js",
    "fn": "updateNow",
    "base": "o",
-   "line": 139,
+   "line": 151,
    "how": "computed",
    "rule": "server:fixtures"
   },
@@ -64538,7 +64538,7 @@
    "file": "xpizza-functions/catalog/firestore-fake.js",
    "fn": "updateNow",
    "base": "o",
-   "line": 139,
+   "line": 151,
    "how": "computed",
    "rule": "server:fixtures"
   },
@@ -64546,7 +64546,7 @@
    "file": "xpizza-functions/catalog/firestore-fake.js",
    "fn": "updateNow",
    "base": "o",
-   "line": 139,
+   "line": 151,
    "how": "computed",
    "rule": "server:fixtures"
   },
@@ -64554,7 +64554,7 @@
    "file": "xpizza-functions/catalog/firestore-fake.js",
    "fn": "updateNow",
    "base": "o",
-   "line": 139,
+   "line": 151,
    "how": "computed",
    "rule": "server:fixtures"
   },

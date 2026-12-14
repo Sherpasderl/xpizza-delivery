@@ -26,6 +26,10 @@ const SWITCHES = [
   ['choice-edit', { choiceEdit: true }],
   ['sections', { sections: true }],
   ['choice-edit+sections', { choiceEdit: true, sections: true }],
+  // Codex #860: the frozen-extra case the plan requires. An extra is RENAMED through the real save (its pricing key kept, recorded by
+  // the server in frozen_extra_keys), published, then the menu is edited and published again. Recording a rename is switched
+  // (catalog/extra-identity.js mintExtras, with the «Extras» page), so this state turns both on; its third field says so.
+  ['extras-rename', { extrasCatalog: true }, { mintExtras: true, renameExtra: true }],
 ];
 // the added product goes into the MIDDLE declared category of the restaurant's own source (a data rule; no restaurant is named)
 const midCat = (s) => { const c = s.structure.categories; return c[Math.floor(c.length / 2)].id; };
@@ -62,13 +66,18 @@ const quiet = async (f) => { const keep = [console.log, console.warn, console.er
 const attempt = async (f) => { try { return await f(); } catch (e) { return { threw: String((e && e.message) || e), code: (e && e.code) || null }; } };
 
 // the platform switches, stubbed the way the tree's own cells stub them (one value for every restaurant) — BEFORE anything else loads
-function installSwitches(freq, sw) {
+function installSwitches(freq, sw, more = {}) {
   const psPath = freq.resolve('./catalog/platform-structure');
   const real = freq('./catalog/platform-structure');
   freq.cache[psPath].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), ...sw }) };
+  if (more.mintExtras) {
+    const xiPath = freq.resolve('./catalog/extra-identity');
+    const realXi = freq('./catalog/extra-identity');
+    freq.cache[xiPath].exports = { ...realXi, extraIdentityCapabilities: () => ({ ...realXi.extraIdentityCapabilities(), mintExtras: true }) };
+  }
 }
 
-async function captureOne(freq, rid) {
+async function captureOne(freq, rid, more = {}) {
   const { buildSourceFromCode } = freq('./tools/seed-source-store');
   const { buildCatalogV2 } = freq('./catalog/form-menu-source');
   const G = freq('./catalog/generate-form-bundle');
@@ -93,6 +102,11 @@ async function captureOne(freq, rid) {
   const { computeServerTotal } = freq('./menu-pricing');
   const { addProductIo } = freq('./catalog/add-product-io');
 
+  // The store double validates writes through a real SDK instance it creates on first use, and creating one draws ONE value from the
+  // random stream. WHEN that first use happens is an internal of the double (its first update on the base tree; its first set once
+  // set/create are validated too, Codex #860), so the capture forces it HERE, before any flow, on whichever tree it runs: the stream
+  // every flow sees is then the same on both sides. (A missing document refuses the update: nothing is stored.)
+  await makeDb().collection('b12-warm').doc('up').update({ a: 1 }).catch(() => {});
   const out = {};
   const put = (name, v) => { if (Object.prototype.hasOwnProperty.call(out, name)) throw new Error(`capture: duplicate output ${name}`); out[name] = JSON.stringify(v === undefined ? { undefined: true } : v); };
 
@@ -171,6 +185,14 @@ async function captureOne(freq, rid) {
     s.deleted_ids = { ids: [it.display && it.display.identity_id] };
     return { deleted_ids_loaded_base: body.deletionBase };
   });
+  if (more.renameExtra) {
+    // the FIRST extra of the restaurant's own source (a data rule), renamed by the portal's own transition; then a later price edit,
+    // so the kept key is rebuilt and republished once more
+    const XT = freq('./catalog/exposure-transitions');
+    const replace = (s, next) => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); };
+    await step('6-extra-rename', (s) => { const x = s.extras[0]; replace(s, XT.apply(s, { op: 'extra.rename', key: x.key, name: `${x.display.name} Renombrado` }).source); });
+    await step('7-price-after-rename', (s) => { s.items[0].price += 1; if (s.items[0].display && Object.prototype.hasOwnProperty.call(s.items[0].display, 'price')) s.items[0].display.price = s.items[0].price; });
+  }
   put('9-final.read', await get());
   return out;
 }
@@ -181,11 +203,11 @@ async function captureSwitch(dir, name) {
   if (!sw) throw new Error(`capture: unknown switch state ${name}`);
   const { createRequire } = require('module');
   const freq = createRequire(path.join(dir, 'package.json'));
-  installSwitches(freq, sw[1]);
+  installSwitches(freq, sw[1], sw[2] || {});
   const { seededRestaurantIds } = freq('./tools/seed-source-store');
   const files = {};
   for (const rid of seededRestaurantIds().slice().sort()) {
-    const out = await captureOne(freq, rid);
+    const out = await captureOne(freq, rid, sw[2] || {});
     files[`${rid}.${name}.json`] = `${Object.keys(out).map((k) => `${JSON.stringify(k)}\n${out[k]}`).join('\n')}\n`;
   }
   return files;

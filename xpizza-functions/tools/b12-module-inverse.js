@@ -57,6 +57,42 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/firestore-fake.js",
+  "now": "* SET / CREATE VALIDATION IS THE INSTALLED SDK'S OWN TOO (B12, Codex #860 — the same rule as update, above): the data is first\n   handed to the real WriteBatch.set / .create on a throwaway batch that is never committed. The SDK validates at the call, so a\n   value Firestore refuses (an `undefined` anywhere in the document: this tree never sets ignoreUndefinedProperties) is refused\n   here with the SDK's exact error, and nothing is stored. Before this, the double stored `undefined`, and a build that wrote it\n   published in every test while production would have refused the write. set()'s options are still accepted and ignored (below). */\nfunction sdkValidatedWrite(kind, path, data) {\n  if (!sdkDb) { const { Firestore } = require('firebase-admin/firestore'); sdkDb = new Firestore({ projectId: 'firestore-fake-validate' }); }\n  const b = sdkDb.batch(); const ref = sdkDb.doc(path);\n  if (kind === 'create') b.create(ref, data); else b.set(ref, data);\n}\n/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/firestore-fake.js",
+  "now": "sdkValidatedWrite('set', path, data);\n        ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/firestore-fake.js",
+  "now": "sdkValidatedWrite('create', path, data);\n        ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/firestore-fake.js",
+  "now": "sdkValidatedWrite('set', ref.path, d); ops.push(() => put(ref.path, d)); return self; },   // validated AT THE CALL, like the SDK\n        create: (ref, d) => {\n          sdkValidatedWrite('create', ref.path, d);",
+  "was": "ops.push(() => put(ref.path, d)); return self; },\n        create: (ref, d) => {",
+  "times": 1
+ },
+ {
+  "file": "catalog/firestore-fake.js",
+  "now": "sdkValidatedWrite('set', ref.path, d); put(re",
+  "was": "put(re",
+  "times": 1
+ },
+ {
+  "file": "catalog/firestore-fake.js",
+  "now": "sdkValidatedWrite('create', ref.path, d);\n        if (do",
+  "was": "if (do",
+  "times": 1
+ },
+ {
   "file": "catalog/form-menu-source.js",
   "now": "'path');\nconst { applyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT",
   "was": "'path');\nconst { attachRedeemFields } = require('./redeem-source');\nconst { attachExposure } = require('./exposure-source');\nconst { applyBootstrapRows } = require('./menu-structure-rows');\nconst { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, effectiveKeyMode",
@@ -303,7 +339,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/firestore-fake.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

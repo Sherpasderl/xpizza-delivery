@@ -2,4 +2,8 @@ B12 founders' baseline (PLAN-5f-B12-deformed-builder r1 §3, r4 §1).
 Captured by test/_b12-baseline-capture.js (then tools/b12-baseline-capture.js) from a DETACHED worktree of the B12 base commit
 c3d3d28331802649ca55397c5e0199475b76038c (G7a A1 tip on B5 FINAL e14e5ddff), through the real writers and handlers,
 with a fixed clock and a fixed random stream. IMMUTABLE: tools/b12-baseline.guard.test.js refuses any change.
-sha256(SHA256SUMS) = 475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9
+sha256(SHA256SUMS) = 7b0a0807c5967404c465bea4efdef194ebfc8f88af98f9e14d459447892f8d79
+Re-captured 12-13 from the SAME commit by the same tool (Codex #860): a fifth switch state, «extras-rename» (an extra renamed
+through the real save, its key kept in frozen_extra_keys, published, then a later price edit published), and one warm-up line
+that fixes when the store double first draws from the random stream. The four la_musa files of the first capture changed in
+their random-derived ids only; the four x_pizza files are byte-identical to the first capture (sha256(SHA256SUMS) then: 475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9).

@@ -35,11 +35,26 @@ ok(`the live build refuses a missing form input, price table, extras table or ca
   const none = CB.buildCatalog('any_catalog_id', { ...full, carry: { has_photo: false, pickup_only_cats: false, weekend_only_cats: false } });
   assert.ok(all.items.length > 0 && all.items.every((i) => typeof i.has_photo === 'boolean'), '🔴 has_photo carried ⇒ EVERY item states it, true or an explicit false');
   assert.ok(none.items.every((i) => !('has_photo' in i)), '🔴 has_photo not carried ⇒ no item states it');
-  assert.deepStrictEqual(['pickup_only_cats' in all.structure, 'weekend_only_cats' in all.structure, 'pickup_only_cats' in none.structure, 'weekend_only_cats' in none.structure], [true, true, false, false], '🔴 the two list fields exist exactly when carried');
+  // a list field exists exactly when it is carried AND the inputs state it (Codex #860: carried but unstated ⇒ left out; see the next cell)
+  const stated = (f) => full.formData[f] !== undefined;
+  assert.deepStrictEqual(['pickup_only_cats' in all.structure, 'weekend_only_cats' in all.structure, 'pickup_only_cats' in none.structure, 'weekend_only_cats' in none.structure], [stated('pickup_only_cats'), stated('weekend_only_cats'), false, false], '🔴 the two list fields exist exactly when carried and stated');
   for (const id of ['x_pizza', 'la_musa', 'zz']) {
     const a = CB.buildCatalog(id, { ...full, carry: V.FORMLESS_CARRY });
     assert.deepStrictEqual([a.items.map((i) => i.has_photo), Object.keys(a.structure).sort()], [all.items.map((i) => i.has_photo), Object.keys(all.structure).sort()], `🔴 the catalog id (${id}) changes nothing: the carry set alone decides`);
   }
   ok('the carry set alone decides the optional fields: all three, none, and the same under any catalog id');
+}
+
+{   // Codex #860: a CARRIED list the inputs do not state is left OUT — never a key holding undefined (Firestore refuses that value,
+    // and absence is what «not authored» is read from); a stated list, even an empty one, is built as stated
+  const rid = IDS[0]; const full = inputsOf(rid);
+  const hasUndefined = (v) => v === undefined || (v !== null && typeof v === 'object' && (Array.isArray(v) ? v : Object.values(v)).some(hasUndefined));
+  const unstated = { ...full.formData }; delete unstated.pickup_only_cats; delete unstated.weekend_only_cats;
+  const a = CB.buildCatalog('any_catalog_id', { ...full, formData: unstated, carry: V.FORMLESS_CARRY });
+  for (const f of ['pickup_only_cats', 'weekend_only_cats']) assert.ok(!(f in a.structure), `🔴 LISTS-ABSENT-BUILD: ${f} is carried but not stated ⇒ the key is left out`);
+  assert.ok(!hasUndefined(a.structure), '🔴 LISTS-NO-UNDEFINED: nothing in the built structure is undefined');
+  const b = CB.buildCatalog('any_catalog_id', { ...full, formData: { ...unstated, pickup_only_cats: [], weekend_only_cats: [] }, carry: V.FORMLESS_CARRY });
+  assert.deepStrictEqual([b.structure.pickup_only_cats, b.structure.weekend_only_cats], [[], []], '🔴 LISTS-STATED-EMPTY: a stated empty list is built as an empty list, not dropped');
+  ok('a carried list that is not stated is left out of the build (no undefined); a stated empty list stays an empty list');
 }
 console.log(`\ncatalog-build: OK (${n})`);

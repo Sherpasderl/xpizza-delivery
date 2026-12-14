@@ -129,6 +129,27 @@ const PAIR = ['id', 'qty', { authored: true }];
     ok('a category without a name is refused; nothing is stored');
   }
 
+  {   // ── B12 (Codex #860): the two optional category lists — ABSENT stays absent, a stated list (even an empty one) is published as stated ──
+    // A form-less catalog CARRIES both lists (renderer-vocabulary FORMLESS_CARRY), but a source may state neither: the starter does not.
+    // The build must then leave the key OUT (absence is meaningful: menu-gates reads «not authored» from it) — never write `undefined`,
+    // which Firestore refuses. The store double validates through the installed SDK, so this is the real publisher's write shape.
+    const PRq = require('./publish-request');
+    const hasUndefined = (v) => v === undefined || (v !== null && typeof v === 'object' && (Array.isArray(v) ? v : Object.values(v)).some(hasUndefined));
+    const w = await world();
+    const g = await w.get();
+    assert.ok(!('pickup_only_cats' in g.body.source.structure) && !('weekend_only_cats' in g.body.source.structure), 'premise — the starter source states neither list');
+    for (const f of ['pickup_only_cats', 'weekend_only_cats']) assert.ok(!(f in w.built.structure), `🔴 LISTS-ABSENT-BUILD: the build leaves ${f} out when the source does not state it (never a key holding undefined)`);
+    assert.ok(!hasUndefined(w.built), '🔴 LISTS-NO-UNDEFINED: nothing in the built candidate is undefined');
+    const live = (await PRq.readActiveBuiltFrom(w.fs, w.rid)).built;
+    for (const f of ['pickup_only_cats', 'weekend_only_cats']) assert.ok(!(f in live.structure), `🔴 LISTS-ABSENT-PUBLISHED: the published version has no ${f}`);
+    { const sv = await w.served(); assert.ok(sv && sv.body && Array.isArray(sv.body.dishes) && sv.body.dishes.length >= 1, '🔴 LISTS-ABSENT-SERVED: and the menu is served'); }
+    // stated lists: one with a category, one EMPTY — both published exactly as stated ([] is a statement, not an absence)
+    const w2 = await world((starter) => { starter.structure.pickup_only_cats = [starter.structure.categories[0].id]; starter.structure.weekend_only_cats = []; });
+    const live2 = (await PRq.readActiveBuiltFrom(w2.fs, w2.rid)).built;
+    assert.deepStrictEqual([live2.structure.pickup_only_cats, live2.structure.weekend_only_cats], [[(await w2.get()).body.source.structure.categories[0].id], []], '🔴 LISTS-STATED-PUBLISHED: a stated list and a stated EMPTY list are published as stated');
+    ok('the optional category lists: absent stays absent through build, publish and serve (no undefined reaches the store); a stated list, even empty, is published as stated');
+  }
+
   {   // ── the carry set: photo flags are stated per item and SERVED (r1 §2), for every form-less catalog alike ─────────────
     const w = await world((starter) => { starter.items[0].has_photo = true; });
     assert.deepStrictEqual(w.built.items.map((i) => [i.key, i.has_photo]), [['plato_inicial', true], ['plato_fuerte', false]], '🔴 the build states has_photo per item — true and an explicit false');

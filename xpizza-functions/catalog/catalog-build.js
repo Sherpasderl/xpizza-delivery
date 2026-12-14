@@ -131,8 +131,13 @@ function assembleCatalog(restaurantId, opts, text) {
     const hasPhoto = new Set(fd ? (fd.has_photo || []) : text.readSet('HAS_PHOTO'));
     for (const it of items) it.has_photo = hasPhoto.has(it.key);            // per-item; the Set regenerates from these
   }
-  if (carry.pickup_only_cats) structure.pickup_only_cats = fd ? fd.pickup_only_cats : text.read('PICKUP_ONLY_CATS');
-  if (carry.weekend_only_cats) structure.weekend_only_cats = fd ? fd.weekend_only_cats : text.read('WEEKEND_ONLY_CATS');
+  // A carried list the source does not STATE is left OUT (B12, Codex #860): absence is meaningful (menu-gates reads «not authored»
+  // from it) and `undefined` is not a value Firestore stores — the publisher's write would be refused. A stated list, even [], is kept.
+  for (const [field, name] of [['pickup_only_cats', 'PICKUP_ONLY_CATS'], ['weekend_only_cats', 'WEEKEND_ONLY_CATS']]) {
+    if (!carry[field]) continue;
+    const list = fd ? fd[field] : text.read(name);
+    if (list !== undefined) structure[field] = list;
+  }
   // ── 1D add-product B (rev 6, UNIFORM): required-choice groups for EVERY brand — outside the brand branches. ──
   // launcher → variant ids, from the store when it authored them, else the form literal (absent ⇒ no groups, and the
   // key stays ABSENT — never `{}`). The literal's basePrice is STRIPPED: "desde" is derived at emission and an
@@ -294,8 +299,7 @@ function rebuildFormMenu(restaurantId, items, structure, extras, carryIn) {
   }
   // The per-item booleans become ONE array of the keys whose flag is true, SORTED, placed after variant_items (r2 §3).
   if (carry.has_photo) out.has_photo = order.filter((k) => byKey.get(k).has_photo).sort();
-  if (carry.pickup_only_cats) out.pickup_only_cats = structure.pickup_only_cats;
-  if (carry.weekend_only_cats) out.weekend_only_cats = structure.weekend_only_cats;
+  for (const field of ['pickup_only_cats', 'weekend_only_cats']) if (carry[field] && structure[field] !== undefined) out[field] = structure[field];   // absent stays absent (above)
   return out;
 }
 

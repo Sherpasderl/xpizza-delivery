@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { captureAll, SWITCHES } = require('../test/_b12-baseline-capture');
 
 const DIR = path.join(__dirname, 'b12-baseline-golden');
-const SUMS_SHA256 = '475f0961c7049c88b1b8fcd4172742ab3d50699604ed61703b222c7aca1092e9';
+const SUMS_SHA256 = '7b0a0807c5967404c465bea4efdef194ebfc8f88af98f9e14d459447892f8d79';
 const BASE_COMMIT = 'c3d3d28331802649ca55397c5e0199475b76038c';
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
@@ -39,7 +39,7 @@ const parse = (text) => { const L = text.split('\n'); const out = new Map(); for
   assert.deepStrictEqual(Object.keys(a).sort(), Object.keys(b).sort());
   for (const f of Object.keys(a)) assert.strictEqual(a[f], b[f], `🔴 the capture is not deterministic (${f})`);
   ok('the capture is deterministic (two runs, identical bytes)');
-  let outputs = 0;
+  let outputs = 0; let renameStates = 0;
   for (const f of Object.keys(a).sort()) {
     const base = fs.readFileSync(path.join(DIR, f), 'utf8');
     if (a[f] !== base) {
@@ -60,8 +60,19 @@ const parse = (text) => { const L = text.split('\n'); const out = new Map(); for
     const o = parse(a[f]);
     for (const step of ['1-price', '2-add', '3-move', '5-remove']) for (const part of ['save', 'publish']) assert.strictEqual(JSON.parse(o.get(`${step}.${part}`)).status, 200, `premise — ${f} » ${step}.${part} succeeded`);
     assert.strictEqual(JSON.parse(o.get('4-remove-undeclared.save')).status, 400, `premise — ${f}: the undeclared removal is refused`);
+    // Codex #860: the frozen-extra case. In the state that renames an extra, the rename and the later edit both go through, and the
+    // server's record of the kept key (frozen_extra_keys) is in the store after each — so a build that drops it cannot match these bytes.
+    const renames = (SWITCHES.find(([name]) => f.endsWith(`.${name}.json`)) || [])[2];
+    if (renames && renames.renameExtra) {
+      for (const step of ['6-extra-rename', '7-price-after-rename']) {
+        for (const part of ['save', 'publish']) assert.strictEqual(JSON.parse(o.get(`${step}.${part}`)).status, 200, `premise — ${f} » ${step}.${part} succeeded`);
+        assert.ok(/"frozen_extra_keys":\{"[^"]+":\{/.test(o.get(`${step}.store`)), `🔴 B12-BASELINE-FROZEN-EXTRA: ${f} » ${step}: the renamed extra's kept key is recorded in the stored catalog`);
+      }
+      renameStates += 1;
+    } else assert.ok(!o.has('6-extra-rename.save'), `premise — ${f}: only the rename state renames`);
     for (const k of o.keys()) if (/served-menu|form-bundle|pricing-tables|priced-order|version-menu/.test(k)) assert.ok(!/^\{"threw"/.test(o.get(k)), `premise — ${f} » ${k} was produced, not thrown`);
   }
-  ok(`both restaurants, ${SWITCHES.length} switch states, ${outputs} outputs: byte-identical to the baseline`);
+  assert.strictEqual(renameStates, 2, 'premise — the frozen-extra case ran for both restaurants');
+  ok(`both restaurants, ${SWITCHES.length} switch states (one renames an extra: frozen_extra_keys), ${outputs} outputs: byte-identical to the baseline`);
 }
 console.log(`\nb12-baseline.guard: OK (${n})`);

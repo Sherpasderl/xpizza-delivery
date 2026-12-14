@@ -44,6 +44,16 @@ function sdkValidatedUpdate(path, args) {
   if (typeof args[0] !== 'object' || args[0] === null) throw new TypeError('firestore-fake: update(ref, field, value, …) — the field/value form is not modelled');
   return { data: args[0], pre: args[1] };
 }
+/* SET / CREATE VALIDATION IS THE INSTALLED SDK'S OWN TOO (B12, Codex #860 — the same rule as update, above): the data is first
+   handed to the real WriteBatch.set / .create on a throwaway batch that is never committed. The SDK validates at the call, so a
+   value Firestore refuses (an `undefined` anywhere in the document: this tree never sets ignoreUndefinedProperties) is refused
+   here with the SDK's exact error, and nothing is stored. Before this, the double stored `undefined`, and a build that wrote it
+   published in every test while production would have refused the write. set()'s options are still accepted and ignored (below). */
+function sdkValidatedWrite(kind, path, data) {
+  if (!sdkDb) { const { Firestore } = require('firebase-admin/firestore'); sdkDb = new Firestore({ projectId: 'firestore-fake-validate' }); }
+  const b = sdkDb.batch(); const ref = sdkDb.doc(path);
+  if (kind === 'create') b.create(ref, data); else b.set(ref, data);
+}
 // A STRUCTURAL copy: plain maps and arrays copied, a Timestamp re-made (so no stored value is ever shared with a caller or a
 // backup), every other value — NaN, ±Infinity, a FieldValue sentinel, any non-plain object — kept exactly.
 const clonePlain = (v) => (Array.isArray(v) ? v.map(clonePlain)
@@ -102,9 +112,11 @@ function makeDb() {
          which this fake can model because the comparison is in the code rather than in the database. */
       set: async (data, opts) => {
         void opts;                 // accepted and ignored — see the note above; do not "fix" this
+        sdkValidatedWrite('set', path, data);
         put(path, data);
       },
       create: async (data) => {
+        sdkValidatedWrite('create', path, data);
         if (docs.has(path)) throw new Error(`already_exists: ${path}`);
         put(path, data);
       },
@@ -234,8 +246,9 @@ function makeDb() {
     batch: () => {
       const ops = [];
       const self = {
-        set: (ref, d) => { ops.push(() => put(ref.path, d)); return self; },
+        set: (ref, d) => { sdkValidatedWrite('set', ref.path, d); ops.push(() => put(ref.path, d)); return self; },   // validated AT THE CALL, like the SDK
         create: (ref, d) => {
+          sdkValidatedWrite('create', ref.path, d);
           ops.push(() => {
             if (docs.has(ref.path)) { const e = new Error(`6 ALREADY_EXISTS: entity already exists: path=/${ref.path}`); e.code = 6; throw e; }
             put(ref.path, d);
@@ -264,7 +277,7 @@ function makeDb() {
     },
     runTransaction: async (fn) => fn({
       get: (ref) => ref.get(),      // a query ref answers .get() too — see colRef's query()
-      set: (ref, d) => { put(ref.path, d); },
+      set: (ref, d) => { sdkValidatedWrite('set', ref.path, d); put(ref.path, d); },
       /* 🔴 ADDED BECAUSE THE DOUBLE WAS LAXER THAN FIRESTORE. A real transaction has update(), with
          DOTTED PATHS that write a nested field without replacing its parent — which is exactly how
          Slice D transitions an activation record's status without clobbering the base_generation and
@@ -294,6 +307,7 @@ function makeDb() {
          refusal as Firestore: a document that already exists is ALREADY_EXISTS (gRPC code 6), naming the path. One
          stated difference: Firestore refuses at COMMIT, this double at the call — the callback aborts either way. */
       create: (ref, d) => {
+        sdkValidatedWrite('create', ref.path, d);
         if (docs.has(ref.path)) {
           const e = new Error(`6 ALREADY_EXISTS: entity already exists: path=/${ref.path}`);
           e.code = 6; e.details = `entity already exists: path=/${ref.path}`;
