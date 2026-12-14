@@ -94,7 +94,9 @@ const pagoScene = (width) => ({ name: `FT-pago-unopened-${width}`, width, height
   fixtures: fx('new'), probe: PAGO_PROBE, note: `unopened «Forma de pago» at ${width} (16b; v6 draws the chip inline)`,
   injections: 'the member boot (memberExtra) + the empty book',
   steps: [...toCheckout, { until: 'document.querySelector(\'[aria-label="Pago"] .opt[data-val="online"] .rec\')', ms: 15000 },
-    { run: `(() => { const p = document.querySelector('[aria-label="Pago"]'); p.scrollIntoView({ block: 'center' }); return true; })()` }, { wait: 400 }],
+    // scroll the checkout's OWN scroller only (scrollIntoView also scrolled the layer and exposed what sits under the sheet — slot A 12-14)
+    { run: `(() => { const p = document.querySelector('[aria-label="Pago"]'), fl = document.querySelector('.flow'); if (!p || !fl) throw new Error('no Pago / .flow');
+      fl.scrollTop += p.getBoundingClientRect().top - fl.getBoundingClientRect().top - fl.clientHeight / 3; return true; })()` }, { wait: 400 }],
   verify: (row) => { const p = row.probe; if (!p.sec || !p.rec) throw new Error('premise: the unopened picker with «Recomendado»');
     if (p.labelLines !== 1) throw new Error(`16b: «Pagar en línea» runs over ${p.labelLines} lines`);
     if (!p.sameLine) throw new Error(`16b: «Recomendado» is not on the label's line (gap ${p.gap}px, top ${p.topDiff}px)`);
