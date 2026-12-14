@@ -1626,7 +1626,7 @@ test('S7a-1 onCartChange: after successful mutations and delivery/pickup changes
   b.ui.cart.inc(b.plain.key); b.ui.render(); await settle();
   await b.click(`.qty-ctrl-btn[data-act="inc"][data-id="${b.plain.key}"]`).catch(() => {});
   const n0 = seen.length;
-  await b.click('[data-act="type"][data-val="pickup"]');
+  await b.click('[data-act="mode"][data-val="pickup"]');
   assert.equal(seen.length, n0 + 1, 'a mode change notifies');
   assert.deepEqual([seen.at(-1).mode, seen.at(-1).rid], ['pickup', 'rid_a']);
   // a refused write (over the 50 cap) notifies nothing
@@ -4051,7 +4051,7 @@ test('G-A1 v6 before an address: delivery ⇒ Subtotal · «Envío · según tu 
   assert.deepEqual(cartRows(b), [`Subtotal ${L_(food)}`, 'Envío · según tu dirección', `Total ${L_(food)}`], '🔴 G-A1: v6 feeRows before an address');
   b.timers.flush(); await settle();
   assert.equal(b.srv.of('quoteOrder').length, 0, '🔴 G-A1: no address ⇒ no quote');
-  await b.click('#layer [data-act="cartclose"]'); await b.click('[data-act="type"][data-val="pickup"]'); await b.click('#cart-bar');
+  await b.click('#layer [data-act="cartclose"]'); await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar');
   assert.deepEqual(cartRows(b), [`Subtotal ${L_(food)}`, `Total ${L_(food)}`], '🔴 G-A1: pickup ⇒ no Envío row');
 });
 test('G-A2 the cart after the checkout priced it: Envío = the quote\'s, Total = the CHECKOUT\'s Total (one quote, one number)', async () => {
@@ -4360,7 +4360,7 @@ test('offers OFF golden: no offer ⇒ the checkout and the cart sheet are byte-i
     const b = bootCo({ script: { quoteOrder: [oqServer(() => 'OFF_DEL')] }, ...o });
     const store0 = b.q('#app').innerHTML; await b.click(`.qty-add-btn[data-id="${OQ_CART.key}"]`); b.timers.flush(); await settle(); const store1 = b.q('#app').innerHTML;
     const pq = b.srv.of('quoteOrder').length;
-    await b.click('[data-act="type"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML; b.w.history.back(); await popped();
+    await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML; b.w.history.back(); await popped();
     await b.click('[data-act="mode"][data-val="delivery"]'); b.ui.cart.inc(OQ_CART.key); b.ui.render(); await b.click('#cart-bar'); await b.click('[data-act="checkout"]'); await settle();
     const co = b.q('.screen').innerHTML; b.w.history.back(); await popped();
     return { store0, store1, pq, pick, co, cart: b.q('#layer').innerHTML };
@@ -4477,7 +4477,7 @@ test('offers 3 A perf: the previous line stays ONLY while the newer quote is in 
   const b = bootCo({ envelope: offersEnv('BOGO'), mountOpts: { seedPin: OF_SEED }, script: { quoteOrder: [oqServer(() => 'BOGO_DEL'), async () => { await held; return { status: 503, json: { ok: false } }; }] } });
   await addTwo(b); await quoteLand(b);
   assert.equal(nudge(b).text, 'Ahorrás L 340 · 2 por 1', 'premise: met');
-  await b.click('[data-act="type"][data-val="pickup"]'); await quoteLand(b);
+  await b.click('[data-act="mode"][data-val="pickup"]'); await quoteLand(b);
   assert.equal(b.srv.of('quoteOrder').length, 2, 'premise: the newer quote is in flight');
   assert.deepEqual(nudge(b), { on: true, text: 'Ahorrás L 340 · 2 por 1', tag: false }, 'in flight: the previous text holds (no blink)');
   release(); await settle(); b.timers.flush(); await settle();
@@ -4485,7 +4485,7 @@ test('offers 3 A perf: the previous line stays ONLY while the newer quote is in 
 });
 test('offers (b): a pickup cart of a store with an offer quotes like delivery — «—» until it lands, then the cart Total = the checkout Total (BOGO pickup)', async () => {
   const b = bootCo({ envelope: offersEnv('BOGO'), script: { quoteOrder: [oqServer((body) => (body.mode === 'pickup' ? 'BOGO_PICK' : 'BOGO_DEL'))] } });
-  await b.click('[data-act="type"][data-val="pickup"]');
+  await b.click('[data-act="mode"][data-val="pickup"]');
   await addTwo(b); await b.click('#cart-bar');
   assert.equal(b.text('#layer .ctot .sumrow.tot'), 'Total —', '🔴 OF-PICK-CART: the Total reserved «—» until the quote lands');
   await quoteLand(b);
@@ -4582,7 +4582,7 @@ test('Codex r1 P1-2: a quote that settles while the checkout is open settles the
   const b = bootCo({ envelope: offersEnv('BOGO'), mountOpts: { seedPin: OF_SEED }, script: { quoteOrder: [oqServer(() => 'BOGO_DEL'), async (body) => { await held; return oqServer(() => 'OFF_DEL')(body); }] } });
   await addTwo(b); await quoteLand(b);
   assert.equal(nudge(b).text, 'Ahorrás L 340 · 2 por 1', 'premise: met');
-  await b.click('[data-act="type"][data-val="pickup"]'); await quoteLand(b);
+  await b.click('[data-act="mode"][data-val="pickup"]'); await quoteLand(b);
   assert.equal(b.srv.of('quoteOrder').length, 2, 'premise: the newer (pickup) quote is in flight');
   await b.click('#cart-bar'); await b.click('[data-act="checkout"]'); await settle();
   assert.equal(b.ui.state.screen, 'checkout', 'premise: in the checkout while it is pending');
@@ -4602,7 +4602,7 @@ test('Codex r1 P1-2: an identity change clears the line AT ONCE and re-quotes th
 });
 test('Codex r1 P1-3: a FAILED pickup quote keeps the cart\'s Total «—» — never the client subtotal as a total', async () => {
   const b = bootCo({ envelope: offersEnv('BOGO'), script: { quoteOrder: [{ status: 200, json: { ok: false, error: 'pricing_unavailable' } }] } });
-  await b.click('[data-act="type"][data-val="pickup"]'); await addTwo(b); await b.click('#cart-bar'); await quoteLand(b);
+  await b.click('[data-act="mode"][data-val="pickup"]'); await addTwo(b); await b.click('#cart-bar'); await quoteLand(b);
   assert.ok(b.srv.of('quoteOrder').length >= 1, 'premise: the quote was asked (and refused)');
   assert.equal(b.text('#layer .ctot .sumrow.tot'), 'Total —', '🔴 OF-PICK-FAIL: no client total');
 });
