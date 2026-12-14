@@ -185,3 +185,23 @@ test('ARR-12 tracking (PROVISIONAL shape): on time / tightened / late (frame 6) 
   assert.match(show(t('pickup_placed').display, 'pickup', 'order'), /^Listo \d/);
   assert.equal(show(t('delivery_scheduled').display, 'delivery', 'order'), 'Llega mañana 5:00 – 5:30 p.m.');
 });
+
+// ── flag-OFF equivalence (advisor 12-14, after a slot-B miss reached code that runs with the flag OFF): with no promise in the context the
+// order screen's pure renderer is BYTE-IDENTICAL to the lane's base (1402a9a81) for every status × mode × scheduled — the base's own
+// capp-order.js (and its own dependencies) loaded from git, same inputs
+const AW_BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
+test('AW-OFF-1 flag OFF: CappOrder.orderHtml is byte-identical to the base for every status, mode and scheduled state', async () => {
+  const { join, dirname } = await import('node:path'), { fileURLToPath } = await import('node:url'), { refLoader } = await import('./test/ref-require.mjs');
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const TIP = require('./capp-order.js'), BASE = refLoader(ROOT, AW_BASE).require('customer-app/capp-order.js');
+  const lines = [{ n: 1, name: 'Plato', total: 100 }];
+  let n = 0;
+  for (const mode of ['delivery', 'pickup']) for (const status of ['new', 'preparing', 'ready', 'out', 'arriving', 'delivered', 'collected', 'cancelled']) for (const scheduled of [false, true]) {
+    const o = { mode, status, storeName: 'Tienda', display_number: 12, driver: 'Marvin', addr: 'Col. Centro', windowText: '7:40 – 7:55 p. m.', lines, fee: 45, pay: 'cash',
+      scheduled, scheduledFor: scheduled ? Date.UTC(2026, 11, 16, 23) : null, whenText: scheduled ? 'mañana · 5:00 – 5:30 p. m.' : 'Lo antes posible' };
+    const c = { entry: 'app', now: Date.UTC(2026, 11, 15, 18), helpOk: false, shareOk: true };
+    assert.equal(TIP.orderHtml(o, c), BASE.orderHtml(o, c), `🔴 AW-OFF-1: ${mode} · ${status}${scheduled ? ' · scheduled' : ''}`);
+    n++;
+  }
+  assert.equal(n, 32, 'premise: every combination rendered');
+});

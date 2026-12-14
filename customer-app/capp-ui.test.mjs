@@ -4981,3 +4981,25 @@ test('AWU-6 the «Realizando pedido» sheet reads the same server window; the pl
   assert.ok(sent, 'premise: placed');
   assert.equal(sent.body.promise_token, AFX.quote.delivery_asap.body.promise_token, '🔴 the snapshotted token rides the placement');
 });
+
+// ── flag-OFF equivalence (advisor 12-14): with no config.promiseWindow the store page, the cart sheets, the checkout (delivery + pickup)
+// are BYTE-IDENTICAL to the lane's base (1402a9a81) — the base's own capp-ui / capp-checkout / capp-api
+// / capp.css loaded from git, same script, same steps (the offers OFF golden's harness)
+const AW_OFF_BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
+test('AWU-OFF flag OFF: the store page, both cart sheets and the checkout (both modes) are byte-identical to the base', async () => {
+  const base = (f) => execFileSync('git', ['cat-file', 'blob', `${AW_OFF_BASE}:customer-app/${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const R = refLoader(ROOT, AW_OFF_BASE);
+  const run = async (o) => {
+    const b = bootCo({ now: atFx, script: { quoteOrder: [oqServer(() => 'OFF_DEL')] }, ...o });
+    const store0 = b.q('#app').innerHTML; await b.click(`.qty-add-btn[data-id="${OQ_CART.key}"]`); b.timers.flush(); await settle(); const store1 = b.q('#app').innerHTML;
+    await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML;
+    await b.click('[data-act="checkout"]'); await settle(); const coPick = b.q('.screen').innerHTML; b.w.history.back(); await popped(); b.w.history.back(); await popped();
+    await b.click('[data-act="mode"][data-val="delivery"]'); await b.click('#cart-bar'); const cart = b.q('#layer').innerHTML;
+    await b.click('[data-act="checkout"]'); await settle(); const co = b.q('.screen').innerHTML;
+    return { store0, store1, pick, coPick, cart, co, quotePromise: b.srv.of('quotePromise').length };
+  };
+  const tip = await run({}), was = await run({ src: base, CK: R.require('customer-app/capp-checkout.js'), CA: R.require('customer-app/capp-api.js') });
+  assert.ok(was.co.includes('Lo antes posible') && was.coPick.includes('Lo antes posible'), 'premise: both checkouts drawn');
+  assert.equal(tip.quotePromise, 0, '🔴 AWU-OFF: no window read');
+  for (const k of ['store0', 'store1', 'pick', 'coPick', 'cart', 'co']) assert.equal(tip[k], was[k], `🔴 AWU-OFF: ${k}`);
+});
