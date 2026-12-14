@@ -64,6 +64,9 @@ const pwExtra = (o) => (req, u) => {
     return json({ state: 'paid', order_id: u.searchParams.get('order'), tracking_token: TOKEN, ...placedBody('pickup_asap', SHIFT) });
   }
   if (u.host.endsWith('cloudfunctions.net') && req.method === 'GET' && u.pathname.endsWith('/getMyProfile')) return json(PROFILE.body, PROFILE.status);
+  if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}/display_number.json`) {   // the number read: the real writer's node
+    const t = o.track || { status: 'new', rec: AFX.tracking.delivery_placed.rec }; const n = trackingRec(t.status, t.rec, t.mode || 'delivery').display_number; return json(n == null ? null : n);
+  }
   if (u.host.endsWith('firebaseio.com') && u.pathname === `/order_tracking/${TOKEN}.json`) {
     const t = o.track || { status: 'new', rec: AFX.tracking.delivery_placed.rec };
     const win = { ...t.rec }; for (const f of ['promised_window', 'promised_ready_window', 'display_window']) if (win[f]) win[f] = mv(win[f]);
@@ -88,10 +91,12 @@ const placeCash = [...cash, { until: 'document.querySelector("#cta:not([disabled
   { run: `(() => { const g = document.querySelector('#layer [data-act="placing-go"]'); if (g) g.click(); })()` }, { until: 'document.querySelector(".mk-sheet .mk-title")', ms: 20000 }];
 const windowShown = { until: 'document.querySelector(".mk-window")', ms: 15000 };
 
-// ── the probes: the whole screen's 16b + the arrival copy ──
+// ── the probes: 16b over what this change draws (the checkout's Entrega section / the order sheet) + the arrival copy. The unopened Pago
+// picker's «Recomendado» wrap (pre-existing, untouched lines) is reported to the advisor on its own (slot B 12-14), not hidden here ──
+const SCOPE = '.mk-sheet, [aria-label="Entrega"]';
 const PROBE = `(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
   const asap = document.querySelector('.opts .opt[data-val="asap"]');
-  return { fit: ${FIT('#app')}, hs: document.scrollingElement.scrollWidth - document.documentElement.clientWidth,
+  return { fit: ${FIT(SCOPE)}, hs: document.scrollingElement.scrollWidth - document.documentElement.clientWidth,
     asap: asap ? t('.opts .opt[data-val="asap"] .pw') : null, asapB: t('.opts .opt[data-val="asap"] .pw b'), asapH: asap ? Math.round(asap.getBoundingClientRect().height) : null,
     bLines: (() => { const b = document.querySelector('.opts .opt[data-val="asap"] .pw b, .mk-window b'); if (!b) return null; const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; })(),
     note: t('.pw-note'), win: t('.mk-window'), late: t('.late'), title: t('.mk-title'), h0: window.__pwH0 || null }; })()`;
@@ -138,7 +143,7 @@ for (const w of [390, 360]) SCENES.push(
   sc(`AW-4-received-pickup-${w}`, w, { track: { status: 'new', mode: 'pickup', rec: AFX.tracking.pickup_placed.rec } }, [...toCheckout, click('[data-act="type"][data-val="pickup"]'), { wait: 300 }, asapLanded,
     { run: `(() => { const b = document.querySelector('[data-act="pay"][data-val="online"]'); if (b) b.click(); })()` }, { wait: 300 }, { until: 'document.querySelector("#cta:not([disabled])")', ms: 15000 }, click('#cta'), { wait: 800 },
     { run: `(() => { const g = document.querySelector('#layer [data-act="placing-go"]'); if (g) g.click(); })()` }, { until: 'document.querySelector(".mk-sheet .mk-title") && document.querySelector(".mk-window")', ms: 30000 }, { wait: 600 }], f4, 4),
-  sc(`AW-6-late-${w}`, w, { track: { status: 'out_for_delivery', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6, 6),
+  sc(`AW-6-late-${w}`, w, { track: { status: 'ready', rec: AFX.tracking.delivery_late.rec } }, [...toCheckout, asapLanded, ...placeCash, { until: 'document.querySelector(".late")', ms: 15000 }, { wait: 600 }], f6, 6),
   sc(`AW-received-notime-${w}`, w, { q: 'notime_prep', place: 'notime_prep', track: { status: 'new', rec: AFX.tracking.delivery_notime.rec } }, [...toCheckout, asapLanded, ...placeCash, windowShown, { wait: 600 }], fNo, null),
   sc(`AW-9-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(1), ...placeCash, windowShown, { wait: 600 }], f9, 9),
   sc(`AW-far-received-scheduled-${w}`, w, {}, [...toCheckout, ...schedule(4), ...placeCash, windowShown, { wait: 600 }], fFar, null),

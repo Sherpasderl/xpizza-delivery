@@ -1094,7 +1094,7 @@
       // the window lands (rule 7; a min-height guess measured 82 → 93 px in slot B 12-14)
       if (v === undefined) return { cls: ' class="pw pw-wait" aria-hidden="true"', html: '&nbsp;<b>&nbsp;</b>' };
       const l = pwLines(v, 'checkout');
-      return l.none ? { cls: ' class="pw"', html: esc(l.text) } : { cls: ' class="pw"', html: `${esc(l.lead)}<b>${esc(l.range)}</b>` };
+      return l.none ? { cls: ' class="pw"', html: esc(l.text) } : { cls: ' class="pw"', html: `${esc(l.lead)} <b>${esc(l.range)}</b>` };   // the space: a reader / copy hears «Llega hoy 7:40…» (the block <b> breaks the line)
     }
     // frame 7's note (the Entrega section's foot), only on a no-time answer for an ASAP DELIVERY (pickup already says «Te avisamos por WhatsApp
     // cuando esté listo.» — one note, never two stacked, 16c)
