@@ -91,7 +91,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → ba3250865: the cold arrival line mirrors the landed line (slot B SBS 82 → 93 px), a capp commit after the pin.
 // CAPP_TIP → 1859cbf01: the ASAP line's reader space (slot B SBS), a capp commit after the pin.
 // CAPP_TIP → 1d925e7d2: the flag-OFF byte-equivalence goldens (advisor 12-14), a capp commit after the pin.
-const CAPP_TIP = '1d925e7d2a5c84c706f6d3a5a202de472a6e3b74';
+// CAPP_TIP → 9a65f0b57: the Codex #865 folds (P1 SDK parser + P2-2..P2-7), a capp commit after the pin.
+const CAPP_TIP = '9a65f0b5747ec51171dcb8498679148498f8dbcb';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
