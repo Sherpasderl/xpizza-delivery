@@ -474,7 +474,7 @@ test('r2 #5: the Tab trap counts only VISIBLE controls — a hidden «+» is nev
 // ══ S2b — the checkout UI over the REAL capp-checkout + capp-api against a SCRIPTED server (capp-api.test.mjs's server() pattern) ══
 const CK = require('./capp-checkout.js');
 const CA = require('./capp-api.js');
-const EP = { quoteOrder: 'https://fn.test/quoteOrder', createOrder: 'https://fn.test/createOrder', chargeOnlineOrder: 'https://fn.test/chargeOnlineOrder', paymentStatus: 'https://fn.test/paymentStatus',
+const EP = { quotePromise: 'https://fn.test/quotePromise', quoteOrder: 'https://fn.test/quoteOrder', createOrder: 'https://fn.test/createOrder', chargeOnlineOrder: 'https://fn.test/chargeOnlineOrder', paymentStatus: 'https://fn.test/paymentStatus',
   // S2-checkout (inert unless config.sdkCheckout)
   // PLAN-capp-tip-step r6 → rule 20 (advisor 11-13): the member's last tip, 3a's getMyLastTip (the token in a HEADER, never a URL)
   getMyLastTip: 'https://fn.test/getMyLastTip',
@@ -1626,7 +1626,7 @@ test('S7a-1 onCartChange: after successful mutations and delivery/pickup changes
   b.ui.cart.inc(b.plain.key); b.ui.render(); await settle();
   await b.click(`.qty-ctrl-btn[data-act="inc"][data-id="${b.plain.key}"]`).catch(() => {});
   const n0 = seen.length;
-  await b.click('[data-act="mode"][data-val="pickup"]');
+  await b.click('[data-act="type"][data-val="pickup"]');
   assert.equal(seen.length, n0 + 1, 'a mode change notifies');
   assert.deepEqual([seen.at(-1).mode, seen.at(-1).rid], ['pickup', 'rid_a']);
   // a refused write (over the 50 cap) notifies nothing
@@ -4051,7 +4051,7 @@ test('G-A1 v6 before an address: delivery ⇒ Subtotal · «Envío · según tu 
   assert.deepEqual(cartRows(b), [`Subtotal ${L_(food)}`, 'Envío · según tu dirección', `Total ${L_(food)}`], '🔴 G-A1: v6 feeRows before an address');
   b.timers.flush(); await settle();
   assert.equal(b.srv.of('quoteOrder').length, 0, '🔴 G-A1: no address ⇒ no quote');
-  await b.click('#layer [data-act="cartclose"]'); await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar');
+  await b.click('#layer [data-act="cartclose"]'); await b.click('[data-act="type"][data-val="pickup"]'); await b.click('#cart-bar');
   assert.deepEqual(cartRows(b), [`Subtotal ${L_(food)}`, `Total ${L_(food)}`], '🔴 G-A1: pickup ⇒ no Envío row');
 });
 test('G-A2 the cart after the checkout priced it: Envío = the quote\'s, Total = the CHECKOUT\'s Total (one quote, one number)', async () => {
@@ -4360,7 +4360,7 @@ test('offers OFF golden: no offer ⇒ the checkout and the cart sheet are byte-i
     const b = bootCo({ script: { quoteOrder: [oqServer(() => 'OFF_DEL')] }, ...o });
     const store0 = b.q('#app').innerHTML; await b.click(`.qty-add-btn[data-id="${OQ_CART.key}"]`); b.timers.flush(); await settle(); const store1 = b.q('#app').innerHTML;
     const pq = b.srv.of('quoteOrder').length;
-    await b.click('[data-act="mode"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML; b.w.history.back(); await popped();
+    await b.click('[data-act="type"][data-val="pickup"]'); await b.click('#cart-bar'); const pick = b.q('#layer').innerHTML; b.w.history.back(); await popped();
     await b.click('[data-act="mode"][data-val="delivery"]'); b.ui.cart.inc(OQ_CART.key); b.ui.render(); await b.click('#cart-bar'); await b.click('[data-act="checkout"]'); await settle();
     const co = b.q('.screen').innerHTML; b.w.history.back(); await popped();
     return { store0, store1, pq, pick, co, cart: b.q('#layer').innerHTML };
@@ -4477,7 +4477,7 @@ test('offers 3 A perf: the previous line stays ONLY while the newer quote is in 
   const b = bootCo({ envelope: offersEnv('BOGO'), mountOpts: { seedPin: OF_SEED }, script: { quoteOrder: [oqServer(() => 'BOGO_DEL'), async () => { await held; return { status: 503, json: { ok: false } }; }] } });
   await addTwo(b); await quoteLand(b);
   assert.equal(nudge(b).text, 'Ahorrás L 340 · 2 por 1', 'premise: met');
-  await b.click('[data-act="mode"][data-val="pickup"]'); await quoteLand(b);
+  await b.click('[data-act="type"][data-val="pickup"]'); await quoteLand(b);
   assert.equal(b.srv.of('quoteOrder').length, 2, 'premise: the newer quote is in flight');
   assert.deepEqual(nudge(b), { on: true, text: 'Ahorrás L 340 · 2 por 1', tag: false }, 'in flight: the previous text holds (no blink)');
   release(); await settle(); b.timers.flush(); await settle();
@@ -4485,7 +4485,7 @@ test('offers 3 A perf: the previous line stays ONLY while the newer quote is in 
 });
 test('offers (b): a pickup cart of a store with an offer quotes like delivery — «—» until it lands, then the cart Total = the checkout Total (BOGO pickup)', async () => {
   const b = bootCo({ envelope: offersEnv('BOGO'), script: { quoteOrder: [oqServer((body) => (body.mode === 'pickup' ? 'BOGO_PICK' : 'BOGO_DEL'))] } });
-  await b.click('[data-act="mode"][data-val="pickup"]');
+  await b.click('[data-act="type"][data-val="pickup"]');
   await addTwo(b); await b.click('#cart-bar');
   assert.equal(b.text('#layer .ctot .sumrow.tot'), 'Total —', '🔴 OF-PICK-CART: the Total reserved «—» until the quote lands');
   await quoteLand(b);
@@ -4582,7 +4582,7 @@ test('Codex r1 P1-2: a quote that settles while the checkout is open settles the
   const b = bootCo({ envelope: offersEnv('BOGO'), mountOpts: { seedPin: OF_SEED }, script: { quoteOrder: [oqServer(() => 'BOGO_DEL'), async (body) => { await held; return oqServer(() => 'OFF_DEL')(body); }] } });
   await addTwo(b); await quoteLand(b);
   assert.equal(nudge(b).text, 'Ahorrás L 340 · 2 por 1', 'premise: met');
-  await b.click('[data-act="mode"][data-val="pickup"]'); await quoteLand(b);
+  await b.click('[data-act="type"][data-val="pickup"]'); await quoteLand(b);
   assert.equal(b.srv.of('quoteOrder').length, 2, 'premise: the newer (pickup) quote is in flight');
   await b.click('#cart-bar'); await b.click('[data-act="checkout"]'); await settle();
   assert.equal(b.ui.state.screen, 'checkout', 'premise: in the checkout while it is pending');
@@ -4602,7 +4602,7 @@ test('Codex r1 P1-2: an identity change clears the line AT ONCE and re-quotes th
 });
 test('Codex r1 P1-3: a FAILED pickup quote keeps the cart\'s Total «—» — never the client subtotal as a total', async () => {
   const b = bootCo({ envelope: offersEnv('BOGO'), script: { quoteOrder: [{ status: 200, json: { ok: false, error: 'pricing_unavailable' } }] } });
-  await b.click('[data-act="mode"][data-val="pickup"]'); await addTwo(b); await b.click('#cart-bar'); await quoteLand(b);
+  await b.click('[data-act="type"][data-val="pickup"]'); await addTwo(b); await b.click('#cart-bar'); await quoteLand(b);
   assert.ok(b.srv.of('quoteOrder').length >= 1, 'premise: the quote was asked (and refused)');
   assert.equal(b.text('#layer .ctot .sumrow.tot'), 'Total —', '🔴 OF-PICK-FAIL: no client total');
 });
@@ -4916,4 +4916,65 @@ test('V5-SEL: the guest paynote promises rewards ONLY when this restaurant\'s re
   assert.equal(off.text('.paynote'), 'Pagás con tarjeta. Creá una cuenta para pagar en efectivo.', '🔴 V5-SEL: a restaurant with rewards OFF promises rewards');
   const str = bootCo({ config: GUEST, mountOpts: { rewards: 'true' } }); await toCheckout(str); await settle();
   assert.ok(!str.text('.paynote').includes('recompensas'), 'only a literal true turns the clause on');
+});
+
+// ── the checkout arrival window (owner 12-13; mockup GgaCRCbiV2bBRx6VDczuGe frames 1, 2, 7; advisor 12-13 D) under config.promiseWindow (the
+// shell's configFor, dark flag): the «Lo antes posible» card reads the SERVER's window (2f's real handler body, fixtures/arrival); cold ⇒
+// an empty fixed-height line (never «Hora por confirmar» while loading); no-time ⇒ «Hora por confirmar» + the frame-7 note; the quote
+// fires beside quoteOrder; the placing sheet reads the same window; the placement carries promise_token
+const AFX = JSON.parse(readFileSync(join(HERE, 'fixtures/arrival/arrival.json'), 'utf8'));
+const PWC = { promiseWindow: { endpoint: EP.quotePromise, tzOffsetMin: AFX.tz_offset_min } };
+const AQ = (k) => ({ status: 200, json: AFX.quote[k].body });
+const atFx = () => new Date(AFX.now);
+const ARJS = (w) => w.eval(readFileSync(join(HERE, 'capp-arrival.js'), 'utf8'));   // the page loads it as a script (shell.html), before capp-api / capp-ui
+const asap = (b) => b.q('.opts .opt[data-val="asap"] span');
+test('AWU-1 flag OFF: the ASAP card is today\'s, no quotePromise is sent', async () => {
+  const b = bootCo({ now: atFx }); await toCheckout(b);
+  assert.equal(b.srv.of('quotePromise').length, 0, '🔴 dark');
+  assert.ok(!/Hora por confirmar|Llega hoy/.test(b.text('.opts')), 'today\'s card');
+});
+test('AWU-2 frame 1: «Lo antes posible» · «Llega hoy» + the bold server window; asked beside quoteOrder, once per state', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')] } }); await toCheckout(b);
+  assert.equal(b.srv.of('quotePromise').length, 1, '🔴 asked once');
+  assert.ok(b.srv.of('quoteOrder').length >= 1, 'the price quote too (in parallel)');
+  const sp = asap(b);
+  assert.equal(b.text(sp), 'Llega hoy 7:40 – 7:55 p.m.', '🔴 frame 1');
+  assert.equal(sp.querySelector('b') && sp.querySelector('b').textContent, '7:40 – 7:55 p.m.', '🔴 the window is its own bold line (16b: never split mid-time)');
+  b.ui.render(); await settle();
+  assert.equal(b.srv.of('quotePromise').length, 1, 'a re-render does not ask again (cached-first)');
+});
+test('AWU-3 cold (advisor D): while the read is in flight the line is EMPTY at its height — never «Hora por confirmar», never a guessed time', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [async () => { await gate; return AQ('delivery_asap'); }] } }); await toCheckout(b);
+  const sp = asap(b);
+  assert.ok(sp && sp.classList.contains('pw-wait'), '🔴 the reserved line');
+  assert.equal(b.text(sp), '', '🔴 nothing shown while loading');
+  assert.ok(!/Hora por confirmar/.test(b.text('.screen')), '🔴 never the no-time copy while loading');
+  release(); await settle();
+  assert.equal(b.text(asap(b)), 'Llega hoy 7:40 – 7:55 p.m.', 'painted when it lands');
+});
+test('AWU-4 frame 7: no-time ⇒ «Hora por confirmar» + the WhatsApp note; offline after the retries ⇒ the same (final)', async () => {
+  for (const r of [AQ('notime_prep'), 'network']) {
+    const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [r] } }); await toCheckout(b);
+    assert.equal(b.text(asap(b)), 'Hora por confirmar', `🔴 ${r === 'network' ? 'offline' : 'no_prep'}`);
+    assert.ok(b.qa('.fsec .note').some((n) => b.text(n) === 'Te confirmamos la hora de llegada por WhatsApp cuando salga tu pedido.'), '🔴 the frame-7 note');
+  }
+  const ok = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')] } }); await toCheckout(ok);
+  assert.ok(!ok.qa('.fsec .note').some((n) => /Te confirmamos la hora/.test(n.textContent)), 'no note with a window');
+});
+test('AWU-5 frame 2: pickup reads «Listo hoy» + its window; switching mode asks for the pickup window', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap'), AQ('pickup_asap')] } }); await toCheckout(b);
+  await b.click('[data-act="type"][data-val="pickup"]');
+  assert.equal(b.srv.of('quotePromise').at(-1).body.mode, 'pickup', '🔴 re-asked for pickup');
+  assert.match(b.text(asap(b)), /^Listo hoy \d{1,2}:\d{2} – \d{1,2}:\d{2} p\.m\.$/, '🔴 frame 2');
+});
+test('AWU-6 the «Realizando pedido» sheet reads the same server window; the placement carries promise_token', async () => {
+  const b = bootCo({ now: atFx, pre: ARJS, config: PWC, script: { quotePromise: [AQ('delivery_asap')], createOrder: [{ status: 200, json: { ok: true, order_id: 'X', tracking_token: 'tt', ...AFX.placement.delivery_asap.body } }] } });
+  await filled(b);
+  await b.click('#cta');
+  assert.ok(b.qa('.placing .prow b').some((e) => e.textContent === 'Llega hoy 7:40 – 7:55 p.m.'), `🔴 the placing row (${b.qa('.placing .prow b').map((e) => e.textContent).join(' | ')})`);
+  await b.click('[data-act="placing-go"]');
+  const sent = b.srv.of('createOrder')[0];
+  assert.ok(sent, 'premise: placed');
+  assert.equal(sent.body.promise_token, AFX.quote.delivery_asap.body.promise_token, '🔴 the snapshotted token rides the placement');
 });

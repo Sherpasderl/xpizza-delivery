@@ -324,7 +324,7 @@ function bootShell({ realFrames = false, dirScript = defDir(), envelope = 'ok', 
   if (!realFrames) { let frameId = 0; w.requestAnimationFrame = (f) => { const id = ++frameId; queueMicrotask(() => f(w.performance.now())); return id; }; w.cancelAnimationFrame = () => {}; }
   if (preMount) preMount(w);   // a host object present BEFORE the shell mounts (the installed app's Capacitor bridge)
   if (stampedDir) { w.fetch = pageFetch; w.eval(readFileSync(join(stampedDir, 'sherpa-client.js'), 'utf8')); }   // the page's FIRST script
-  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-confirm-quote.js', 'capp-checkout.js', 'capp-api.js', 'capp-theme.js', 'capp-ui.js', 'capp-eligibility.js', 'capp-auth-state.js',
+  for (const f of ['capp-version.js', 'capp-menu.js', 'capp-cart.js', 'capp-serialize.js', 'capp-confirm-quote.js', 'capp-arrival.js', 'capp-checkout.js', 'capp-api.js', 'capp-theme.js', 'capp-ui.js', 'capp-eligibility.js', 'capp-auth-state.js',
     'capp-menu-cache.js', 'capp-clock.js', 'capp-directory.js', 'capp-splash.js', 'capp-shell.js', 'capp-shell-nav.js', 'capp-text.js', 'capp-home.js', 'capp-device-account.js', 'capp-auth-firebase.js', 'capp-signup-api.js', 'capp-signup.js', 'capp-schedule.js', 'phone-countries.js', 'capp-phone.js', 'capp-routes.js', 'capp-view.js', 'form-order-number.js', 'status-view.js', 'form-live-status.js', 'capp-order.js', 'capp-rate.js', 'capp-pay-adjust.js', 'capp-pay-card.js', 'capp-pay-checkout.js', 'capp-push.js', 'capp-shell-ui.js']) w.eval(readFileSync(join(HERE, f), 'utf8'));
   const dirCalls = [], envCalls = [], pend = {}, events = [], replaced = [];   // replaced: r3's restart (location.replace), recorded
   const fetchDirectory = async (etag) => { dirCalls.push(etag); const n = dirScript.length > 1 ? dirScript.shift() : dirScript[0]; if (n === 'hang') return new Promise(() => {}); if (n && n.p) return n.p; return typeof n === 'string' ? resp(n) : n; };
@@ -11079,4 +11079,49 @@ c8test('C8A-S7 hidden ⇒ the minute timer is cleared (no callback while hidden)
     E.S.ui.destroy();
     assert.equal(live.size, 0, 'destroy clears it');
   } finally { E.S.w.close(); }
+});
+
+// ── the arrival window on «Pedido recibido» + the tracker (owner 12-13; mockup GgaCRCbiV2bBRx6VDczuGe frames 3, 4, 6; runtime.promiseWindow,
+// the dark flag): the SAVED window from the placement reply paints at once (no pop-in, no phone-side estimate); order_tracking's
+// display_window moves it; late ⇒ the new window + «Va un poco tarde. Antes: …»; a no-time promise ⇒ «Hora por confirmar»; flag OFF ⇒ today's
+// S5 window. The reply / record window fields are 2f's real pure writers' (fixtures/arrival) laid on the REAL create-order-build record —
+// PROVISIONAL until slice-1a FINAL re-pins them from the real index.js writers.
+const AFX7 = JSON.parse(readFileSync(join(HERE, 'fixtures/arrival/arrival.json'), 'utf8'));
+const PW_RT = { ...RUNTIME, rtdbBase: 'https://rtdb.test', promiseWindow: { endpoint: '/x/pw' } };
+const pwShell = (runtime, reply, ES) => bootShell({ now: { t: AFX7.now }, runtime, readPublic: async () => ({ ok: false }), mountExtra: { EventSource: ES },
+  apiFetch: ORDER_FETCH((b) => ({ ok: true, order_id: b.order_id, tracking_token: 'tok_abcdefgh12', ...reply })), geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 15.52, longitude: -88.04 } }) } });
+test('AWS-1 frame 3: «Pedido recibido» paints the SAVED window from the placement reply at once — «Llega 7:40 – 7:55 p.m.»; no-time ⇒ «Hora por confirmar»', async () => {
+  for (const [k, want] of [['delivery_asap', 'Llega 7:40 – 7:55 p.m.'], ['notime_prep', 'Hora por confirmar']]) {
+    const { ES } = fakeES(); const S = pwShell(PW_RT, AFX7.placement[k].body, ES);
+    try {
+      await flush(); await placeShellCash(S); await flush();
+      assert.equal(txt(S.q('.mk-title')), 'Pedido recibido', 'premise: the order screen');
+      assert.equal(txt(S.q('.mk-window')), want, `🔴 ${k}`);
+      if (k === 'delivery_asap') assert.equal(S.q('.mk-window b') && S.q('.mk-window b').textContent, '7:40 – 7:55 p.m.', 'the window in bold');
+    } finally { S.w.close(); }
+  }
+});
+test('AWS-2 frames 5 / 6: order_tracking moves the window; late ⇒ «Llega 7:55 – 8:10 p.m.» + «Va un poco tarde. Antes: 7:40 – 7:55 p.m.»; back on time ⇒ no note', async () => {
+  const { ES, made } = fakeES(); const S = pwShell(PW_RT, AFX7.placement.delivery_asap.body, ES);
+  try {
+    await flush(); await placeShellCash(S); await flush();
+    const es = made[0]; const base = trackingRecordOf('tok_abcdefgh12');
+    es.emit('put', '/', { ...base, ...AFX7.tracking.delivery_placed.rec }); await flush();
+    assert.equal(txt(S.q('.mk-window')), 'Llega 7:40 – 7:55 p.m.');
+    assert.equal(S.q('.late'), null, 'on time: no note');
+    es.emit('put', '/display_window', AFX7.tracking.delivery_late.rec.display_window); await flush();
+    assert.equal(txt(S.q('.mk-window')), 'Llega 7:55 – 8:10 p.m.', '🔴 frame 6: the new window');
+    assert.equal(txt(S.q('.late')), 'Va un poco tarde. Antes: 7:40 – 7:55 p.m.', '🔴 frame 6: the calm line naming the promise');
+    es.emit('put', '/display_window', AFX7.tracking.delivery_tightened.rec.display_window); await flush();
+    assert.equal(S.q('.late'), null, 'tightened: on time again');
+    es.emit('put', '/status', 'delivered'); es.emit('put', '/delivered_at', AFX7.now + 40 * 60e3); await flush();
+    assert.equal(S.q('.mk-window'), null, 'a final state shows no window');
+  } finally { S.w.close(); }
+});
+test('AWS-3 flag OFF: today\'s S5 window («Llega a – b» from the public prep), the reply\'s promised_window ignored', async () => {
+  const { ES } = fakeES(); const S = pwShell({ ...RUNTIME, rtdbBase: 'https://rtdb.test' }, AFX7.placement.notime_prep.body, ES);
+  try {
+    await flush(); await placeShellCash(S); await flush();
+    assert.match(txt(S.q('.mk-window')) || '', /^Llega \d{1,2}:\d{2}/, '🔴 today\'s window, not «Hora por confirmar»');
+  } finally { S.w.close(); }
 });

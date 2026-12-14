@@ -1,0 +1,239 @@
+{
+ "generated_by": "customer-app/fixtures/arrival/gen-arrival.mjs",
+ "source_sha": "5d15a842c6025ccc879585a7ff441cbc76b0d934",
+ "tz_offset_min": -360,
+ "now": 1797383160000,
+ "slot": 1797462000000,
+ "source_blobs": {
+  "promise-quote-endpoint.js": "7d7d2fe4a6a2d7d660aeda3d23225df0652dbeec",
+  "promise-inputs.js": "3c1abf1a2074edc32f4745fa3ce02bb1c6f6f160",
+  "promise-window.js": "f2f93c7b668f937df18ad873d45debd4e87e7538",
+  "promise-quote.js": "5563a3f54854a94c9a733e03d3f7b0c3d974c312",
+  "quote-token.js": "e6e3d33e5c47de203530151530885f5d75b1f0b3",
+  "resolve-promised-window.js": "9c232a50b13238cb40999ea893fdbddd8d983c03",
+  "ready-time-predict.js": "97a3d06b9c33728055e77f68cbd6e9876f6f2501",
+  "ready-time-features.js": "8d98389b10ca2af4e165d3da6d06ab3528238c92"
+ },
+ "quote": {
+  "delivery_asap": {
+   "mode": "delivery",
+   "slot": null,
+   "body": {
+    "display_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000,
+     "reason": null
+    },
+    "promise_token": "eyJ3IjpbMTc5NzM4NTIwMDAwMCwxNzk3Mzg2MTAwMDAwXSwiciI6bnVsbCwibSI6ImRlbGl2ZXJ5IiwicyI6bnVsbCwiYiI6IjY0ck1QZDg3X0ZhaDRPc0F1T1hLUTFiWXlKd0NCbFlBUnp2bVBvMWRBcWsiLCJleHBpcmVzX2F0IjoxNzk3Mzg0MDYwMDAwfQ.rzfJ7_KAwqXr3eV-TJ5jTrXNgrgfWzollCyiNRHITN4",
+    "exp": 1797384060000
+   }
+  },
+  "pickup_asap": {
+   "mode": "pickup",
+   "slot": null,
+   "body": {
+    "display_window": {
+     "lo": 1797384000000,
+     "hi": 1797384900000,
+     "reason": null
+    },
+    "promise_token": "eyJ3IjpbMTc5NzM4NDAwMDAwMCwxNzk3Mzg0OTAwMDAwXSwiciI6bnVsbCwibSI6InBpY2t1cCIsInMiOm51bGwsImIiOiJScEtQTDRRX3BsT0toMlFHQWlnOXUxdlNLX2ZIalpheURxT3Q2My1KLXc0IiwiZXhwaXJlc19hdCI6MTc5NzM4NDA2MDAwMH0.rVfYVqJ4-f2UwKv5YtzDehwnoNZhmd_O3hsOlgxwwR0",
+    "exp": 1797384060000
+   }
+  },
+  "delivery_scheduled": {
+   "mode": "delivery",
+   "slot": 1797462000000,
+   "body": {
+    "display_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000,
+     "reason": null
+    },
+    "promise_token": "eyJ3IjpbMTc5NzQ2MjAwMDAwMCwxNzk3NDYzODAwMDAwXSwiciI6bnVsbCwibSI6ImRlbGl2ZXJ5IiwicyI6MTc5NzQ2MjAwMDAwMCwiYiI6IjgxbHlvTFRvSGowWDNLVW83b0k4Um0tLUxUQVIweTNiZThUUWFxYnFPYXMiLCJleHBpcmVzX2F0IjoxNzk3Mzg0MDYwMDAwfQ.hNxs44uqRMjlXbKATITbpLwuLex3LKKEoGY_di5Y3tc",
+    "exp": 1797384060000
+   }
+  },
+  "pickup_scheduled": {
+   "mode": "pickup",
+   "slot": 1797462000000,
+   "body": {
+    "display_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000,
+     "reason": null
+    },
+    "promise_token": "eyJ3IjpbMTc5NzQ2MjAwMDAwMCwxNzk3NDYzODAwMDAwXSwiciI6bnVsbCwibSI6InBpY2t1cCIsInMiOjE3OTc0NjIwMDAwMDAsImIiOiIxOVpodk1YRFNJdUZDd3lIemR0YlVvSkJyb0FZLUZmVkFWc3VsZHNHa0J3IiwiZXhwaXJlc19hdCI6MTc5NzM4NDA2MDAwMH0.Prz04G5TzlhCVHrTkp-MMfkwK61aux-KHBGz_F8qTtw",
+    "exp": 1797384060000
+   }
+  },
+  "notime_prep": {
+   "mode": "delivery",
+   "slot": null,
+   "body": {
+    "display_window": {
+     "lo": null,
+     "hi": null,
+     "reason": "no_prep"
+    },
+    "promise_token": null,
+    "exp": null
+   }
+  },
+  "notime_drive": {
+   "mode": "delivery",
+   "slot": null,
+   "body": {
+    "display_window": {
+     "lo": null,
+     "hi": null,
+     "reason": "no_drive"
+    },
+    "promise_token": null,
+    "exp": null
+   }
+  }
+ },
+ "placement": {
+  "delivery_asap": {
+   "mode": "delivery",
+   "source": "token",
+   "body": {
+    "promised_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000
+    },
+    "promised_window_reason": null
+   }
+  },
+  "pickup_asap": {
+   "mode": "pickup",
+   "source": "token",
+   "body": {
+    "promised_ready_window": {
+     "lo": 1797384000000,
+     "hi": 1797384900000
+    },
+    "promised_ready_window_reason": null
+   }
+  },
+  "delivery_scheduled": {
+   "mode": "delivery",
+   "source": "token",
+   "body": {
+    "promised_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000
+    },
+    "promised_window_reason": null
+   }
+  },
+  "pickup_scheduled": {
+   "mode": "pickup",
+   "source": "token",
+   "body": {
+    "promised_ready_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000
+    },
+    "promised_ready_window_reason": null
+   }
+  },
+  "notime_prep": {
+   "mode": "delivery",
+   "source": "recompute",
+   "body": {
+    "promised_window": null,
+    "promised_window_reason": "no_prep"
+   }
+  },
+  "notime_drive": {
+   "mode": "delivery",
+   "source": "recompute",
+   "body": {
+    "promised_window": null,
+    "promised_window_reason": "no_drive"
+   }
+  }
+ },
+ "tracking": {
+  "delivery_placed": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000
+    },
+    "promised_window_reason": null,
+    "display_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000
+    }
+   }
+  },
+  "delivery_late": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000
+    },
+    "promised_window_reason": null,
+    "display_window": {
+     "lo": 1797386100000,
+     "hi": 1797387000000
+    }
+   }
+  },
+  "delivery_tightened": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window": {
+     "lo": 1797385200000,
+     "hi": 1797386100000
+    },
+    "promised_window_reason": null,
+    "display_window": {
+     "lo": 1797384900000,
+     "hi": 1797385800000
+    }
+   }
+  },
+  "delivery_notime": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window": null,
+    "promised_window_reason": "no_prep",
+    "display_window": null
+   }
+  },
+  "pickup_placed": {
+   "mode": "pickup",
+   "rec": {
+    "promised_ready_window": {
+     "lo": 1797384000000,
+     "hi": 1797384900000
+    },
+    "promised_ready_window_reason": null,
+    "display_window": {
+     "lo": 1797384000000,
+     "hi": 1797384900000
+    }
+   }
+  },
+  "delivery_scheduled": {
+   "mode": "delivery",
+   "rec": {
+    "promised_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000
+    },
+    "promised_window_reason": null,
+    "display_window": {
+     "lo": 1797462000000,
+     "hi": 1797463800000
+    }
+   }
+  }
+ }
+}

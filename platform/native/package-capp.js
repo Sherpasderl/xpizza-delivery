@@ -37,7 +37,7 @@ const Stamp = require('../stamp-version');
 
 const ROOT = path.join(__dirname, '..', '..');
 const APP = 'customer-app';
-const FLAGS = ['signup', 'intlPhone', 'guestCardOnly', 'schedulingLive', 'ratings', 'sdkPay', 'push', 'cards', 'accountDelete'];   // = the boot's flags (capp-boot.test FL-1)
+const FLAGS = ['signup', 'intlPhone', 'guestCardOnly', 'schedulingLive', 'ratings', 'sdkPay', 'push', 'cards', 'accountDelete', 'promiseWindow'];   // = the boot's flags (capp-boot.test FL-1)
 const GUEST_SERVER = 'xpizza-functions/checkout-guest-gate.js';   // 3a's capp-guest gate (PLAN-guest-checkout-server)
 // C-3 (PLAN-capp-C3-card-removal-r2 §3.3): THE release gate of the saved-cards screen. null = closed: --flags cards is refused until the
 // advisor records S-2's merged provider drain AND its GL proof here, in ONE commit — then the owner packages with --flags cards (rule 21)
@@ -46,6 +46,10 @@ const CARDS_GATE = null;   // { drain: '<S-2 drain path>', gl_proof: 'DEC nnnn' 
 // refused until the advisor records, in ONE commit, S-3's core (its code, the customer_uid index rule and S-3b DEPLOYED: deploy_proof)
 // AND S-2's unified provider drain with its GL proof — no early-release exception; then the owner packages with --flags accountDelete
 const ACCOUNT_DELETE_GATE = null;   // { core: '<S-3 core path>', drain: '<S-2 drain path>', deploy_proof: 'DEC nnnn', gl_proof: 'DEC nnnn' }
+// Arrival window (owner 12-13; advisor 12-13): THE release gate of the server arrival window. null = closed: --flags promiseWindow is
+// refused until the advisor records, in ONE commit, 2f's quotePromise route + both placement writers + placeSdkOrder + promise_token in
+// charge-inputs NON_CHARGE_FIELDS DEPLOYED (deploy_proof) and the endpoint module in this commit — then the owner packages with the flag
+const PROMISE_GATE = null;   // { endpoint: '<xpizza-functions/… quote endpoint path>', deploy_proof: 'DEC nnnn' }
 const BOOT = ['capp-runtime.js', 'capp-boot.js'];
 const TARGETS = ['web', 'native'];
 const ENTRY = 'index.html';   // the packaged web shell.html (Capacitor's entry)
@@ -112,7 +116,7 @@ function shellFiles(shellHtml, readText) {
 }
 
 // `show(rel)` → Buffer reads a file AT the commit (default: git show); tests overlay edits on it, never on the repo
-function build({ sha, flags = [], root = ROOT, show, target = 'native', env, cardsGate = CARDS_GATE, accountDeleteGate = ACCOUNT_DELETE_GATE } = {}) {
+function build({ sha, flags = [], root = ROOT, show, target = 'native', env, cardsGate = CARDS_GATE, accountDeleteGate = ACCOUNT_DELETE_GATE, promiseGate = PROMISE_GATE } = {}) {
   if (!TARGETS.includes(target)) throw new Error(`--target must be one of ${TARGETS.join(', ')}`);
   if (typeof env !== 'string' || !ID_RE.test(env)) throw new Error('--env is required (the deployment environment, e.g. production) — never guessed');
   if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) throw new Error('--sha must be a commit');
@@ -141,6 +145,13 @@ function build({ sha, flags = [], root = ROOT, show, target = 'native', env, car
     if (!inCommit(g.core)) throw new Error(`--flags accountDelete: S-3's core (${g.core}) is not in this commit`);
     if (!inCommit(g.drain)) throw new Error(`--flags accountDelete: S-2's drain (${g.drain}) is not in this commit`);
     if (!flags.includes('signup')) throw new Error('--flags accountDelete requires --flags signup (deletion is members only)');
+  }
+  // arrival window: no quotePromise call and no promise_token before the server side is deployed (an unclassified body field nulls the
+  // reward bound-reuse fingerprint — rule 27)
+  if (flags.includes('promiseWindow')) {
+    const g = promiseGate;
+    if (!g || typeof g.endpoint !== 'string' || !g.endpoint || typeof g.deploy_proof !== 'string' || !/^DEC \d+$/.test(g.deploy_proof)) throw new Error('--flags promiseWindow is gated: the quotePromise route + the placement writers are not recorded as deployed (PROMISE_GATE)');
+    if (!inCommit(g.endpoint)) throw new Error(`--flags promiseWindow: the promise endpoint (${g.endpoint}) is not in this commit`);
   }
   const sites = JSON.parse(T('platform/sites.json')), compat = JSON.parse(T('platform/compat.json'));
   const dep = sites.deployments.find((d) => d.app === 'orders' && d.context === 'platform');
@@ -272,4 +283,4 @@ if (require.main === module) {
     } else { const m = pack(opts); console.log(`package-capp: ${m.target} ${m.deployment} (${m.env}) build ${m.build} compat ${m.compat} sdk ${m.sdk} flags [${m.flags}] → ${opts.out} (${Object.keys(m.files).length} files)`); }
   } catch (e) { console.error(`package-capp: FAILED — ${e.message}`); process.exit(1); }
 }
-module.exports = { build, pack, verify, cspFor, cspMeta, photoOrigins, shellFiles, FLAGS, CARDS_GATE, ACCOUNT_DELETE_GATE, ENTRY, TARGETS };
+module.exports = { build, pack, verify, cspFor, cspMeta, photoOrigins, shellFiles, FLAGS, CARDS_GATE, ACCOUNT_DELETE_GATE, PROMISE_GATE, ENTRY, TARGETS };

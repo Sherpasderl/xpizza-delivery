@@ -276,6 +276,28 @@ function sha256Of(s) { return require('crypto').createHash('sha256').update(s).d
   assert.ok(!/\baccountDelete\b/.test((fs.readFileSync(path.join(ROOT, 'customer-app/netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || ''), 'the web release command does not ask for accountDelete (the gate is closed)');
   ok('C-1 release gate: --flags accountDelete is refused while ACCOUNT_DELETE_GATE is null (web and native), with an incomplete record, with S-3\'s core or S-2\'s drain absent, and without signup; a recorded gate + both present builds');
 }
+// Arrival window (owner 12-13; advisor 12-13 «dark promiseWindow flag»): THE release gate of the server arrival window. While
+// PROMISE_GATE is null --flags promiseWindow is refused on BOTH targets: the capp must never call quotePromise or send promise_token
+// before 2f's route + both writers + placeSdkOrder + the charge-inputs classification are DEPLOYED (an unclassified body field nulls the
+// reward bound-reuse fingerprint — rule 27). A recorded gate whose server endpoint is absent from the commit is refused; complete builds.
+{
+  const EP = 'xpizza-functions/arr-test-promise-endpoint.js';
+  const GATE = { endpoint: EP, deploy_proof: 'DEC 9997' };
+  const withEp = (rel) => (rel === EP ? Buffer.from('// present\n') : show(rel));
+  const PW = [...BASE_FLAGS, 'promiseWindow'];
+  assert.strictEqual(P.PROMISE_GATE, null, 'premise: the arrival window merges DARK — the gate is closed in this tree');
+  for (const t of [{ target: 'native', env: 'production' }, { target: 'web', env: 'production' }]) {
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: PW }), /--flags promiseWindow is gated: the quotePromise route \+ the placement writers are not recorded as deployed \(PROMISE_GATE\)/, `🔴 ARR-G1: ${t.target}: --flags promiseWindow built with PROMISE_GATE null`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: PW, show: withEp }), /PROMISE_GATE/, `🔴 ARR-G1: ${t.target}: the file alone opened the gate`);
+    for (const g of [{ ...GATE, deploy_proof: 'soon' }, { ...GATE, endpoint: '' }]) assert.throws(() => P.build({ sha: HEAD, ...t, flags: PW, promiseGate: g, show: withEp }), /PROMISE_GATE/, `🔴 ARR-G1: ${t.target}: an incomplete gate record opened the gate`);
+    assert.throws(() => P.build({ sha: HEAD, ...t, flags: PW, promiseGate: GATE }), /the promise endpoint \(xpizza-functions\/arr-test-promise-endpoint\.js\) is not in this commit/, `🔴 ARR-G1: ${t.target}: a recorded gate whose endpoint is absent built`);
+    const G = P.build({ sha: HEAD, ...t, flags: PW, promiseGate: GATE, show: withEp });
+    const rt = {}; new Function('self', G.files.get('capp-runtime.js').toString('utf8'))(rt);
+    assert.ok(G.manifest.flags.includes('promiseWindow') && rt.CAPP_RUNTIME.flags.promiseWindow === true, `${t.target}: a recorded gate + the endpoint present builds, and the manifest lists promiseWindow`);
+  }
+  assert.ok(!/\bpromiseWindow\b/.test((fs.readFileSync(path.join(ROOT, 'customer-app/netlify.toml'), 'utf8').match(/command\s*=\s*"([^"]*package-capp[^"]*)"/) || [])[1] || ''), 'the web release command does not ask for promiseWindow (the gate is closed)');
+  ok('arrival-window release gate: --flags promiseWindow is refused while PROMISE_GATE is null (web and native), with an incomplete record, and with the endpoint absent; a recorded gate + the endpoint present builds');
+}
 // 8. F2 (advisor 11-08, LAUNCH GATE): every dish-photo host the public menu can serve is admitted by img-src, GENERATED — never
 //    hand-listed. The hosts come from the publishers' own rules: catalog/public-photos.js assetBaseFor (each brand's order site, from
 //    the manifest) and photos/ publicUrl (the public photos bucket). The SBS found the packaged CSP blocking every served photo.
