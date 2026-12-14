@@ -20,7 +20,7 @@ const http = require('http');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 's3a-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 's3a-quote-secret';
+require('./_quote-test-key').install('s3a-quote');
 process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-s3a-envio-0123456789abcdef0123456789';   // the real checkout-code handlers fail closed without it
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };

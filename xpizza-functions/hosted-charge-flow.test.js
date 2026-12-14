@@ -23,13 +23,10 @@ const { CARTS } = require('./parity-carts.fixture');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const QUIET = { log() {}, warn() {}, error() {} };
-const SEC = 'test-flow-secret';
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('hosted-flow');
 const T = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SEC;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const withSecret = (fn) => QTK.withKey(SEC, fn);
 
 // A recording rig. Every effect the decision can have is a spy; the gate records whether it ran AT ALL,
 // which is the fact the structural test cannot reach.

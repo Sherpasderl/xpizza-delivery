@@ -22,7 +22,7 @@ const path = require('path');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'emx-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'emx-quote-secret';
+require('./_quote-test-key').install('emx-quote');
 process.env.OTP_SALT = process.env.OTP_SALT || 'test-salt-emx-0123456789abcdef0123456789';
 process.env.PIXELPAY_MERCHANT_EMAIL = process.env.PIXELPAY_MERCHANT_EMAIL || 'pagos@example.com';
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };

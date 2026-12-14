@@ -5,8 +5,8 @@
 // reserveRedemption). Canonical ids are DISTINCT from the legacy keys for BOTH restaurants — la_musa's slugs equal
 // its canonical ids in production, which would let a canonical test silently exercise legacy behaviour.
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'd4b-bindings-secret';
-const SECRET = process.env.QUOTE_TOKEN_SECRET;
+require('../test/_quote-test-key').install('d4b-bindings');
+const SECRET = require('../test/_quote-test-key').key();
 const F = require('../test/d4b-legacy-fixtures');
 const GOLDEN = require('./d4b-legacy-hashes.golden.json');
 const CALLSEQ = require('./d4b-callseq.golden.json');

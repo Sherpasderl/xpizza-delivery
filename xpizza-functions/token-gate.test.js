@@ -14,14 +14,11 @@ const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { CARTS } = require('./parity-carts.fixture');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const SEC = 'test-gate-secret';
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('token-gate');
 const T = (rid, over = {}) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) },
                                  extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SEC;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const withSecret = (fn) => QTK.withKey(SEC, fn);
 const mint = (items, rid, tables, reward = null, redemptionRef = null) =>
   withSecret(() => issueQuote({ items, reward, redemptionRef, rid, tables, nowMs: 1_000_000 }).quote_token);
 const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });

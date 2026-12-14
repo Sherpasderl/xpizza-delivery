@@ -3,7 +3,7 @@
 // nuevos), the verifyOtp profile expression (index.js:7307), one app order through quote → placement → buildCreateOrderUpdates +
 // attribution + frozenOf + stampCash, and a status transition (the status write, the history mirror, then the writer).
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'audience-writer-test-'.padEnd(48, 'x');
+require('./_quote-test-key').install('audience-writer');
 process.env.OTP_SALT = process.env.OTP_SALT || 'x'.repeat(40);
 const OTP = require('../otp-lib');
 const { world, NOW } = require('./_marketing-price-seed');
@@ -22,7 +22,7 @@ const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
 const TABLES = { restaurantId: RID, menu: MENU, extras: {} };
 const KEY = 'a'.repeat(48);
-const SEC = process.env.QUOTE_TOKEN_SECRET;
+const SEC = require('./_quote-test-key').key();
 const PHONE = '+504 8888-4444';
 const ITEMS = [{ name: 'Pepperoni', qty: 1, extras: [] }, { name: 'Hawaiana', qty: 1, extras: [] }];
 const foodL = (items) => computeServerTotal(items, RID, TABLES).total;

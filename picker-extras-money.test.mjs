@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { loadForm, settle, serve, envelope, res, closeAll, counter, BRAND } from './form-harness.mjs';
 
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
-process.env.QUOTE_TOKEN_SECRET = 'picker-money-secret';   // the issuer signs only when provisioned — read per call
+require('./test/_quote-test-key').install('picker-money');   // the issuer signs only when provisioned — read per call
 const { computeServerTotal } = require('./menu-pricing');
 const { computeServerNet } = require('./compute-server-net');
 const { quoteRedemptionCore, prepareRedemption } = require('./rewards-redeem-intake');
@@ -146,9 +146,9 @@ async function sendBoth(w, sent, label) {
     assert.ok(typeof body.quote_token === 'string' && body.quote_token.length > 20, `${path}: the server's signed reward token rides with it`);
     assert.strictEqual(body.expected_net_cents, net.net_total_cents, `🔴 ${path}: expected_net_cents is the reward-adjusted server net`);
     const bprep = await prepareRedemption(fakeDb, { redeem: body.redeem, items: body.items, restaurantId: 'x_pizza', itemsText: '', totalLempiras: computeServerTotal(body.items, 'x_pizza', tablesOf(menu)).total, customerUid: UID, tables: tablesOf(menu) });
-    const g = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: bprep.redemption, tables: tablesOf(menu), secret: process.env.QUOTE_TOKEN_SECRET, enforce: true, nowMs: Date.now() }));
+    const g = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: bprep.redemption, tables: tablesOf(menu), secret: require('./test/_quote-test-key').key(), enforce: true, nowMs: Date.now() }));
     assert.ok(g.action === 'charge' && g.chargeNet === net.net_total_cents, `🔴 ${path}: the ENFORCED server gate verifies the token for THIS cart + reward and charges the confirmed net (${JSON.stringify(g)})`);
-    const noReward = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: null, tables: tablesOf(menu), secret: process.env.QUOTE_TOKEN_SECRET, enforce: true, nowMs: Date.now() }));
+    const noReward = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: null, tables: tablesOf(menu), secret: require('./test/_quote-test-key').key(), enforce: true, nowMs: Date.now() }));
     assert.notStrictEqual(noReward.action, 'charge', `🔴 ${path}: non-vacuity — the token is bound to the reward (gated without it, it does not charge: ${JSON.stringify(noReward)})`);
   }
   ok(`a reward beside picker extras: the server's reward quote prices the real serialization; confirmed net = server net (${net.net_total_cents}), a free Carnivora resolved; cash and card carry it with a signed token the enforced gate charges`);
@@ -191,7 +191,7 @@ for (const choice of ['add', 'replace']) {
     const net = computeServerTotal(body.items, 'x_pizza', tablesOf(menu)).total;
     assert.strictEqual(net, gross(w, menu), `🔴 ${choice} ${path}: the server charges exactly the cart`);
     assert.strictEqual(body.expected_net_cents, Math.round(net * 100), `🔴 ${choice} ${path}: expected_net_cents is the server net`);
-    const g = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: null, tables: tablesOf(menu), secret: process.env.QUOTE_TOKEN_SECRET, enforce: false, nowMs: Date.now() }));
+    const g = gateConfirmedNet(gateInputFromRequest(body, { rid: 'x_pizza', reward: null, tables: tablesOf(menu), secret: require('./test/_quote-test-key').key(), enforce: false, nowMs: Date.now() }));
     assert.ok(g.action === 'charge' && g.chargeNet === Math.round(net * 100), `🔴 ${choice} ${path}: the server gate charges the server net (${JSON.stringify(g)})`);
   }
 }

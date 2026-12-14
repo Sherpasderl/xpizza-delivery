@@ -40,7 +40,7 @@ const path = require('path');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'capp-s2a-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'capp-s2a-quote-secret';
+require('./_quote-test-key').install('capp-s2a-quote');
 process.env.PIXELPAY_MERCHANT_EMAIL = process.env.PIXELPAY_MERCHANT_EMAIL || 'pagos@example.com';
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
 const CHARGED = []; const RETURNS = []; let HOSTED_GATE = null; let PROVIDER_LOSS = false;   // PROVIDER_LOSS: the gateway creates the checkout, its answer is lost

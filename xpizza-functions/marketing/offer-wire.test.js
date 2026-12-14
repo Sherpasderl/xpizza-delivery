@@ -7,7 +7,7 @@
 // REAL pricedLineItems lines. The live handlers end to end: test/marketing-price.emulator.test.js (slot).
 // Run: node marketing/offer-wire.test.js
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'marketing-price-test-'.padEnd(48, 'x');
+require('../test/_quote-test-key').install('marketing-price');
 const { world, NOW } = require('../test/_marketing-price-seed');
 const OW = require('./offer-wire');
 const OP = require('./offer-price');
@@ -50,7 +50,7 @@ async function place(w, items, token, { ctx = null, db = w.db, nowMs = NOW + 360
   const total = foodL(items);
   const dq = await OW.withOffer({ db, rid: RID, items, tables: TABLES, baseTotalL: total, dq: ctx ? { ctx } : null, reward: null, app, orderId, nowMs, placement: true, log: quiet });
   const recorded = DW.withDelivery(dq, OP.foodBreakdown(total, RID, OW.offerOf(dq)));
-  const gate = await applyConfirmedNetGate({ gateInput: gateInputFromRequest({ quote_token: token, items }, { reward: null, rid: RID, tables: TABLES, secret: process.env.QUOTE_TOKEN_SECRET, enforce: true, nowMs }),
+  const gate = await applyConfirmedNetGate({ gateInput: gateInputFromRequest({ quote_token: token, items }, { reward: null, rid: RID, tables: TABLES, secret: require('../test/_quote-test-key').key(), enforce: true, nowMs }),
     recordedTotalCents: recorded.total_cents, releaseHold: async () => {}, orderId: 'ord1', log: quiet, ...DW.gateExtra(dq) });
   return { dq, recorded, gate, offer: OW.offerOf(dq) };
 }

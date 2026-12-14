@@ -4,7 +4,7 @@ const { withPath } = require('./test/_ref-path');   // the SDK's path API on fak
 // Real carts (parity-carts.fixture) on the real catalog tables; envío contexts from the real quoteDelivery/deliveryFor; tokens
 // from the real issuer and gate; acquisition against the in-memory RTDB model of pixelpay-hosted-charge.test.js.
 // Run: node s2tip.test.js
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 's2tip-test-secret-0123456789abcdef';
+require('./test/_quote-test-key').install('s2tip-unit');
 const assert = require('assert');
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -33,7 +33,7 @@ const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, e
 const RID = 'x_pizza';
 const ITEMS = CARTS[RID][0];
 const TABLES = T(RID);
-const SECRET = process.env.QUOTE_TOKEN_SECRET;
+const SECRET = require('./test/_quote-test-key').key();
 const NOW = 1_800_000_000_000;
 const HUB = { lat: 14.1, lng: -87.2 };
 const PIN = { lat: HUB.lat + 4 / 111.195, lng: HUB.lng, confirmed: true };   // 4 km

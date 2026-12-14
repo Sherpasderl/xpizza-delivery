@@ -19,7 +19,7 @@ const path = require('path');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'mkt-price-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'mkt-price-quote-secret';
+require('./_quote-test-key').install('mkt-price-quote');
 process.env.OTP_SALT = process.env.OTP_SALT || 'c'.repeat(40);
 process.env.RECON_SECRET = process.env.RECON_SECRET || 'mkt-price-recon';   // E12: the dispatcher's abandon (resolveManualReconciliation)
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };

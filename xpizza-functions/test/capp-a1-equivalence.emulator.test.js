@@ -15,7 +15,7 @@ const http = require('http');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'capp-a1-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'capp-a1-test-only-quote-secret';
+require('./_quote-test-key').install('capp-a1');
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 // The external boundaries only (the same stubs as test/extra-price-edit.emulator.test.js): WhatsApp, PixelPay's
 // hosted checkout (records the amount handed to it), and ID-token verification.
@@ -176,7 +176,7 @@ async function run(handler, body, oid) {
     assert.strictEqual(explicit.status, 200, `quote (explicit): ${explicit.text.slice(0, 200)} — the field is NOT rejected`);
     const strip = (j) => { const { quote_token, ...rest } = j; return rest; };
     assert.deepStrictEqual(strip(explicit.json), strip(absent.json), 'quoteOrder: identical totals/body with and without restaurant_id');
-    const tok = (j) => { const v = verifyQuoteToken(j.quote_token, process.env.QUOTE_TOKEN_SECRET, Date.now()); assert.ok(v.ok, `the quote token verifies (${v.reason})`); const { issued_at, expires_at, quote_id, ...p } = v.payload; return p; };
+    const tok = (j) => { const v = verifyQuoteToken(j.quote_token, require('./_quote-test-key').key(), Date.now()); assert.ok(v.ok, `the quote token verifies (${v.reason})`); const { issued_at, expires_at, quote_id, ...p } = v.payload; return p; };
     assert.deepStrictEqual(tok(explicit.json), tok(absent.json), 'quoteOrder: the signed token binds the same rid, net and cart fingerprint');
     assert.strictEqual(tok(explicit.json).rid, 'x_pizza', 'the quote is issued for x_pizza in both');
     ok(`quoteOrder: explicit 'x_pizza' ≡ absent — status 200 both, same body (total_cents ${absent.json.total_cents}), same signed rid/net/fingerprint`);

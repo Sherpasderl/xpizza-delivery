@@ -138,15 +138,14 @@ export async function provisionContext(rid) {
    and an empty 86 list. The caller is verified the way the handler verifies it: only the ID token this rig
    installs maps to a uid; anything else is a guest and the core refuses it (login_required). Quotes are issued
    by the real issuer under a TEST-ONLY secret, so the token the page receives is a real one. */
-export const QUOTE_TEST_SECRET = 'capp-s0-test-only-quote-secret';
+export const QUOTE_TEST_SECRET = require(join(FN, 'test/_quote-test-key')).testKey('capp-s0');
 export function rewardServer(prov, balance) {
   const { quoteRedemptionCore } = require(join(FN, 'rewards-redeem-intake'));
   const { fakeRtdb } = require(join(FN, 'test/_fake-rtdb'));
   const rt = fakeRtdb({ config: { redemption_enabled: true }, user_rewards: { 'u-capp': { [prov.rid]: { balance, reserved: 0 } } }, restaurants: { [prov.rid]: { item_availability: {} } } });
   const db = { ref: (p) => { const r = rt.ref(p); return { ...r, get: r.once }; } };
   return async (body, headers) => {
-    if (!process.env.QUOTE_TOKEN_SECRET) process.env.QUOTE_TOKEN_SECRET = QUOTE_TEST_SECRET;
-    if (process.env.QUOTE_TOKEN_SECRET !== QUOTE_TEST_SECRET) throw new Error('capp: refusing to issue quotes under a non-test QUOTE_TOKEN_SECRET');
+    if (require(join(FN, 'test/_quote-test-key')).install('capp-s0') !== QUOTE_TEST_SECRET) throw new Error('capp: refusing to issue quotes under another suite\'s quote key');
     const customerUid = headers['X-Firebase-ID-Token'] === 'test-id-token' ? 'u-capp' : null;
     const q = await quoteRedemptionCore(db, { redeem: body.redeem, items: body.items, restaurantId: prov.rid, customerUid, tables: prov.tables, eligible: prov.eligible });
     return q.ok ? { status: 200, json: q } : { status: q.status, json: { ok: false, ...q.body } };

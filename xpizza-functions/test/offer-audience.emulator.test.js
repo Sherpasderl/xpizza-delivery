@@ -18,7 +18,7 @@ const path = require('path');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'aud-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'aud-quote-secret';
+require('./_quote-test-key').install('aud-quote');
 process.env.OTP_SALT = process.env.OTP_SALT || 'c'.repeat(40);
 process.env.RECON_SECRET = process.env.RECON_SECRET || 'aud-recon';
 process.env.AUDIENCE_KEY_V1 = process.env.AUDIENCE_KEY_V1 || 'k'.repeat(48);   // defineSecret('AUDIENCE_KEY_V1').value() reads the env in-process

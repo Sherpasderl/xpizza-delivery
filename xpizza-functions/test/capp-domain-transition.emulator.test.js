@@ -39,7 +39,7 @@ const { spawn, execFileSync } = require('child_process');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'capp-tr-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'capp-tr-quote-secret';
+require('./_quote-test-key').install('capp-tr-quote');
 process.env.PIXELPAY_MERCHANT_EMAIL = process.env.PIXELPAY_MERCHANT_EMAIL || 'pagos@example.com';
 // the capp-GUEST contract (owner 10-27 FINAL: guests are CARD ONLY, with an email and a WhatsApp-verified checkout ticket — 3a's
 // checkout-guest-gate): the checkout code is sent through the REAL sendPlatformOtp to a captured UltraMsg call, and read back from

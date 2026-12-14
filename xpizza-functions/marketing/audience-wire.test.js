@@ -6,7 +6,7 @@
 // (index.js:7307); the kind by the REAL resolveAudience. The live handlers end to end: the emulator suite (slot).
 // Run: node marketing/audience-wire.test.js
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'audience-wire-test-'.padEnd(48, 'x');
+require('../test/_quote-test-key').install('audience-wire');
 process.env.OTP_SALT = process.env.OTP_SALT || 'x'.repeat(40);
 const OTP = require('../otp-lib');
 const { world, NOW } = require('../test/_marketing-price-seed');
@@ -27,7 +27,7 @@ const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
 const TABLES = { restaurantId: RID, menu: MENU, extras: {} };
 const KEY = 'a'.repeat(48);
-const SEC = process.env.QUOTE_TOKEN_SECRET;
+const SEC = require('../test/_quote-test-key').key();
 const line = (name, qty = 1) => ({ name, qty, extras: [] });
 const foodL = (items) => { const t = computeServerTotal(items, RID, TABLES); assert.strictEqual(t.error, null, 'premise'); return t.total; };
 const ITEMS = [line('Pepperoni'), line('Hawaiana')];   // L 410

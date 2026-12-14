@@ -21,7 +21,7 @@ const LD = require('./_ledger-declared');
 const GP = require('./_graph-parity');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 's8bl-parity-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 's8bl-parity-quote-secret';
+require('./_quote-test-key').install('s8bl-parity-quote');
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lm.example';
 { const p = require.resolve('firebase-admin/auth'); const real = require('firebase-admin/auth'); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: { ...real, getAuth: () => ({ verifyIdToken: async (t) => (String(t).startsWith('admin') ? { uid: String(t) } : { uid: String(t), customer: true }) }) } }; }
 const { makeAdapter } = require('../payments/sdk/psp-adapter');

@@ -15,12 +15,9 @@ const { CARTS } = require('./parity-carts.fixture');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
-const SEC = 'test-quote-secret';
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SEC;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('quote-issue');
+const withSecret = (fn) => QTK.withKey(SEC, fn);
 
 // ── 1. 🔴 THE ISSUED NET IS computeServerNet's, AND THE TOKEN CARRIES IT ───────────────────────
 // No divergent issuance math: the number signed is the number the charge path will recompute.
@@ -138,14 +135,12 @@ const withSecret = (fn) => {
 // The token is what makes checkout SAFER; it must never be what makes checkout IMPOSSIBLE. An
 // unprovisioned secret is a deploy-config fact, and the quote degrades to what it is today.
 {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  delete process.env.QUOTE_TOKEN_SECRET;
-  try {
+  QTK.withoutKey(() => {
     const issued = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     assert.strictEqual(issued.ok, true, '🔴 the quote still succeeds without a secret');
     assert.strictEqual(issued.quote_token, null, '🔴 …with no token');
     assert.ok(issued.net_total_cents > 0, '🔴 …and the PRICE is still served');
-  } finally { if (prev !== undefined) process.env.QUOTE_TOKEN_SECRET = prev; }
+  });
   ok('an absent secret degrades to a token-less price — it never crashes the quote');
 }
 

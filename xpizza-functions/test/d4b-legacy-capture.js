@@ -9,7 +9,7 @@
 //     record is the artifact the CAS compares, so that is what is frozen).
 // Used by test/d4b-capture-legacy-goldens.js (ONCE, on unmodified main 717f97e) and by
 // catalog/d4b-legacy-hashes.test.js (every gate run), so both see exactly one computation.
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'd4b-golden-secret';
+require('./_quote-test-key').install('d4b-golden');
 const { issueQuote } = require('../quote-issue');
 const { computeRedemption, redemptionFingerprint } = require('../rewards-redeem');
 const { computeIncomingFingerprint } = require('../createorder-classify');
