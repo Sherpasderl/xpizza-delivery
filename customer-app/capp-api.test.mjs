@@ -1175,6 +1175,31 @@ test('S3 refusals: menu_changed / extra_not_allowed / pickup_only_item map to th
   assert.equal((await place({ status: 400, json: RL.resolutionRefusal({ code: 'invalid_line', at: 'items', index: 0 }).body })).kind, 'error', 'order: invalid_line stays the generic error (a client bug, never retried)');
 });
 
+// ── weekend_only (advisor 12-14, approved mirror of pickup_only): the server's 400 weekend_only (both order handlers; body from the REAL
+// gate + index.js's literal, test/weekend-refusal.mjs, PROVISIONAL until B12b FINAL) is an ITEM refusal: definitive, pre-mutation ⇒ its own
+// outcome { kind:'weekend_only', item } and the placement RELEASED, on the cash AND the hosted card send. Today it fell to the generic error.
+const { weekendRefusal, weekendLiterals } = await import('./test/weekend-refusal.mjs');
+test('WK-API-1 a 400 weekend_only maps to { kind: weekend_only, item } on the cash and the card order, the placement released', async () => {
+  const WK = weekendRefusal('Margherita NY');
+  assert.deepEqual([WK.status, WK.json.error, WK.json.item], [400, 'weekend_only', 'Margherita NY'], 'premise: the real gate and the handlers\' literal');
+  for (const pay of ['cash', 'online']) {
+    const ep = pay === 'cash' ? 'createOrder' : 'chargeOnlineOrder';
+    const s = rig({ script: { [ep]: [WK] } });
+    const o = await s.api.place(placeArgs(pay));
+    assert.deepEqual([o.kind, o.item], ['weekend_only', 'Margherita NY'], `🔴 ${pay}: weekend_only is its own outcome, naming the dish (WK-API-KIND)`);
+    assert.ok(typeof o.order_id === 'string' && !o.unsettled, `🔴 ${pay}: the placement is released (resolvePlace 'released', settled), as every item refusal (WK-API-REL) ${JSON.stringify(o)}`);
+    assert.equal(s.srv.of(ep).length, 1, `${pay}: sent once, never retried`);
+  }
+  // a weekend_only that is not a 400, or names no dish, is not this outcome (never a repair that names nothing)
+  const odd = await rig({ script: { createOrder: [{ status: 400, json: { ok: false, error: 'weekend_only' } }] } }).api.place(placeArgs('cash'));
+  assert.deepEqual([odd.kind, odd.item], ['weekend_only', null], 'no item ⇒ the outcome still, item null (the UI shows the generic sheet)');
+});
+test('WK-API-PIN (PROVISIONAL, re-pin at B12b FINAL) both order handlers answer weekend_only with ONE literal shape', () => {
+  const lits = weekendLiterals();
+  assert.equal(lits.length, 2, `createOrder + chargeOnlineOrder (${JSON.stringify(lits)})`);
+  assert.ok(lits.every((l) => l.status === 400), 'status 400 at both sites');
+});
+
 // ── PLAN-capp-marketing-offers r0 Q4 (advisor 11-14): 5f's 409 offer_changed, all three forms, from 5f's REAL refusals
 // (fixtures/offer-changed/gen-offer-changed.mjs at feat/marketing-price-5f) — typed on the outcome, routed on the EXISTING generic
 // error path (no visible change until the sheet is approved): no sheet, no resend, the gate's net kept as the server's number, the

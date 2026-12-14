@@ -523,7 +523,7 @@
     const deniedLines = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x.item === 'string' && typeof x.extra === 'string').map((x) => ({ item: x.item, extra: x.extra })) : []);
     // Codex S3 r1 P1-1 (advisor): an item refusal is definitive and pre-mutation (nothing created, no checkout issued, no SDK claim),
     // and its recovery CHANGES the cart — so the placement is RELEASED (the cart unfrozen at the next reconcile), never left frozen
-    const ITEM_REFUSALS = new Set(['menu_changed', 'extra_not_allowed', 'pickup_only']);
+    const ITEM_REFUSALS = new Set(['menu_changed', 'extra_not_allowed', 'pickup_only', 'weekend_only']);
     function itemRefusal(status, j) {
       if (!j || typeof j !== 'object') return null;
       if (j.error === 'menu_changed' && (status === 409 || status === 200)) return { kind: 'menu_changed' };
@@ -535,6 +535,9 @@
     function commonRefusal(r) {
       const j = r.json || {};
       { const ir = itemRefusal(r.status, j); if (ir && r.status === 409) return ir; }
+      // weekend_only (advisor 12-14): both order handlers' 400 before any write or reserve — an ITEM refusal (definitive, pre-mutation), the
+      // dish named by `item` (the line's name or its pricing key); `message` is never read (the app builds the sentence from its menu)
+      if (r.status === 400 && j.error === 'weekend_only') return { kind: 'weekend_only', item: typeof j.item === 'string' && j.item ? j.item : null };
       if (r.status === 426) return { kind: 'update_required' };
       if (r.status === 400 && (j.error === 'Restaurant closed' || (j.error === 'Bad Request' && j.detail === 'Cerrado — programá tu pedido'))) return { kind: 'closed' };
       if (r.status === 400 && j.error === 'Bad Request' && typeof j.detail === 'string' && j.detail.indexOf('Outside delivery zone') === 0) return { kind: 'out_of_zone' };

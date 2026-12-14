@@ -4007,6 +4007,65 @@ test('S3 pickup_only_item on a DELIVERY order ⇒ the existing pickup-only state
   assert.equal(b.srv.of('createOrder').length, 1);
 });
 
+// ── weekend_only (advisor 12-14: the approved mirror of v6's pickup-only gate, :1851 / :1815; no new chrome) — the server's 400
+// weekend_only (test/weekend-refusal.mjs: the REAL gate + index.js's literal, PROVISIONAL until B12b FINAL) marks the refused dish's
+// lines and returns to «Entrega & Pago», where the SAME .gate card shows the decided sentence «{Plato} solo se vende viernes, sábado y
+// domingo.» ({Plato} = the menu's own name) + [Quitar del pedido] (+ [Elegir otro horario] only where scheduling is on, S4 N1's err-slot).
+// The CTA reads «Quitá los platos de viernes a domingo» (option A, advisor 12-14). The gate clears when the marked lines leave the cart
+// OR the time / slot changes (the next send lets the SERVER decide again: the phone never guesses the day). Every restaurant alike.
+const { weekendRefusal: WKR } = await import('./test/weekend-refusal.mjs');
+const WK_SENT = (n) => `${n} solo se vende viernes, sábado y domingo.`;
+const otherDish = (b) => b.ui.menu.dishes.find((x) => !x.launcher && !x.variantOf && !b.ui.menu.pickupOnlyCats.has(String(x.cat)) && x.key !== b.plain.key && !b.ui.menu.extrasFor(x.key).length);
+test('WK-UI-1 weekend_only on a delivery order ⇒ the pickup-only gate\'s mirror: the decided sentence, [Quitar del pedido], the CTA «Quitá los platos de viernes a domingo»; no sheet, nothing re-sent', async () => {
+  const pre = bootCo();
+  const b = bootCo({ script: { createOrder: [WKR(pre.plain.name)] } });
+  const o = otherDish(b); assert.ok(o, 'premise: a second plain dish'); b.ui.cart.inc(o.key);
+  await placeVia(b);
+  assert.equal(b.q('#layer').innerHTML, '', '🔴 no sheet: the gate state on the checkout (WK-UI-NOSHEET)');
+  assert.equal(b.ui.state.screen, 'checkout', 'back on «Entrega & Pago»');
+  assert.equal(b.text('.gate b'), WK_SENT(b.plain.name), '🔴 the decided sentence, the menu\'s own name (WK-UI-TITLE)');
+  assert.deepEqual(b.qa('.gate button').map((x) => x.textContent), ['Quitar del pedido'], '🔴 scheduling off ⇒ [Quitar del pedido] only; no «Cambiar a Pickup» (WK-UI-ACTS)');
+  assert.equal(cta(b), 'Quitá los platos de viernes a domingo', '🔴 the CTA copy, option A (WK-UI-CTA)'); assert.ok(b.q('#cta').disabled, '🔴 the CTA is blocked while the gate shows');
+  await b.click('[data-act="type"][data-val="pickup"]');
+  assert.equal(b.text('.gate b'), WK_SENT(b.plain.name), '🔴 the mode does not change the day: the gate stays on Pickup (WK-UI-MODE)');
+  await b.click('[data-act="type"][data-val="delivery"]');
+  await b.click('.gate [data-act="rm-wk"]');
+  assert.deepEqual(J(b.ui.cart.lines()).map((l) => l.key), [o.key], '🔴 «Quitar del pedido» removes ONLY the refused dish\'s lines (WK-UI-RM)');
+  assert.equal(b.q('.gate'), null, '🔴 the gate clears with its lines'); assert.notEqual(cta(b), 'Quitá los platos de viernes a domingo');
+  assert.equal(b.srv.of('createOrder').length, 1, 'nothing re-sent: the customer taps again');
+});
+test('WK-UI-2 scheduling on ⇒ [Quitar del pedido][Elegir otro horario]; «Elegir otro horario» ⇒ the picker, the slot cleared, the gate cleared (the server decides the new day)', async () => {
+  const pre = bootS4();
+  const b = bootS4({ script: { createOrder: [WKR(pre.plain.name)] } });
+  await toCheckout(b); await schedFill(b);
+  await ctaPlace(b); await b.click('#layer [data-act="placing-go"]');
+  assert.equal(b.text('.gate b'), WK_SENT(b.plain.name), '🔴 the gate on a scheduling restaurant (WK-UI-S4GATE)');
+  assert.deepEqual(b.qa('.gate button').map((x) => x.textContent), ['Quitar del pedido', 'Elegir otro horario'], '🔴 scheduling on ⇒ S4 N1\'s second action (WK-UI-SLOTACT)');
+  await b.click('.gate [data-act="wk-slot"]');
+  assert.equal(b.ui.state.flow.time, 'schedule', '🔴 the picker (WK-UI-PICK)'); assert.equal(b.ui.state.flow.slot, null, 'the slot cleared');
+  assert.ok(b.q('.slotgrid'), 'the slots drawn');
+  assert.equal(b.q('.gate'), null, '🔴 a new time ⇒ the gate clears: the next send lets the server judge the new day (WK-UI-TIMECLEAR)');
+  assert.equal(cta(b), 'Elegí un horario');
+  assert.equal(b.ui.cart.count(), 1, 'the cart untouched');
+});
+test('WK-UI-3 a weekend_only that names no dish in this cart ⇒ the generic sheet (never a gate that removes nothing); cash + card release the hosted freeze', async () => {
+  const b = bootCo({ script: { createOrder: [WKR('Plato que no está')] } });
+  await placeVia(b);
+  assert.equal(b.q('.gate'), null, '🔴 no gate for a dish the cart does not hold (WK-UI-NOMATCH)');
+  assert.equal(b.text('#layer .errsheet h2'), 'No pudimos enviar tu pedido', '🔴 the generic sheet (WK-UI-NOMATCH)');
+  const pre = bootCo();
+  for (const pay of ['cash', 'online']) {
+    const storage = memStore(); const ep = pay === 'cash' ? 'createOrder' : 'chargeOnlineOrder';
+    const h = bootCo({ storage, config: HOSTED_KEYS, script: { [ep]: [WKR(pre.plain.name)] } });
+    await placeVia(h, pay); await settle();
+    assert.equal(h.srv.of(ep).length, 1, `premise: ${pay} sent once`);
+    assert.equal(h.ui.lockedNow(), false, `🔴 ${pay}: the placement's lock is released (WK-UI-UNLOCK)`);
+    assert.ok(!(JSON.parse(storage.getItem(HOSTED_KEYS.cartKey) || '{}').frozen_for), `🔴 ${pay}: the cart is no longer frozen (WK-UI-UNFROZEN)`);
+    await h.click('.gate [data-act="rm-wk"]');
+    assert.equal(h.ui.cart.count(), 0, `🔴 ${pay}: the repair lands on the released cart`);
+  }
+});
+
 // ── S3 Codex r1 P1-1 (advisor ruling): an item refusal is DEFINITIVE and pre-mutation (nothing created, no checkout issued), and its
 //    recovery CHANGES the cart (remove the extra, adopt the fresh menu, switch to pickup) — so the hosted freeze of that placement is
 //    RELEASED (capp-api resolvePlace 'released'; the UI's reconcile unfreezes the cart), on the cash and the card send alike ──

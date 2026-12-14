@@ -1342,3 +1342,15 @@ test('SDK-RIG-ONECLOCK: the rig never sets the local-clock hook; without it the 
   const r = await db.ref('x').transaction(() => ({ c: SV }));
   assert.deepEqual([r.snapshot.val().c, db.root.x.c], [1950, 2000], 'non-vacuity: WITH the hook the returned snapshot is the local estimate, the store the server clock');
 });
+
+// ── weekend_only (advisor 12-14): the in-app card send's 400 weekend_only is an ITEM refusal like extra_not_allowed — the dispatched
+// record is RELEASED through cancelSdkPending (never left live), and the outcome names the dish ──
+test('WK-SDK-1 placeSdkOrder 400 weekend_only ⇒ { kind: weekend_only, item }, the SDK record released by its cancel', async () => {
+  const { weekendRefusal } = await import('./test/weekend-refusal.mjs');
+  const WK = weekendRefusal('Margherita NY');
+  const s = rig({ script: { placeSdkOrder: [WK], cancelSdkPending: [{ status: 200, json: cancelPending(true, true) }] } });
+  const o = await s.api.placeSdk(args(SAVED));
+  assert.deepEqual([o.kind, o.item], ['weekend_only', 'Margherita NY'], `🔴 WK-SDK-KIND (${JSON.stringify(o)})`);
+  assert.equal(s.srv.of('cancelSdkPending').length, 1, '🔴 WK-SDK-REL: the dispatched record is cancelled (released), as every item refusal');
+  assert.equal(s.api.sdkLive(), null, '🔴 WK-SDK-REL: nothing left live');
+});
