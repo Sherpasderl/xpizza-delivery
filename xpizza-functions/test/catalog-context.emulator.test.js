@@ -70,8 +70,10 @@ async function asPreP1(rid, versionId) {
   await vref.update({ identity_activation: admin.firestore.FieldValue.delete(), identity_certified: admin.firestore.FieldValue.delete() });
 }
 async function seedPreP1(rid, { dataFrom = rid } = {}) {
-  await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(dataFrom)));
-  const { input } = buildPublishCandidate(dataFrom, { activeVersionId: null }, { source_sha: `ctx-${rid}` });
+  const named = (v) => (rid === dataFrom ? v : require('./_formless-names').withCategoryNames(v));   // B12: a re-homed menu has no order form, so its categories are named
+  await sourceRefOf(fs, rid).set(canonicalize(named(buildSourceFromCode(dataFrom))));
+  const { input: built } = buildPublishCandidate(dataFrom, { activeVersionId: null }, { source_sha: `ctx-${rid}` });
+  const input = { ...built, structure: named(built.structure) };
   const res = await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
   await vrefOf(rid, res.versionId).update({ identity_activation: admin.firestore.FieldValue.delete() });
   await backfillIdentities(fs, rid, catalogSnapshot(dataFrom), { captured: await getActivePointer(fs, rid) });

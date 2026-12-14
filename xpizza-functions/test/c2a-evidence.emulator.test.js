@@ -21,6 +21,7 @@ const { sourceToBuildInputs, encodeUpdateTime, sourceRefOf } = require('../catal
 const { buildCatalogV2 } = require('../catalog/form-menu-source');
 const { getActivePointer } = require('../catalog/catalog-firestore');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { withCategoryNames } = require('./_formless-names');   // B12: a made-up restaurant has no order form, so its categories are named
 const { bootstrapIdentityStamps } = require('../catalog/identity-bootstrap');
 const { idsColOf, keysColOf, encodeKey } = require('../catalog/identity-registry');
 const E = require('../catalog/identity-evidence');
@@ -126,7 +127,7 @@ function zeroExtrasSource() {
   t.structure = { ...t.structure, extra_categories: [], extras_by_category: Object.fromEntries(Object.keys(t.structure.extras_by_category || {}).map((k) => [k, []])),
     exposure: { ...(t.structure.exposure || {}), category_allow: Object.fromEntries(Object.keys((t.structure.exposure || {}).category_allow || {}).map((k) => [k, []])), item_overrides: {} } };
   for (const it of t.items) { if (it.display) delete it.display.identity_id; }
-  return t;
+  return withCategoryNames(t);
 }
 
 (async () => {

@@ -140,7 +140,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   const published = {};
   assert.deepStrictEqual(await require('../catalog/brand-catalog').createBrandCatalog(fs, 'tencha'), { ok: true, outcome: 'created' });
   for (const [cid, from] of [['x_pizza', 'x_pizza'], ['tencha', 'x_pizza']]) {
-    const { input } = buildPublishCandidate(from, { activeVersionId: null }, { source_sha: `seed-${cid}` });
+    const { input: built } = buildPublishCandidate(from, { activeVersionId: null }, { source_sha: `seed-${cid}` });
+    const input = cid === from ? built : { ...built, structure: require('./_formless-names').withCategoryNames(built.structure) };   // B12: a re-homed menu has no order form, so its categories are named
     await publishVersion(fs, cid, input, { expected: { activeVersionId: null } });
     published[cid] = input.items.map((it) => it.key);
   }
@@ -413,9 +414,10 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     const it0 = by.tencha_centro.items[0];
     assert.deepStrictEqual(Object.keys(it0).sort(), ['category_id', 'category_name', 'description', 'key', 'name', 'price']);
     assert.ok(it0.name && typeof it0.price === 'number' && it0.category_id, 'the projection carries display fields from the REAL published version');
-    assert.strictEqual(it0.category_name, null, 'a structure without category names projects null (the client falls back to the id, as the editor does)');
+    assert.strictEqual(it0.category_name, require('./_formless-names').nameOf(it0.category_id), '🔴 B12: a restaurant with no order form states its category names, and the projection carries the stated name');
     assert.strictEqual(by.tencha_centro.resets_daily, false);
     const xp = await call(ops.getBranchAvailability, { uid: OWNER, query: '?restaurantId=x_pizza' });
+    assert.strictEqual(xp.json.branches[0].items[0].category_name, null, 'a structure without category names (a form-seeded restaurant) projects null (the client falls back to the id, as the editor does)');
     assert.strictEqual(xp.json.branches[0].resets_daily, true, 'the reset job\'s default list covers x_pizza');
     const solo = await call(ops.getBranchAvailability, { uid: OWNER_S, query: '?restaurantId=solo' });
     assert.deepStrictEqual([solo.status, solo.json.branches[0].published], [200, false], 'no published menu → published:false');

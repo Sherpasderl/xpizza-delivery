@@ -6,6 +6,7 @@ const { publishVersion, rollbackVersion } = require('../catalog/catalog-publish'
 const { sourceToBuildInputs, encodeUpdateTime, sourceRefOf } = require('../catalog/source-store');
 const { buildCatalogV2 } = require('../catalog/form-menu-source');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { withCategoryNames } = require('./_formless-names');   // B12: a made-up restaurant has no order form, so its categories are named
 const { bootstrapIdentityStamps } = require('../catalog/identity-bootstrap');
 const { getActivePointer } = require('../catalog/catalog-firestore');
 const { createIdentityIntegrityMonitor, INTEGRITY_PATH } = require('../catalog/identity-integrity-monitor');
@@ -25,7 +26,7 @@ function synthSource(rid, dishes = null) {
     t.items = Array.from({ length: dishes }, (_, i) => { const key = `Synth Dish ${String(i).padStart(4, '0')}`; return { ...JSON.parse(JSON.stringify(proto)), key, price: 100 + (i % 50), display: { ...(proto.display || {}), id: 10000 + i, name: key, price: 100 + (i % 50), cat: cats[i % cats.length] } }; });
     t.structure.item_order = t.items.map((x) => x.key);
   }
-  return { ...t, restaurant_id: rid };
+  return withCategoryNames({ ...t, restaurant_id: rid });
 }
 function fixture({ db, rtdb, now, sleep } = {}) {
   const versionsColOf = (rid) => db.collection('restaurants').doc(rid).collection('versions');
