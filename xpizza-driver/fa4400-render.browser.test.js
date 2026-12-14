@@ -438,4 +438,60 @@ for (const w of [320, 390]) {
   }
 }
 
+// ---------- 385 slice: EVERY slide-CTA kind clears the thumb ≥8px (16b) ----------
+// The shared .slide-text fix (justify-content:safe center + padding-left:68px, over the thumb at left:6+width:52 ⇒
+// right 58px) governs accept/pickup/delivered/completed/at-restaurant/start/endshift; the cuadre slide uses its own
+// .cuadre-slide .slide-text (left:60, thumb right 5+50=55). At 320/360/390 the label's left-most client rect must sit
+// ≥8px to the RIGHT of the thumb's right edge — it never overlaps the knob, however the label wraps. Rendered from the
+// REAL index.html <style> + Figtree so metrics match the device; the long delivered label «Entregado · … L {monto}»
+// is the worst case (it WRAPS at 320/360). Faithful to slideConfirmHtml markup (slide-fill/slide-text/slide-thumb).
+const CLR_ARROW = '<svg width="23" height="23" viewBox="0 0 24 24"></svg>';
+const rawSlide = (cls, label) => `<div class="slide-confirm ${cls}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const rawCuadre = (label) => `<div class="cuadre-slide"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const CLR_KINDS = {
+  accept: rawSlide('accept', 'Aceptar pedido'),
+  pickup: rawSlide('pickup', 'Recogí el pedido'),
+  delivered: rawSlide('delivered', 'Entregado · Alejandra Reyes L 385'),
+  completed: rawSlide('delivered completed', 'Entregado · Alejandra Reyes L 385'),
+  atrest: rawSlide('at-restaurant', 'Ya estoy en el restaurante'),
+  startsh: rawSlide('start', 'Iniciar turno'),
+  endsh: rawSlide('endshift', 'Terminar turno'),
+  cuadre: rawCuadre('Confirmar entrega de efectivo'),
+};
+const CLR_IDS = Object.keys(CLR_KINDS);
+function clrMeasure(width) {
+  const d = mkdtempSync(join(tmpdir(), 'fa4400-clr-'));
+  const prof = mkdtempSync(join(tmpdir(), 'fa4400-clrchrome-'));
+  const page = join(d, `clr-${width}.html`);
+  const divs = CLR_IDS.map((k) => `<div id="${k}">${CLR_KINDS[k]}</div>`).join('');
+  const probe = `function clr(sel){var c=document.querySelector('#'+sel);if(!c)return{err:'no node'};`
+    + `var th=c.querySelector('.slide-thumb');var st=c.querySelector('.slide-text');if(!th||!st)return{err:'no slide parts'};`
+    + `var tr=th.getBoundingClientRect();var r=document.createRange();r.selectNodeContents(st);var rects=[].slice.call(r.getClientRects());`
+    + `if(!rects.length)return{err:'no rects'};var minL=Math.min.apply(null,rects.map(function(x){return x.left;}));`
+    + `return{clearance:Math.round(minL-tr.right),lines:rects.length,font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`;
+  const doc = `<!doctype html><html lang=es><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">`
+    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}</style></head><body>`
+    + divs
+    + `<script>window.addEventListener('load',async()=>{try{await document.fonts.ready;}catch(e){}`
+    + probe
+    + `var o={};${JSON.stringify(CLR_IDS)}.forEach(function(k){o[k]=clr(k);});`
+    + `document.title='PROBE'+JSON.stringify(o);});<\/script></body></html>`;
+  writeFileSync(page, doc);
+  try {
+    const dom = execFileSync(resolveChrome(), ['--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${prof}`, '--no-first-run', '--hide-scrollbars', `--window-size=${width},844`, '--virtual-time-budget=3500', '--dump-dom', `file://${page}`], { encoding: 'utf8', maxBuffer: 1e8 });
+    return JSON.parse(dom.match(/PROBE(\{[\s\S]*?\})<\/title>/)[1]);
+  } finally { rmSync(d, { recursive: true, force: true }); rmSync(prof, { recursive: true, force: true }); }
+}
+const CLR = { 320: clrMeasure(320), 360: clrMeasure(360), 390: clrMeasure(390) };
+for (const w of [320, 360, 390]) {
+  for (const k of CLR_IDS) {
+    t(`385 slice: ${k} slide CTA clears the thumb ≥8px @${w}px, real Figtree (16b)`, () => {
+      const m = CLR[w][k];
+      assert.ok(m && !m.err, `${k}@${w}: clearance probe failed: ${JSON.stringify(m)}`);
+      assert.equal(m.font, 'Figtree', `${k}@${w}: not Figtree (metrics untrustworthy): ${JSON.stringify(m)}`);
+      assert.ok(m.clearance >= 8, `${k}@${w}: label left edge overlaps the thumb — clearance ${m.clearance}px < 8px: ${JSON.stringify(m)}`);
+    });
+  }
+}
+
 console.log(`✓ fa4400-render (browser): ${passed} checks passed`);

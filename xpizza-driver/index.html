@@ -1679,7 +1679,7 @@
 #screen-onshift.delivering #active-order-slot .sv-actions .slide-confirm { margin-left: 0; margin-right: 0; }
 .slide-confirm { height:60px; border-radius:16px; background:var(--accent); border:none; box-shadow:none; margin:0 16px; overflow:hidden; }
 .slide-confirm::before { display:none; }
-.slide-confirm .slide-text { inset:0; padding-left:48px; padding-right:72px; justify-content:center; font-family:var(--fb); font-weight:700; font-size:15px; letter-spacing:.01em; text-transform:none; background-image:none !important; color:#fff; -webkit-text-fill-color:#fff; animation:none; }
+.slide-confirm .slide-text { inset:0; padding-left:68px; padding-right:56px; justify-content:center; font-family:var(--fb); font-weight:700; font-size:15px; letter-spacing:.01em; text-transform:none; background-image:none !important; color:#fff; -webkit-text-fill-color:#fff; animation:none; }   /* 16b: pl:68 clears the thumb lane (thumb right 6+52=58, ≥8px margin so a wrapping label never overlaps the knob); pr:56 keeps the lane narrow enough that a long label still wraps to TWO clean lines centred beside the knob (never crammed, never 3-line) */
 .slide-confirm .slide-hint { position:absolute; right:14px; top:0; bottom:0; display:flex; align-items:center; z-index:2; font-family:var(--fb); font-weight:600; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#fff; opacity:.7; pointer-events:none; }
 .slide-confirm.completed .slide-hint, .slide-confirm.dragging .slide-hint { opacity:0; }
 .slide-confirm .slide-thumb { left:5px; top:5px; bottom:5px; height:auto; width:50px; border-radius:12px; background:rgba(255,255,255,.22) !important; box-shadow:none !important; animation:none !important; }
