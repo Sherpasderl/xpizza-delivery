@@ -115,6 +115,19 @@ function resolveLines(rid, body, tables) {
   return { ok: true };
 }
 
+/* B12b server r3 §2.4 (Codex #867 P2-8) — the pricing keys of the dish(es) the reward calculator CONSUMES: the lines rewardLines
+   selects by the restaurant's reward model, each by the key this stage stamped on it, else the legacy field the calculator reads.
+   A key the body names in the other shape is not redeemed and is not returned. For the weekend verdict (menu-pricing weekendRefusal). */
+function redeemedKeys(body, rid) {
+  const out = [];
+  for (const [line, f] of rewardLines(isObj(body) ? body.redeem : null, rid)) {
+    if (!isObj(line)) continue;
+    const k = typeof line[PRICING_KEY_STAMP] === 'string' && line[PRICING_KEY_STAMP] ? line[PRICING_KEY_STAMP] : line[f];
+    if (typeof k === 'string' && k) out.push(k);
+  }
+  return out;
+}
+
 // S1d D3: true when a line (or the reward line) resolved to an OPAQUE key this route has no label for — such a key may never be
 // a factura description, so the order endpoints of a platform-factura restaurant refuse it (retryable) before any write.
 function labelGap(body, tables) {
@@ -138,4 +151,4 @@ function resolutionRefusal(res) { if (res && res.code === 'labels_unavailable') 
   return { status: 400, body: { error: 'invalid_line', at: res && res.at, index: res && res.index } };
 }
 
-module.exports = { resolveLines, labelGap, resolutionRefusal, MENU_CHANGED_DETAIL };
+module.exports = { resolveLines, labelGap, resolutionRefusal, MENU_CHANGED_DETAIL, redeemedKeys };

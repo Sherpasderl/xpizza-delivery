@@ -314,7 +314,7 @@ const ALLOWED_PAYMENT_METHODS = ['cash', 'card_delivery', 'online'];
 // had already moved to the resolved tables. Dead imports of a retired authority are exactly what a
 // future edit reaches for, so they are gone and catalog/no-code-authority.guard.test.js keeps them gone.
 // ---------------------------------------------------------------------------
-const { computeServerTotal, summaryLines, weekendOnlyViolation, resolvePriceTables, keyModeOfTables } = require('./menu-pricing');
+const { computeServerTotal, summaryLines, weekendRefusal, resolvePriceTables, keyModeOfTables } = require('./menu-pricing');
 const { orderContentKey, isContentRetap, rateLimitKey } = require('./order-dedup');   // Layer 2 — content-aware phone rate limit; rateLimitKey shared with the F3 guard
 /* serial3:begin require */
 const { readContentStamp, contentKeysRecord } = require('./order-dedup');   // §3: the content stamp under the order-independent OR the pre-§3 verbatim key; r3: the keys persisted on the pending order
@@ -1022,11 +1022,11 @@ createOrderApp.all('*', async (req, res) => {
     }
     /* extras:end cash */
     const weekendKeys = intakeGates.weekend;
-    const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
+    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
     if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
     if (weekendBad.violation) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
-        message: 'Las pizzas de 18" solo están disponibles viernes, sábado y domingo.' });
+        message: weekendBad.message });
     }
   } const dqAdmit = await DW.deliveryFor(db, { rid: restaurantId, mode: orderType, pin: DW.orderPin(body), customerUid: customer_uid, getIdentity: getRestaurantIdentity, pricingP: dpP, tip: body.tip_cents, app: DW.isApp(body) }); { const early = await DW.refusalGate(dqAdmit, async () => {}, orderId); if (early) return res.status(early.refuse.status).json(early.refuse.body); }   // envío limit (Codex build r1 P1): the delivery admission (limit + bands) BEFORE the content stamp, prune, rate tokens and reserve — same refusal bytes, nothing written
 
@@ -1884,11 +1884,11 @@ chargeOnlineApp.all('*', async (req, res) => {
     }
     /* extras:end card */
     const weekendKeys = intakeGates.weekend;
-    const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
+    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
     if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
     if (weekendBad.violation) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
-        message: 'Las pizzas de 18" solo están disponibles viernes, sábado y domingo.' });
+        message: weekendBad.message });
     }
   }
 

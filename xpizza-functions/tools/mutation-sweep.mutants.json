@@ -56908,8 +56908,8 @@
   "slice": "b5-pricing-pair",
   "label": "an unknown weekend policy lets a weekday order through",
   "file": "menu-pricing.js",
-  "from": "  if (!policy) return weekend ? { violation: null } : { refused: 'menu_updating' };",
-  "to": "  if (!policy) return { violation: null };",
+  "from": "  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };",
+  "to": "  if (!policy) return { item: null };",
   "command": [
    "node",
    "catalog/resolve-lines-readers.test.js"
@@ -58285,6 +58285,141 @@
   ],
   "kills_with": [
    "NX-FIRST-GROUP"
+  ]
+ },
+ {
+  "id": "b12b2-01",
+  "slice": "b12b-2",
+  "label": "the redeemed dish is not judged",
+  "file": "menu-pricing.js",
+  "from": "  const rk = reward.find((k) => policy.keys.has(k));",
+  "to": "  const rk = undefined;",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED"
+  ]
+ },
+ {
+  "id": "b12b2-02",
+  "slice": "b12b-2",
+  "label": "the sentence takes the client's line name",
+  "file": "menu-pricing.js",
+  "from": "`${catalogNameOf(tables, v.key)} solo se vende",
+  "to": "`${v.item} solo se vende",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-03",
+  "slice": "b12b-2",
+  "label": "the sentence shows the key although the catalog names the dish",
+  "file": "menu-pricing.js",
+  "from": "return (typeof l === 'string' && l) ? l : key; };",
+  "to": "return key; };",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-04",
+  "slice": "b12b-2",
+  "label": "a redeemed dish is refused on a weekend too",
+  "file": "menu-pricing.js",
+  "from": "  if (policy.keys.size === 0 || weekend) return { item: null };",
+  "to": "  if (policy.keys.size === 0 || (weekend && !reward.length)) return { item: null };",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-CART-WEEKEND"
+  ]
+ },
+ {
+  "id": "b12b2-05",
+  "slice": "b12b-2",
+  "label": "the redeemed identities ignore the restaurant's reward model",
+  "file": "catalog/resolve-lines.js",
+  "from": "rewardLines(isObj(body) ? body.redeem : null, rid)) {",
+  "to": "rewardLines(isObj(body) ? body.redeem : null, undefined)) {",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED-IGNORED"
+  ]
+ },
+ {
+  "id": "b12b2-06",
+  "slice": "b12b-2",
+  "label": "the redeemed identity prefers the legacy field over the resolved key",
+  "file": "catalog/resolve-lines.js",
+  "from": "const k = typeof line[PRICING_KEY_STAMP] === 'string' && line[PRICING_KEY_STAMP] ? line[PRICING_KEY_STAMP] : line[f];",
+  "to": "const k = undefined;",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED-MODEL"
+  ]
+ },
+ {
+  "id": "b12b2-07",
+  "slice": "b12b-2",
+  "label": "the cash handler does not hand over the redeemed dish",
+  "file": "index.js",
+  "from": "    /* extras:end cash */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));",
+  "to": "    /* extras:end cash */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, []);",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED"
+  ]
+ },
+ {
+  "id": "b12b2-08",
+  "slice": "b12b-2",
+  "label": "the card handler does not hand over the redeemed dish",
+  "file": "index.js",
+  "from": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));",
+  "to": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, []);",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED"
+  ]
+ },
+ {
+  "id": "b12b2-09",
+  "slice": "b12b-2",
+  "label": "a product-named weekend sentence returns to a handler",
+  "file": "index.js",
+  "from": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message });",
+  "to": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo se venden viernes, sábado y domingo.' });",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED-MESSAGE"
   ]
  }
 ]

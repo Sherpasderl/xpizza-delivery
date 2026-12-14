@@ -112,9 +112,11 @@ const order = async (oid) => (await rtdb.ref(`orders/${oid}`).get()).val();
     assert.strictEqual(a.status, 200, `the added product on a weekend: ${a.text.slice(0, 200)}`);
     const m = await send('ap_c_mon', 'cash', NEW, 624, MON, phone());
     assert.strictEqual(m.status, 400); assert.strictEqual(m.json.error, 'weekend_only', 'it INHERITS its category\'s weekend rule');
+    assert.strictEqual(m.json.message, `${added.items.find((i) => i.key === NEW).display.name} solo se vende viernes, sábado y domingo.`, '🔴 B12b WR-E-MESSAGE: the generic sentence names the refused dish as the catalog states it');
     const e1 = await send('ap_c_ex_sat', 'cash', MNY.key, MNY.price, SAT, phone());
     const e2 = await send('ap_c_ex_mon', 'cash', MNY.key, MNY.price, MON, phone());
     assert.deepStrictEqual([e1.status, e2.status, e2.json.error], [200, 400, 'weekend_only'], 'an existing NY product: exactly today');
+    assert.strictEqual(e2.json.message, `${MNY.display.name} solo se vende viernes, sábado y domingo.`, '🔴 B12b WR-E-MESSAGE: an existing weekend-only dish gets the same sentence with ITS name (no product-named sentence)');
     ok('healthy gate: the added NY product is accepted on a weekend, refused weekend_only on a Monday (inherited); an existing NY product is unchanged');
   }
   // a live card checkout for the added product, made while the gate is healthy (for the reuse cells)
