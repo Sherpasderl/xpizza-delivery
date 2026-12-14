@@ -1298,7 +1298,8 @@
         const v = CappOrder.fromTracking(rec, od.mode); if (!v) return;
         const was = privWanted(od), ep = rec && rec.mx && Number.isFinite(rec.mx.epoch) ? rec.mx.epoch : null;
         Object.assign(od, v);
-        if (pwOn() && hasPromiseField(rec)) od.pw = arS().readTracking(rec, od.mode);   // the arrival window: the record's promise + live display saveActive(); guestSnap(od);   // V-3 (c): the OBSERVED status (and number) reach the guest's list
+        if (pwOn() && hasPromiseField(rec)) od.pw = arS().readTracking(rec, od.mode);   // the arrival window: the record's promise + live display
+        saveActive(); guestSnap(od);   // V-3 (c): the OBSERVED status (and number) reach the guest's list
         if (CappOrder.FINAL.has(v.status)) { closeStream(); rememberRateCandidate(od); dropPin(od.order_id); od.key = null; }   // V-6: the PIN leaves at FINAL
         else if (privWanted(od) && (!was || ep !== epoch)) privRead(od);   // §P: entering out / arriving, or another assignment
         epoch = ep; trackEpoch = ep;   // V-7: contactFor shows a contact only under the epoch it was served with (the ONE binding)
