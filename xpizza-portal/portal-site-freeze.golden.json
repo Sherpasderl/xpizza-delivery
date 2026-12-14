@@ -20,6 +20,12 @@
   "auth-errors.test.mjs",
   "auth.js",
   "availability.js",
+  "b12b-availability.test.mjs",
+  "b12b-empty-ui.test.mjs",
+  "b12b-empty.test.mjs",
+  "b12b-publish.test.mjs",
+  "b12b-receipt.test.mjs",
+  "b12b-review.test.mjs",
   "boot.js",
   "branch-1b-logic.js",
   "branch-1b-logic.test.mjs",
@@ -273,8 +279,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "ba1ac25e8ec325d521fc2c1841180c05a2acc05c2cb8e826fb7820b176408c53",
-   "bytes": 341690
+   "sha256": "5e23a0a3753d450a36785e3b3b734421ff8c7297a8e352a746276207e8641ef8",
+   "bytes": 342139
   }
  },
  "diff_aid": {
@@ -7964,6 +7970,12 @@
    [
     "",
     ".prow .psub",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".prow .pval .mk-reach",
     "color",
     "var(--mute2)"
    ],

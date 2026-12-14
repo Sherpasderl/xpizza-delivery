@@ -106,6 +106,7 @@ export const ALLOWED_CONSUMERS = new Set([
   'draftSource', 'pendingChanges', 'pendingCount', 'isPublishable', 'canEditDraft', 'createDraft',
   'optionGroups', 'groupUsage', 'reviewModel', 'attestationModel', 'canPublish', 'pickRid',
   'releaseEditLock', 'loadMenu', 'publisher.run',
+  'firstMenuBlock',   // B12b: a PURE reader of the read's first_publication facts + the draft (never writes either)
   // The view modules. Licensed by an executable guard below: render.js, review.js and portal-logic.js
   // contain no reference to `state` at all, so a reference handed to them cannot be written through.
   'renderRail', 'renderDetail', 'renderReview', 'renderAttestation', 'renderOutcome', 'receiptFor',

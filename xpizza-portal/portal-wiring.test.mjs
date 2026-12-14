@@ -443,14 +443,21 @@ test('no NON-PRICE mutator ships — the deferred 2b-2c affordances do not exist
   // editItem; a staged one promoted at 5f's promotedOrder), addSubcat / renameSubcat, reorderSections / reorderSubcats / reorderItems —
   // each all or nothing, refused without the server's sections switch, then when the draft is not owned for editing. No key is written.
   // S4 drawing half: sectionIsNew, a pure reader (staged, or declared since load) — the F tag «Nueva».
+  // B12b (PLAN-5f-B12b-server-r3 §2.1/§2.2): setCategoryAvailability (a category's pickup/weekend availability: a live id in the lists,
+  // a staged entry's flag; all or nothing, sections ON) + its pure reader categoryAvailability; firstMenuBlock / PUBLISH_BLOCKED_COPY (pure).
   assert.deepStrictEqual(exported, [
-    'ITEM_DESC_MAX', 'ITEM_NAME_MAX', 'addCategory', 'addChoice', 'addProduct', 'addSubcat', 'adopt', 'applyChoiceOps', 'applyExposureOps', 'attachRefusal', 'canEditDraft', 'canRemoveProduct', 'categoriesUnnamed', 'categoryNameProblem', 'choiceGroup',
-    'choiceRefusalLine', 'commit', 'commitDish', 'commitTo', 'composeDish', 'createDraft', 'discard', 'dishDenyExtras', 'draftPhotos', 'draftSource', 'dropStagedCategory', 'editItem', 'extrasBaseline', 'groupUsage', 'incompleteAdditions', 'invalidKeys',
-    'isNewGroupOption', 'isPublishable', 'itemCategoryProblem', 'itemDescProblem', 'itemNameProblem', 'loadedName', 'mergeDeletionClaim', 'moveItem', 'optionGroups', 'optionParentId',
-    'optionPricesEqual', 'origPhotos', 'parsePrice', 'pendingChanges', 'pendingChoices', 'pendingCount', 'pendingDishExtras', 'pendingPhotos', 'pendingRemovalsOf', 'pendingRenames', 'pendingSections', 'pendingStructure', 'pendingTexts',
-    'productsUsingGroup', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf', 'renameCategory', 'renameSubcat', 'reorderItems', 'reorderSections', 'reorderSubcats', 'rowId', 'sectionIsNew', 'setAddition', 'setCategoryNames', 'setChoiceName', 'setChoicePrice',
-    'setChoiceRecommended', 'setExtraName', 'setExtraPrice', 'setGroupExtrasNone', 'setGroupLabel', 'setGroupPrice', 'setItemPrice', 'setPhoto', 'setRequiredChoice',
-    'stagedName', 'tidyItemName', 'undoRemoveProduct',
+    'ITEM_DESC_MAX', 'ITEM_NAME_MAX', 'PUBLISH_BLOCKED_COPY', 'addCategory', 'addChoice', 'addProduct', 'addSubcat', 'adopt', 'applyChoiceOps',
+    'applyExposureOps', 'attachRefusal', 'canEditDraft', 'canRemoveProduct', 'categoriesUnnamed', 'categoryAvailability', 'categoryNameProblem',
+    'choiceGroup', 'choiceRefusalLine', 'commit', 'commitDish', 'commitTo', 'composeDish', 'createDraft', 'discard', 'dishDenyExtras', 'draftPhotos',
+    'draftSource', 'dropStagedCategory', 'editItem', 'extrasBaseline', 'firstMenuBlock', 'groupUsage', 'incompleteAdditions', 'invalidKeys',
+    'isNewGroupOption', 'isPublishable', 'itemCategoryProblem', 'itemDescProblem', 'itemNameProblem', 'loadedName', 'mergeDeletionClaim', 'moveItem',
+    'optionGroups', 'optionParentId', 'optionPricesEqual', 'origPhotos', 'parsePrice', 'pendingChanges', 'pendingChoices', 'pendingCount',
+    'pendingDishExtras', 'pendingPhotos', 'pendingRemovalsOf', 'pendingRenames', 'pendingSections', 'pendingStructure', 'pendingTexts',
+    'productsUsingGroup', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf',
+    'renameCategory', 'renameSubcat', 'reorderItems', 'reorderSections', 'reorderSubcats', 'rowId', 'sectionIsNew', 'setAddition',
+    'setCategoryAvailability', 'setCategoryNames', 'setChoiceName', 'setChoicePrice', 'setChoiceRecommended', 'setExtraName', 'setExtraPrice',
+    'setGroupExtrasNone', 'setGroupLabel', 'setGroupPrice', 'setItemPrice', 'setPhoto', 'setRequiredChoice', 'stagedName', 'tidyItemName',
+    'undoRemoveProduct',
   ], 'the edit state exports exactly these');
   // «Quitar del menú»: both writers ask the boundary first — removeProduct through the ONE predicate (which asks canEditContent),
   // undoRemoveProduct directly
@@ -1067,6 +1074,7 @@ test('🔴 every shared-state writer in app.js is enumerated and ruled on', () =
     'state.usesPlatformFactura': [3, 'guarded', '[1D add-product A: + the post-publish reload, same guard] 🔴 the fiscal capability — load path, behind the generation check'],
     'state.sourceUpdateTime':    [5, 'guarded', '[T-d (3a): + sendToOwnerFlow\u2019s save settle path, behind its generation check, exactly as the review\u2019s] [1D add-product A: + the post-publish reload — a certified publish writes stamps back, so the revision moves] 🔴 the CAS baseline — load path and the save settle path, both generation-checked, plus the tenant-switch clear that stops one tenant\u2019s baseline being used to write another\u2019s document'],
     'state.publishViaRequest':   [1, 'guarded', 'T-d (3a) — the server\u2019s publish_via_request, written ONLY in applyPublishRequestFacts: reset at the start of a load (fail closed: today\u2019s path) and set on the load / post-publish settle paths behind the generation check; it only chooses the review-bar CTA, and the server re-checks every request'],
+    'state.firstMenuRead':      [1, 'guarded', 'B12b (5f r3 §2.2) — the server\u2019s first_publication facts, written ONLY in applyPublishRequestFacts beside publishViaRequest: reset at the start of a load (null = today\u2019s path) and set behind the same generation check; read only by firstMenuBlock (the bar\u2019s disabled state + title) and the first-menu empty state; the server re-judges every publication (409 publish_blocked)'],
     'state.uid':                 [1, 'ender',   'the auth handler itself — the identity change that ENDS the previous world'],
     'state.extras':              [1, 'guarded', 'the flat extras list, written by the load path behind the generation check'],
     'state.savedRenames':        [2, 'guarded', 'PLAN-public-menu-display T1 (Codex r1 #3) — the SAVED draft\u2019s unpublished section names, from the server: set in applyAddProductFacts (load / post-publish settle, behind the generation check) and in sendToOwnerFlow\u2019s settle path from the server\u2019s own diff, behind its generation check. It only HOLDS edits (prices / names), it never writes the draft'],
@@ -1658,6 +1666,7 @@ function blockAround(m, i) {
 const ALLOWED_CONSUMERS = new Set([
   'setItemPrice', 'setExtraPrice', 'discard', 'commit', 'commitTo',      // guarded setters (canEdit)
   'setExtraName',   // S2 (advisor 11-12): a NEW (keyless) extra's name — guarded (canEditContent), keyless-only
+  'firstMenuBlock',   // B12b: a PURE reader of the read's first_publication facts + the draft (never writes either)
 
   'draftSource', 'pendingChanges', 'pendingCount', 'isPublishable',      // pure readers of the draft
   'optionGroups', 'groupUsage', 'canEditDraft', 'createDraft',
