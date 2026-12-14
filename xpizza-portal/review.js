@@ -81,6 +81,7 @@ export function renderReview(root, model, opts = {}) {
       else if (r.parts.length === 3 && r.parts[1] === '\u2192') v.append(el('span', 'was', r.parts[0]), el('span', 'arr', r.parts[1]), el('span', 'now', r.parts[2]));
       else v.append(el('span', 'now plain', r.parts.join(' ')));
       if (r.appOnly) v.append(el('span', 'mk-apponly', 'Solo en la app Sherpa'));   // B3 / F: sold in the Sherpa app only until the old forms retire
+      if (typeof r.reach === 'string') { row.classList.add('mk-crow'); v.append(el('span', 'mk-reach', r.reach)); }   // B12b frame 6: a category row's reach, its own quiet line
       row.append(main, v);
       g.append(row);
     }

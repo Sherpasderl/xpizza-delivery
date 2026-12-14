@@ -899,6 +899,8 @@
   .prow.mk-srow .pmain{flex:1 1 180px}
   .prow.mk-srow .pval{white-space:normal;text-align:right;flex:0 1 auto;max-width:100%;line-height:1.5}
   .prow.mk-srow .pval .arr{white-space:nowrap}
+  .prow .pval .mk-reach{display:block;font-size:12px;font-weight:400;color:var(--mute2)}   /* B12b frame 6: a category row's reach, its own quiet line */
+  @media(max-width:560px){.prow.mk-srow .pval .mk-reach{flex-basis:100%;text-align:left}}
   .prow .pval .now.plain{font-weight:650;font-size:13.5px}
   .brow .bnm{font-weight:650}.brow .bval{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mute)}
   .brow.rem .bnm{text-decoration:line-through;color:var(--mute)}
