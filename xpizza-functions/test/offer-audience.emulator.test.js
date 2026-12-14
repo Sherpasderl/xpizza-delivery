@@ -222,7 +222,9 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
       const cq = mod.createConfirmQuote({}); const SIG = 'cart-1'; const shown = q.json.net_total_cents; const sheets = [];
       assert.strictEqual(cq.store(q.json, SIG), true, 'premise: the client stored the quote\'s token');
       const sent = []; const charged0 = CHARGED.length;
-      const once = async (kind) => { await clean(); const r = await post(HANDLER[method], body, headers);
+      // NOTHING is cleaned between the refused send and the client's resend (Codex #877): the retry meets the rate limits and the content
+      // stamps the first send left, as in production. The caller cleans once, before the whole scenario.
+      const once = async (kind) => { const r = await post(HANDLER[method], body, headers);
         sent.push({ kind, status: r.status, error: (r.json && r.json.error) || null, token: typeof body.quote_token === 'string', ceiling: body.expected_net_cents }); return r; };
       let r = await once(cq.send(body, SIG, shown));
       let decision = null; let afterRefusal = null;
@@ -292,6 +294,24 @@ const deliver = async (orderId) => { await rtdb.ref(`orders/${orderId}/status`).
         cells += 1;
       }
       ok(`QK-F1 an old-key token, non-audience order (${cells} runs: both client modules × cash, card): 409 quote_invalid once ⇒ silent unsigned resend ⇒ one order, the same price, charged once`);
+    }
+    // ── QK-F5. the refused send is a request like any other: it spends a rate-limit slot, and the client's resend meets what is left (Codex #877) ──
+    {
+      await setSwitches(false); caches();
+      const IPMAX = app.RATE_LIMIT_BUCKETS.ip.max; let cells = 0;
+      for (const method of ['cash', 'online']) {
+        const IP = `203.0.113.${method === 'cash' ? 71 : 72}`; const hdr = { ...member('u_aud2'), 'x-forwarded-for': IP };
+        const { cart, s } = cartOf(); const net = cart.subtotalCents() + FEE;
+        await clean(); const q = await quoteUnder(OLD_KEY, s.items, member('u_aud2'));
+        // the production limiter itself brings this address to ONE slot short of its limit
+        for (let i = 0; i < IPMAX - 1; i += 1) assert.strictEqual((await app.checkRateLimit(rtdb, 'ip', IP, app.RATE_LIMIT_BUCKETS.ip)).allowed, true, 'premise: a slot was free');
+        const b = bodyOf(method, s); const out = await clientPlace(CLIENTS[0][1], method, b, q, hdr);
+        assert.deepStrictEqual(out.sent.map((x) => [x.kind, x.status, x.error, x.ceiling]), [['signed', 409, 'quote_invalid', net], ['degraded', 429, 'Too Many Requests', net]],
+          `🔴 QK-F5-LIMIT: ${method}: the refused send spent the last slot ⇒ the silent resend is rate-limited (429), not accepted`);
+        assert.deepStrictEqual([await left(b.order_id), out.charged], [LEFT[method], 0], `🔴 QK-F5-NOTHING: ${method}: no payable order, nothing charged`);
+        cells += 1;
+      }
+      ok(`QK-F5 one slot left on the address (${cells} runs: cash, card): the refused old-key send spends it ⇒ the resend is 429; no payable order, nothing charged`);
     }
     // ── QK-F4. THE EXCLUDED CASE, pinned: an audience-discounted order with an old-key token ⇒ the unsigned resend has no audience evidence ──
     {

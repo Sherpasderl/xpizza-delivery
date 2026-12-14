@@ -65,7 +65,13 @@ function swap(value, fn) {
   return out;
 }
 swap.depth = 0;
-const withKey = (value, fn) => { if (typeof value !== 'string') throw new Error('quote-test-key: withKey takes a string'); return swap(value, fn); };
+// A replacement the server would USE as a key (the one rule, quote-key.js) must itself be a test key: a usable value of any other shape is
+// refused, never set. Unusable fixtures (empty, short) stay allowed — the cells that prove what they do need them.
+const withKey = (value, fn) => {
+  if (typeof value !== 'string') throw new Error('quote-test-key: withKey takes a string');
+  if (require('../quote-key').usableKey(value) !== null && !isTestKey(value)) refuseForeign();
+  return swap(value, fn);
+};
 const withoutKey = (fn) => swap(undefined, fn);
 
 // current(): what the server's reader would be handed right now — the value in force, or undefined. For a unit test that calls the

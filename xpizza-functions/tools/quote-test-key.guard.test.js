@@ -112,6 +112,10 @@ const readReal = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.ok(r.rc !== 0 && /refusing to run under a non-test/.test(r.err), `🔴 QTK-REFUSE-FOREIGN: ${body} refuses a non-test value`);
     assert.ok(!r.err.includes(FOREIGN) && !r.out.includes(FOREIGN), '🔴 QTK-REFUSE-SILENT: the refused value is never printed');
   }
+  // Codex #877: a replacement the server would USE must be a test key too — refused before it is set, never printed; the installed key stays
+  const wk = child(`Q.install('one'); let ran = false; let msg = ''; try { Q.withKey(${JSON.stringify(FOREIGN)}, () => { ran = true; }); } catch (e) { msg = e.message; } process.stdout.write(JSON.stringify([ran, /refusing to run under a non-test/.test(msg), process.env[Q.ENV] === Q.testKey('one')]))`, clean);
+  assert.deepStrictEqual([wk.rc, JSON.parse(wk.out)], [0, [false, true, true]], '🔴 QTK-WITHKEY-FOREIGN: withKey refuses a usable key that is not a test key, before setting it');
+  assert.ok(!wk.out.includes(FOREIGN) && !String(wk.err || '').includes(FOREIGN), '🔴 QTK-WITHKEY-SILENT: the refused value is never printed');
   const none = child('Q.key()', clean);
   assert.ok(none.rc !== 0 && /no key is installed/.test(none.err), '🔴 QTK-KEY-NONE: key() with nothing installed throws');
   const w = child("Q.install('one'); const seen = []; Q.withKey('short', () => seen.push(process.env[Q.ENV])); Q.withoutKey(() => seen.push(Q.absent())); "
