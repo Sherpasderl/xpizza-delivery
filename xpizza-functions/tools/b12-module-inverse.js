@@ -219,6 +219,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/_c2b-fixture.js",
+  "now": "withCategoryNames } = require('./_formless-names');   // B12: a made-up restaurant has no order form, so its categories are named\nconst { ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_c2b-fixture.js",
+  "now": "withCategoryNames({ ...t, restaurant_id: rid })",
+  "was": "{ ...t, restaurant_id: rid }",
+  "times": 1
+ },
+ {
   "file": "test/_published-tables.js",
   "now": "src.structure = require('./_formless-names').withCategoryNames(src.structure); ",
   "was": "",
@@ -291,7 +303,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
+const FILES = Object.freeze(["access/membership-admin-core.js","catalog/candidate-validate.js","catalog/catalog-menu.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/form-menu-source.js","catalog/frozen-keys.js","catalog/generate-form-bundle.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/renderer-contract.generated.js","catalog/review-diff.js","catalog/source-store.js","catalog/structure-gate.js","catalog/synthetic-version.js","contract/third-brand.js","test/_c2b-fixture.js","test/_published-tables.js","test/p2a-closures.js","tools/generate-renderer-contract.js"]);
 function peelB12(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

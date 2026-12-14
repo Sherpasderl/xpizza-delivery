@@ -58,7 +58,8 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B12 hu
   }
   assert.ok(seen.b12 >= 1 && seen.g7a + seen.b5 >= 1, `premise: files owned by this layer alone (${seen.b12}) and shared with an older layer (${seen.g7a} + ${seen.b5})`);
   const users = cp.execFileSync('git', ['grep', '-l', '-E', 'require\\([^)]*b12-module-inverse', '--', '.'], { cwd: FN, encoding: 'utf8' }).split('\n').filter(Boolean).filter((f) => !/\.json$/.test(f)).sort();
-  assert.deepStrictEqual(users, ['tools/b12-inverse.guard.test.js', 'tools/g7a-module-inverse.js'], '🔴 B12-INV-HOOK: one hook: the layer is REQUIRED by peelG7a (and this guard) only');
+  // the two layer guards read it too: this one, and G7a's, which needs each file «as G7a left it» (the raw read minus THIS layer) to prove its own hunks
+  assert.deepStrictEqual(users, ['tools/b12-inverse.guard.test.js', 'tools/g7a-inverse.guard.test.js', 'tools/g7a-module-inverse.js'], '🔴 B12-INV-HOOK: one hook: the layer is REQUIRED by peelG7a only (plus the two layer guards, which pin it)');
   ok(`the one hook: peelG7a peels this layer first (${seen.b12} files of its own, ${seen.g7a} shared with G7a, ${seen.b5} with B5); no other caller`);
 }
 console.log(`\nb12-inverse.guard: OK (${n})`);
