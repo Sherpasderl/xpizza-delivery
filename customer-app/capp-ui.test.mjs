@@ -4066,6 +4066,39 @@ test('WK-UI-3 a weekend_only that names no dish in this cart ⇒ the generic she
     assert.equal(h.ui.cart.count(), 0, `🔴 ${pay}: the repair lands on the released cart`);
   }
 });
+// Codex #874 P2: a cleared gate never comes back on its own — the stored refusal ENDS when the time / slot changes or its lines leave the
+// cart (every ASAP selection shares one key, so a hidden-but-kept mark returned on «Lo antes posible» and blocked a valid order)
+test('WK-UI-4 (Codex #874 P2) weekday refusal → «Elegir otro horario» → back to «Lo antes posible» (e.g. on Friday) ⇒ the old gate never returns; the next send asks the server', async () => {
+  const pre = bootS4();
+  const b = bootS4({ script: { createOrder: [WKR(pre.plain.name), { status: 400, json: { ok: false, error: 'closed' } }] } });
+  await toCheckout(b); await schedFill(b);
+  await ctaPlace(b); await b.click('#layer [data-act="placing-go"]');
+  assert.ok(b.q('.gate [data-act="rm-wk"]'), 'premise: the weekday refusal\'s gate');
+  await b.click('.gate [data-act="wk-slot"]');
+  assert.equal(b.q('.gate'), null, 'premise: the picker cleared it');
+  await b.click('[data-act="time"][data-val="asap"]');
+  assert.equal(b.ui.state.flow.time, 'asap', 'premise: back on ASAP');
+  assert.equal(b.q('.gate'), null, '🔴 the stale weekday gate does NOT return on ASAP (WK-UI-STALE-TIME)');
+  assert.notEqual(cta(b), 'Quitá los platos de viernes a domingo', '🔴 the CTA is not blocked by the old refusal (WK-UI-STALE-TIME)');
+  assert.equal(b.srv.of('createOrder').length, 1, 'nothing re-sent on its own');
+});
+test('WK-UI-5 (Codex #874 P2) refusal → the dish removed the ordinary way (the store\'s −) → re-added ⇒ no gate: the old refusal ended with its lines', async () => {
+  const pre = bootCo();
+  const b = bootCo({ script: { createOrder: [WKR(pre.plain.name)] } });
+  const o = otherDish(b); b.ui.cart.inc(o.key);
+  await placeVia(b);
+  assert.ok(b.q('.gate [data-act="rm-wk"]'), 'premise: the gate');
+  b.w.history.back(); await popped(); b.w.history.back(); await popped();
+  assert.equal(b.ui.state.screen, 'store', 'premise: back on the store');
+  await b.click(`[data-act="dec"][data-id="${b.plain.key}"]`); b.timers.flush(); await settle();
+  assert.ok(!J(b.ui.cart.lines()).some((l) => l.key === b.plain.key), 'premise: removed the ordinary way');
+  await b.click(`.qty-add-btn[data-id="${b.plain.key}"]`); b.timers.flush(); await settle();
+  assert.ok(J(b.ui.cart.lines()).some((l) => l.key === b.plain.key), 'premise: re-added');
+  await b.click('#cart-bar'); await b.click('[data-act="checkout"]'); await settle();
+  assert.equal(b.ui.state.screen, 'checkout', 'premise: back on «Entrega & Pago»');
+  assert.equal(b.q('.gate'), null, '🔴 the re-added dish carries no old gate (WK-UI-READD)');
+  assert.notEqual(cta(b), 'Quitá los platos de viernes a domingo', '🔴 the CTA is not blocked by the ended refusal (WK-UI-READD)');
+});
 
 // ── S3 Codex r1 P1-1 (advisor ruling): an item refusal is DEFINITIVE and pre-mutation (nothing created, no checkout issued), and its
 //    recovery CHANGES the cart (remove the extra, adopt the fresh menu, switch to pickup) — so the hosted freeze of that placement is

@@ -1354,3 +1354,18 @@ test('WK-SDK-1 placeSdkOrder 400 weekend_only ⇒ { kind: weekend_only, item }, 
   assert.equal(s.srv.of('cancelSdkPending').length, 1, '🔴 WK-SDK-REL: the dispatched record is cancelled (released), as every item refusal');
   assert.equal(s.api.sdkLive(), null, '🔴 WK-SDK-REL: nothing left live');
 });
+// Codex #874 P1 (advisor 12-14): placeSdkOrder is the SAME handler as the hosted send (index.js placeSdkApp.use(chargeOnlineApp)), so its
+// weekend check also reaches an existing attempt. The release stays safe BY THE SERVER'S FENCE: it happens only on cancelSdkPending's
+// safe_to_switch:true (payments/sdk/switch-endpoint.js — durable state read after a create-once cancelled record; a placed order 409
+// already_placed; a failed fence 503). An admitted attempt is never safe ⇒ the client HOLDS (sdk_pending), never releases, never re-mints
+test('WK-SDK-HELD (Codex #874 P1) weekend_only on an attempt the cancel does NOT clear (409 already_placed / not safe) ⇒ held, the same id, never released', async () => {
+  const { weekendRefusal } = await import('./test/weekend-refusal.mjs');
+  const WK = weekendRefusal('Margherita NY');
+  for (const [what, cancel] of [['already_placed', { status: 409, json: { error: 'already_placed' } }], ['not safe', { status: 200, json: cancelPending(true, false) }]]) {
+    const s = rig({ script: { placeSdkOrder: [WK], cancelSdkPending: [cancel] } });
+    const o = await s.api.placeSdk(args(SAVED));
+    assert.notEqual(o.kind, 'weekend_only', `🔴 ${what}: never the repair gate over a live attempt (WK-SDK-HELD) ${JSON.stringify(o)}`);
+    assert.equal(s.srv.of('cancelSdkPending').length, 1, `premise (${what}): the server's cancel was asked`);
+    assert.ok(s.api.sdkLive(), `🔴 ${what}: the attempt stays live / held — never released (WK-SDK-HELD)`);
+  }
+});

@@ -760,6 +760,15 @@
           if (cur && cur.order_id === id && Number(cur.dispatched) === 1 && cur.admitted !== true) { const ok = resolvePlace(id, 'released'); return { kind: 'update_required', order_id: id, ...settledOf(ok) }; }
           return { ...(await resolveExisting(id)), update_required: true };               // an earlier send / admission may land: kept UNRESOLVED
         }
+        // Codex #874 P1 (advisor fold): chargeOnlineOrder re-checks the weekend on an EXISTING attempt (index.js:1886 runs after the
+        // classifier — in_progress / reuse / paid reach it), so on the HOSTED card send weekend_only proves only that THIS request stopped.
+        // Rule iii's shape: released (below, as every item refusal) ONLY when it answers the FIRST-EVER dispatch of this id and nothing was
+        // admitted — no attempt can exist under an id never sent; any resend is HELD before the settle (kept UNRESOLVED, no new id) and
+        // the hosted resolver decides. Cash: createOrder answers an existing id before its weekend check, nothing written ⇒ released
+        if (method === 'online' && r.status === 400 && j && j.error === 'weekend_only') {
+          const cur = readPlace();
+          if (!(cur && cur.order_id === id && Number(cur.dispatched) === 1 && cur.admitted !== true)) return resolveExisting(id);
+        }
         if (method === 'online' && r.status === 200) return cardIssued(id, body, j);   // settles only once the creds are stored
         if (method === 'online') settle(id);                                              // a cash answer never settles a charge
         if (method === 'cash') {

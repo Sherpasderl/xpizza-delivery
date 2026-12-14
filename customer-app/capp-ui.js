@@ -255,6 +255,9 @@
     // whole UI (frame 14's note, mark, Subtotal, CTA and + gates), for Set AND function hosts alike, until the host signals a newer
     // AUTHORITATIVE availability update (ui.availabilityUpdated()) or the customer removes that dish's lines
     const refused = new Set();
+    // weekend_only (advisor 12-14): the server's refusal marks its dish's lines FOR THE TIME IT JUDGED (time + slot) — { keys: Set, name, at }.
+    // Codex #874 P2: it ENDS (null) when its lines leave the cart or the time / slot changes; a hidden-but-kept mark never comes back
+    let wkMark = null;
     const hostSoldOf = (key) => { try { return typeof unavailable === 'function' ? !!unavailable(key) : unavailable.has(key); } catch (_) { return false; } };
     const soldOf = (key) => refused.has(key) || hostSoldOf(key);
     const now = opts.now || (() => new Date());
@@ -341,6 +344,7 @@
       if (!m.ok) { if (m.tooLong) { S.refusal = FULL_CART; showRefusal(); } return false; }
       S.refusal = null;
       if (refused.size) { const inCart = new Set(cart.lines().map((l) => l.key)); for (const k of [...refused]) if (!inCart.has(k)) refused.delete(k); }   // removed ⇒ the refusal clears
+      if (wkMark && !cart.lines().some((l) => wkMark.keys.has(l.key))) wkMark = null;   // Codex #874 P2: its lines left ⇒ it ends (a re-add starts clean)
       notifyCart(); offersCartChanged();
       return true;
     }
@@ -1057,11 +1061,10 @@
     // ── gates (capp-checkout missingStep, G0 first) ──
     const poKeys = new Set(); for (const s of sections) if (s.pickupOnly) for (const it of s.items) { poKeys.add(it.id); if (it.group) for (const c of it.group.choices) poKeys.add(c.id); }
     const poLines = () => cart.lines().filter((l) => poKeys.has(l.key));
-    // weekend_only (advisor 12-14, the mirror of the pickup-only gate): the server's refusal marks its dish's lines FOR THE TIME IT JUDGED
-    // (time + slot); a new time clears it, so the next send lets the server decide the new day (the phone never guesses the day)
-    let wkMark = null;   // { keys: Set, name, at }
+    // weekend_only (the mark: beside `refused`): a new time clears it, so the next send lets the server decide the new day (the phone
+    // never guesses the day); a read on a different time ENDS it (Codex #874 P2), never just hides it
     const wkAt = () => (S.flow ? JSON.stringify([S.flow.time || 'asap', Number.isFinite(S.flow.slot) ? S.flow.slot : null]) : null);
-    const wkLines = () => (wkMark && wkMark.at === wkAt() ? cart.lines().filter((l) => wkMark.keys.has(l.key)) : []);
+    const wkLines = () => { if (wkMark && wkMark.at !== wkAt()) wkMark = null; return wkMark ? cart.lines().filter((l) => wkMark.keys.has(l.key)) : []; };
     const sectionOfKey = (k) => sections.find((s) => s.items.some((it) => it.id === k || (it.group && it.group.choices.some((c) => c.id === k))));
     // r3.3-F2: a cart line whose dish (or its choice's launcher) is known unavailable NOW blocks placement — cash and card alike (no
     // new copy: the line carries the drawn «Agotado» mark; the CTA stays as labelled, disabled)
