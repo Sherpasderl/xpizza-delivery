@@ -332,6 +332,19 @@ export function renderDetail(detailEl, group, extras, opts = {}) {
   const rid = (it) => (it && typeof it.key === 'string' ? it.key : (it && typeof it.ref === 'string' ? it.ref : ''));
   detailEl.replaceChildren();
   if (!group) {
+    // B12b frame 1 — a FIRST menu with no category yet: the approved empty state; its one button is the caller's (the rail's own
+    // new-category box). Anything else (read-only, a published menu, an old server): today's line, unchanged.
+    const fm = editable && opts.firstMenu && typeof opts.firstMenu.onCreate === 'function' ? opts.firstMenu : null;
+    if (fm) {
+      const e = el('div', 'empty mk-empty mk-first');
+      e.append(el('b', null, 'Tu menú está vacío'), el('span', null, 'Empezá creando una categoría, por ejemplo Bebidas o Platos fuertes. Después le agregás productos.'));
+      const acts = el('div', 'mk-emptyacts');
+      const go = el('button', 'btn accent'); go.type = 'button';
+      go.append(svgIcon('M12 5v14M5 12h14'), document.createTextNode('Crear la primera categoría'));
+      go.addEventListener('click', () => fm.onCreate(go));
+      acts.append(go); e.append(acts); detailEl.append(e);
+      return;
+    }
     const e = el('div', 'empty');
     e.append(el('b', null, 'Este local todavía no tiene menú'), el('span', null, 'Cuando lo configuremos aparecerá acá.'));
     detailEl.append(e);

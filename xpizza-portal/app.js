@@ -7,6 +7,7 @@ import { apiFetch, editCatalog, publishEdited, resetDraftToLive, requestPublish 
 import { setExtraName, createDraft, setItemPrice, setExtraPrice, pendingChanges, pendingCount, isPublishable, discard, commit, draftSource, optionGroups, groupUsage, addProduct, setAddition, removeAddition, adopt, rowId } from './editor.js';
 // 1D add-product B — the required choice on a NEW product ("Elección requerida — el cliente elige 1")
 import { parsePrice } from './editor.js';
+import { firstMenuBlock } from './editor.js';   // B12b frame 2: a first publication with no product stays blocked
 import { pendingTexts, loadedName } from './editor.js';   // S4 — the session's unpublished text edits (row tags, the bar); a product's loaded name
 // PLAN-public-menu-display T1 — a section's display NAME (owner-approved mockup «Cambiar nombre de sección», 2026-10-25)
 import { setCategoryNames, pendingRenames, categoriesUnnamed, categoryNameProblem } from './editor.js';
@@ -427,8 +428,9 @@ function syncUi() {
   const rev = $('review');
   if (rev) {
     const valid = !!state.draft && isPublishable(state.draft);
-    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty();
-    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : ''));
+    const fmb = firstMenuBlock(state.firstMenuRead, state.draft ? draftSource(state.draft) : null);   // B12b frame 2
+    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty() || fmb.blocked;
+    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : (fmb.blocked ? fmb.title : '')));
   }
   // unsaved edits (frame 1): the WHOLE bar waits while the open product has unsaved edits — «Descartar» too — with one hint
   const dirty = copyDirty();
@@ -601,6 +603,8 @@ function applyAddProductFacts(data) {
 //   publish_request      the owner's pending request (fresh / draft_changed), handed to pubreq.js for the banner + the badge.
 function applyPublishRequestFacts(data) {
   state.publishViaRequest = !!(data && data.publish_via_request === true);
+  // B12b (5f r3 §2.2): a never-published catalog's read — kept only when the server says so; null = today's path (fail closed to it)
+  state.firstMenuRead = data && data.first_publication === true ? { first_publication: true, can_publish: data.can_publish === true, publish_blocked: typeof data.publish_blocked === 'string' ? data.publish_blocked : null } : null;
   $('review').textContent = state.publishViaRequest ? 'Enviar al dueño para publicar' : 'Revisar y publicar';
   const request = data && data.publish_request && typeof data.publish_request === 'object' ? data.publish_request : null;
   document.dispatchEvent(new CustomEvent('portal:publish-request', { detail: { request } }));
@@ -2075,6 +2079,8 @@ function paint() {
   const staged = stagedNow().find((c) => String(c.id) === String(state.selectedCat));
   renderDetail($('detail'), staged ? { category: { id: staged.id, name: staged.name }, items: [] } : state.groups.find((g) => g.category.id === state.selectedCat), state.extras, {
     s4: detailS4(staged),
+    // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box
+    firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),
     rename,
     locked: nameHold || state.platformPending === true,   // F-2: Sherpa is updating the menu — prices and «Agregar producto» read-only
     notice: nameHold ? RENAME_NOTICE.renames : (otherHold && (rename || categoriesUnnamed(state.draft)) ? RENAME_NOTICE.others : null),

@@ -661,6 +661,7 @@
   .mk-empty span{max-width:46ch;line-height:1.55;font-size:13px}
   .mk-emptyacts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
   @media(max-width:560px){.mk-empty{padding:36px 16px 32px}}
+  .mk-empty.mk-first{padding-top:64px;padding-bottom:60px}.mk-empty.mk-first b{font-size:17px}   /* B12b frame 1 */
   /* S4-A / S4-B — the «Nueva subcategoría» sheet's checklist: X3b's box inside a form field (no X3b indent); locked rows for the first one */
   #xsubcat .mk-pick{margin:0}
   .mk-pick.mk-inv{border-color:var(--red)}

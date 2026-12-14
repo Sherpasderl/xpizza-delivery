@@ -1043,6 +1043,18 @@ function sectionOp(draft, opts, fn) {
 const isPermutation = (next, was) => Array.isArray(next) && next.length === was.length && new Set(next.map(String)).size === next.length
   && was.every((x) => next.map(String).includes(String(x)));
 const takenNames = (st, exceptId = null) => [...catsOf(st), ...stagedOf(st)].filter((c) => c && String(c.id) !== String(exceptId)).map((c) => sectionFold(c.name || ''));
+// ── B12b — the FIRST publication's block (5f PLAN-5f-B12b-server-r3 §2.2; mockup frame 2): a never-published catalog's read says
+// first_publication:true, can_publish:false, publish_blocked:<code>. While the DRAFT holds no product «Revisar y publicar» stays disabled,
+// its title the code's approved line (an unknown code still blocks and invents no reason); a product in the draft lifts it — the
+// server re-judges at publication (409 publish_blocked). A published menu, or a read without the field: never blocked here.
+export const PUBLISH_BLOCKED_COPY = Object.freeze({ no_products: 'Agregá al menos un producto para publicar' });
+export function firstMenuBlock(read, source) {
+  if (!read || read.first_publication !== true) return { blocked: false, title: '' };
+  const hasProduct = !!(source && Array.isArray(source.items) && source.items.some((r) => r && r.display && r.display.variantOf == null));
+  if (hasProduct) return { blocked: false, title: '' };
+  const code = typeof read.publish_blocked === 'string' ? read.publish_blocked : 'no_products';
+  return { blocked: true, title: Object.prototype.hasOwnProperty.call(PUBLISH_BLOCKED_COPY, code) ? PUBLISH_BLOCKED_COPY[code] : '' };
+}
 // ── B12b — a category's availability (PLAN-portal-B12b r0 + 5f PLAN-5f-B12b-server-r3 §2.1; mockup frames 4b/5/6) ─────────────────────
 // LIVE (declared) category: membership of its id in structure.pickup_only_cats / weekend_only_cats — a list is ABSENT or NON-EMPTY,
 // never [] (the first entry makes the key appear, the last removal deletes it); appended, the stored order kept. STAGED category: the
