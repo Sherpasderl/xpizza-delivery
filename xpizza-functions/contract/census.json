@@ -46712,7 +46712,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2RecordDone#lat#0",
-   "line": 2534,
+   "line": 2507,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46722,7 +46722,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2RecordDone#lng#0",
-   "line": 2534,
+   "line": 2507,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46732,7 +46732,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#statusOf#status#0",
-   "line": 2631,
+   "line": 2604,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -46745,7 +46745,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#legsAssignedElsewhere>anon#order_id#0",
-   "line": 2636,
+   "line": 2609,
    "kind": "member",
    "facts": [
     "NUM"
@@ -46755,7 +46755,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#payment_method#0",
-   "line": 2652,
+   "line": 2625,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -46768,7 +46768,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#cash_tendered_cents#0",
-   "line": 2653,
+   "line": 2626,
    "kind": "member",
    "facts": [
     "TENDER"
@@ -46778,7 +46778,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#total#0",
-   "line": 2654,
+   "line": 2627,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -46790,7 +46790,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#display_number#0",
-   "line": 2663,
+   "line": 2636,
    "kind": "member",
    "facts": [
     "NUM"
@@ -46800,7 +46800,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#order_id#0",
-   "line": 2663,
+   "line": 2636,
    "kind": "member",
    "facts": [
     "NUM"
@@ -46810,7 +46810,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#payment_method#1",
-   "line": 2665,
+   "line": 2638,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -46823,7 +46823,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#total#1",
-   "line": 2665,
+   "line": 2638,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -46835,7 +46835,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2Observe#restaurant_display_name#0",
-   "line": 2667,
+   "line": 2640,
    "kind": "member",
    "facts": [
     "PLACE",
@@ -46846,7 +46846,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2ShowResumen#delivered_at#0",
-   "line": 2784,
+   "line": 2757,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -46857,7 +46857,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2DeliveryPinOk#order_id#0",
-   "line": 2908,
+   "line": 2881,
    "kind": "member",
    "facts": [
     "NUM"
@@ -46867,7 +46867,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2DeliveryPinOk#status#0",
-   "line": 2911,
+   "line": 2884,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -46880,7 +46880,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2PinDenialMessage#order_id#0",
-   "line": 2923,
+   "line": 2896,
    "kind": "member",
    "facts": [
     "NUM"
@@ -46890,7 +46890,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2PinDenialMessage#status#0",
-   "line": 2926,
+   "line": 2899,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -46903,7 +46903,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#submitPin#status#0",
-   "line": 3012,
+   "line": 2985,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -46916,7 +46916,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#startOfferRepeat>anon#status#0",
-   "line": 3141,
+   "line": 3114,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -46929,7 +46929,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2SetReturnTarget#lat#0",
-   "line": 3554,
+   "line": 3527,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46939,7 +46939,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2SetReturnTarget#lng#0",
-   "line": 3554,
+   "line": 3527,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46949,7 +46949,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2SetReturnTarget#lat#1",
-   "line": 3555,
+   "line": 3528,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46959,7 +46959,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2SetReturnTarget#lng#1",
-   "line": 3555,
+   "line": 3528,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46969,7 +46969,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2GetReturnTarget#lat#0",
-   "line": 3568,
+   "line": 3541,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46979,7 +46979,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2GetReturnTarget#lng#0",
-   "line": 3568,
+   "line": 3541,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -46989,7 +46989,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2IsPaused#status#0",
-   "line": 3707,
+   "line": 3680,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47002,7 +47002,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2CaptureReturnTarget#lat#0",
-   "line": 3743,
+   "line": 3716,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47013,7 +47013,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2CaptureReturnTarget#lng#0",
-   "line": 3744,
+   "line": 3717,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47024,7 +47024,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderSoloCancel#restaurant_display_name#0",
-   "line": 3762,
+   "line": 3735,
    "kind": "projection",
    "facts": [
     "PLACE",
@@ -47036,7 +47036,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderSoloCancel#restaurant_display_name#1",
-   "line": 3763,
+   "line": 3736,
    "kind": "projection",
    "facts": [
     "PLACE",
@@ -47048,7 +47048,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderDisponible#status#0",
-   "line": 3820,
+   "line": 3793,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47061,7 +47061,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderDisponible#lat#0",
-   "line": 3840,
+   "line": 3813,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47071,7 +47071,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderDisponible#lng#0",
-   "line": 3840,
+   "line": 3813,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47081,7 +47081,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderGanancias>anon#delivered_at#0",
-   "line": 3974,
+   "line": 3947,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -47092,7 +47092,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2EarnRateFor#delivered_at#0",
-   "line": 4033,
+   "line": 4006,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -47103,7 +47103,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2EarnRateFor#delivered_at#1",
-   "line": 4033,
+   "line": 4006,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -47114,7 +47114,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#drv2EarnRateFor#delivered_by_driver_uid#0",
-   "line": 4034,
+   "line": 4007,
    "kind": "member",
    "facts": [
     "DRIVER",
@@ -47125,7 +47125,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#companionHasHeldWork>anon#status#0",
-   "line": 4473,
+   "line": 4446,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47138,7 +47138,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#render#total#0",
-   "line": 4837,
+   "line": 4810,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47150,7 +47150,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#render#cash_tendered_cents#0",
-   "line": 4837,
+   "line": 4810,
    "kind": "member",
    "facts": [
     "TENDER"
@@ -47160,7 +47160,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#render#total#1",
-   "line": 4838,
+   "line": 4811,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47172,7 +47172,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#detectNewAssignments#status#0",
-   "line": 5113,
+   "line": 5086,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47185,7 +47185,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#detectNewAssignments#status#1",
-   "line": 5113,
+   "line": 5086,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47198,7 +47198,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#openEndShiftSheet>anon#address_detected#0",
-   "line": 5327,
+   "line": 5300,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47209,7 +47209,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderHistoryModal>anon#total#0",
-   "line": 6144,
+   "line": 6117,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47221,7 +47221,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderHistoryModal>anon#total#1",
-   "line": 6144,
+   "line": 6117,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47233,7 +47233,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderHistoryModal>anon#total#2",
-   "line": 6162,
+   "line": 6135,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47245,7 +47245,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderHistoryModal>anon#total#3",
-   "line": 6162,
+   "line": 6135,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47257,7 +47257,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderStatusBar#status#0",
-   "line": 6297,
+   "line": 6270,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -47270,7 +47270,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderStatusBar#lat#0",
-   "line": 6418,
+   "line": 6391,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47280,7 +47280,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderStatusBar#lng#0",
-   "line": 6418,
+   "line": 6391,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47290,7 +47290,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderStatusBar#lat#1",
-   "line": 6419,
+   "line": 6392,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47300,7 +47300,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderStatusBar#lng#1",
-   "line": 6419,
+   "line": 6392,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47310,7 +47310,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#0",
-   "line": 6576,
+   "line": 6549,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47321,7 +47321,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#1",
-   "line": 6576,
+   "line": 6549,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47331,7 +47331,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#2",
-   "line": 6576,
+   "line": 6549,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47341,7 +47341,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#3",
-   "line": 6576,
+   "line": 6549,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47352,7 +47352,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#0",
-   "line": 6577,
+   "line": 6550,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47363,7 +47363,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#1",
-   "line": 6577,
+   "line": 6550,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47373,7 +47373,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#2",
-   "line": 6577,
+   "line": 6550,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47383,7 +47383,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#3",
-   "line": 6577,
+   "line": 6550,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47394,7 +47394,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#4",
-   "line": 6578,
+   "line": 6551,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47404,7 +47404,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#4",
-   "line": 6578,
+   "line": 6551,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47414,7 +47414,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#5",
-   "line": 6579,
+   "line": 6552,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47424,7 +47424,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#5",
-   "line": 6579,
+   "line": 6552,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47434,7 +47434,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#0",
-   "line": 6608,
+   "line": 6581,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47444,7 +47444,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#0",
-   "line": 6608,
+   "line": 6581,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47454,7 +47454,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#1",
-   "line": 6608,
+   "line": 6581,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47464,7 +47464,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#1",
-   "line": 6608,
+   "line": 6581,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47474,7 +47474,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#6",
-   "line": 6613,
+   "line": 6586,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47484,7 +47484,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#6",
-   "line": 6613,
+   "line": 6586,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47494,7 +47494,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#7",
-   "line": 6613,
+   "line": 6586,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47504,7 +47504,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#7",
-   "line": 6613,
+   "line": 6586,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47514,7 +47514,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#8",
-   "line": 6614,
+   "line": 6587,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47525,7 +47525,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#9",
-   "line": 6614,
+   "line": 6587,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47535,7 +47535,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#8",
-   "line": 6614,
+   "line": 6587,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47546,7 +47546,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#9",
-   "line": 6614,
+   "line": 6587,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47556,7 +47556,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#10",
-   "line": 6615,
+   "line": 6588,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47566,7 +47566,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#11",
-   "line": 6615,
+   "line": 6588,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47577,7 +47577,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#10",
-   "line": 6615,
+   "line": 6588,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47587,7 +47587,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#11",
-   "line": 6615,
+   "line": 6588,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47598,7 +47598,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#delivered_at#0",
-   "line": 6647,
+   "line": 6620,
    "kind": "projection",
    "facts": [
     "DRIVER",
@@ -47610,7 +47610,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#2",
-   "line": 6665,
+   "line": 6638,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47620,7 +47620,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#2",
-   "line": 6665,
+   "line": 6638,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47630,7 +47630,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#3",
-   "line": 6665,
+   "line": 6638,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47640,7 +47640,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#3",
-   "line": 6665,
+   "line": 6638,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47650,7 +47650,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#4",
-   "line": 6666,
+   "line": 6639,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47661,7 +47661,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#5",
-   "line": 6666,
+   "line": 6639,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47671,7 +47671,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#4",
-   "line": 6666,
+   "line": 6639,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47682,7 +47682,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#5",
-   "line": 6666,
+   "line": 6639,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47692,7 +47692,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#6",
-   "line": 6667,
+   "line": 6640,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47702,7 +47702,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#7",
-   "line": 6667,
+   "line": 6640,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47713,7 +47713,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#6",
-   "line": 6667,
+   "line": 6640,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47723,7 +47723,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#7",
-   "line": 6667,
+   "line": 6640,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47734,7 +47734,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofValid#lat#0",
-   "line": 6668,
+   "line": 6641,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47744,7 +47744,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofValid#lng#0",
-   "line": 6668,
+   "line": 6641,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47754,7 +47754,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lat#0",
-   "line": 6669,
+   "line": 6642,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47764,7 +47764,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lng#0",
-   "line": 6669,
+   "line": 6642,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47774,7 +47774,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lat#1",
-   "line": 6669,
+   "line": 6642,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47784,7 +47784,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lng#1",
-   "line": 6669,
+   "line": 6642,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47794,7 +47794,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#payment_method#0",
-   "line": 6691,
+   "line": 6664,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -47807,7 +47807,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#total#0",
-   "line": 6692,
+   "line": 6665,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -47819,7 +47819,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#12",
-   "line": 6747,
+   "line": 6720,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47830,7 +47830,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#13",
-   "line": 6747,
+   "line": 6720,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47840,7 +47840,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#14",
-   "line": 6747,
+   "line": 6720,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47850,7 +47850,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#15",
-   "line": 6747,
+   "line": 6720,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47861,7 +47861,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#12",
-   "line": 6748,
+   "line": 6721,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47872,7 +47872,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#13",
-   "line": 6748,
+   "line": 6721,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47882,7 +47882,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#14",
-   "line": 6748,
+   "line": 6721,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47892,7 +47892,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#15",
-   "line": 6748,
+   "line": 6721,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -47903,7 +47903,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#16",
-   "line": 6749,
+   "line": 6722,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47913,7 +47913,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#16",
-   "line": 6749,
+   "line": 6722,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47923,7 +47923,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#17",
-   "line": 6750,
+   "line": 6723,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47933,7 +47933,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#17",
-   "line": 6750,
+   "line": 6723,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47943,7 +47943,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#18",
-   "line": 6755,
+   "line": 6728,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47953,7 +47953,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#18",
-   "line": 6755,
+   "line": 6728,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47963,7 +47963,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#19",
-   "line": 6756,
+   "line": 6729,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47973,7 +47973,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#19",
-   "line": 6756,
+   "line": 6729,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47983,7 +47983,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#8",
-   "line": 6759,
+   "line": 6732,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -47993,7 +47993,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#8",
-   "line": 6759,
+   "line": 6732,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48003,7 +48003,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#9",
-   "line": 6760,
+   "line": 6733,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48013,7 +48013,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#9",
-   "line": 6760,
+   "line": 6733,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48023,7 +48023,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#10",
-   "line": 6763,
+   "line": 6736,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48033,7 +48033,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#11",
-   "line": 6763,
+   "line": 6736,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48044,7 +48044,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#10",
-   "line": 6763,
+   "line": 6736,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48054,7 +48054,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#11",
-   "line": 6763,
+   "line": 6736,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48065,7 +48065,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#hubOf2#lat#0",
-   "line": 6766,
+   "line": 6739,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48076,7 +48076,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#hubOf2#lat#1",
-   "line": 6766,
+   "line": 6739,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48086,7 +48086,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#hubOf2#lng#0",
-   "line": 6766,
+   "line": 6739,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48097,7 +48097,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#hubOf2#lng#1",
-   "line": 6766,
+   "line": 6739,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48107,7 +48107,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#12",
-   "line": 6767,
+   "line": 6740,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48117,7 +48117,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#12",
-   "line": 6767,
+   "line": 6740,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48127,7 +48127,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#20",
-   "line": 6771,
+   "line": 6744,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48137,7 +48137,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#20",
-   "line": 6771,
+   "line": 6744,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48147,7 +48147,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#21",
-   "line": 6774,
+   "line": 6747,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48157,7 +48157,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#21",
-   "line": 6774,
+   "line": 6747,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48167,7 +48167,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#delivered_at#1",
-   "line": 6777,
+   "line": 6750,
    "kind": "projection",
    "facts": [
     "DRIVER",
@@ -48179,7 +48179,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#22",
-   "line": 6799,
+   "line": 6772,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48190,7 +48190,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#23",
-   "line": 6799,
+   "line": 6772,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48200,7 +48200,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#22",
-   "line": 6799,
+   "line": 6772,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48211,7 +48211,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#23",
-   "line": 6799,
+   "line": 6772,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48221,7 +48221,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lat#0",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48231,7 +48231,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lng#0",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48241,7 +48241,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lat#1",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48251,7 +48251,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lng#1",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48261,7 +48261,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lat#2",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48271,7 +48271,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lng#2",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48281,7 +48281,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lat#3",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48291,7 +48291,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHaver#lng#3",
-   "line": 6818,
+   "line": 6791,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48301,7 +48301,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#13",
-   "line": 6819,
+   "line": 6792,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48312,7 +48312,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#14",
-   "line": 6819,
+   "line": 6792,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48322,7 +48322,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#13",
-   "line": 6819,
+   "line": 6792,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48333,7 +48333,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#14",
-   "line": 6819,
+   "line": 6792,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48343,7 +48343,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#15",
-   "line": 6820,
+   "line": 6793,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48353,7 +48353,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lat#16",
-   "line": 6820,
+   "line": 6793,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48364,7 +48364,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#15",
-   "line": 6820,
+   "line": 6793,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48374,7 +48374,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue>anon#lng#16",
-   "line": 6820,
+   "line": 6793,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48385,7 +48385,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#24",
-   "line": 6850,
+   "line": 6823,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48396,7 +48396,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#25",
-   "line": 6850,
+   "line": 6823,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48406,7 +48406,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#24",
-   "line": 6850,
+   "line": 6823,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48417,7 +48417,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#25",
-   "line": 6850,
+   "line": 6823,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48427,7 +48427,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#26",
-   "line": 6851,
+   "line": 6824,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48437,7 +48437,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lat#27",
-   "line": 6851,
+   "line": 6824,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48448,7 +48448,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#26",
-   "line": 6851,
+   "line": 6824,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48458,7 +48458,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveAndQueue#lng#27",
-   "line": 6851,
+   "line": 6824,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48469,7 +48469,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofValid#lat#1",
-   "line": 6852,
+   "line": 6825,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48479,7 +48479,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofValid#lng#1",
-   "line": 6852,
+   "line": 6825,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48489,7 +48489,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lat#2",
-   "line": 6853,
+   "line": 6826,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48499,7 +48499,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lng#2",
-   "line": 6853,
+   "line": 6826,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48509,7 +48509,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lat#3",
-   "line": 6853,
+   "line": 6826,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48519,7 +48519,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#ofHav#lng#3",
-   "line": 6853,
+   "line": 6826,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48529,7 +48529,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#scheduledBadge#scheduled_for#0",
-   "line": 6882,
+   "line": 6855,
    "kind": "member",
    "facts": [
     "SCHED"
@@ -48539,7 +48539,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#scheduledBadge#order_type#0",
-   "line": 6883,
+   "line": 6856,
    "kind": "member",
    "facts": [
     "FULFIL"
@@ -48549,7 +48549,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#scheduledBadge#scheduled_for#1",
-   "line": 6884,
+   "line": 6857,
    "kind": "member",
    "facts": [
     "SCHED"
@@ -48559,7 +48559,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderIncomingBanners>anon#total#0",
-   "line": 6893,
+   "line": 6866,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48571,7 +48571,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderIncomingBanners>anon#total#1",
-   "line": 6893,
+   "line": 6866,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48583,7 +48583,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderIncomingBanners>anon#address_detected#0",
-   "line": 6894,
+   "line": 6867,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48593,7 +48593,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderIncomingBanners>anon#address_detected#1",
-   "line": 6894,
+   "line": 6867,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48604,7 +48604,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderIdleState#status#0",
-   "line": 6951,
+   "line": 6924,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -48617,7 +48617,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#0",
-   "line": 7025,
+   "line": 6998,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48628,7 +48628,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#1",
-   "line": 7025,
+   "line": 6998,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48638,7 +48638,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#2",
-   "line": 7025,
+   "line": 6998,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48648,7 +48648,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#3",
-   "line": 7025,
+   "line": 6998,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48659,7 +48659,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#0",
-   "line": 7026,
+   "line": 6999,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48670,7 +48670,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#1",
-   "line": 7026,
+   "line": 6999,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48680,7 +48680,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#2",
-   "line": 7026,
+   "line": 6999,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48690,7 +48690,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#3",
-   "line": 7026,
+   "line": 6999,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48701,7 +48701,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#4",
-   "line": 7033,
+   "line": 7006,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48711,7 +48711,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#4",
-   "line": 7033,
+   "line": 7006,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48721,7 +48721,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lat#5",
-   "line": 7035,
+   "line": 7008,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48731,7 +48731,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#lng#5",
-   "line": 7035,
+   "line": 7008,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48741,7 +48741,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#address_detected#0",
-   "line": 7106,
+   "line": 7079,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48751,7 +48751,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#address_detected#1",
-   "line": 7106,
+   "line": 7079,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48762,7 +48762,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#address_details#0",
-   "line": 7106,
+   "line": 7079,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48772,7 +48772,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#address_details#1",
-   "line": 7106,
+   "line": 7079,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48782,7 +48782,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#items_text#0",
-   "line": 7107,
+   "line": 7080,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -48792,7 +48792,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard#items_text#1",
-   "line": 7107,
+   "line": 7080,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -48802,7 +48802,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard>anon#cash_tendered_cents#0",
-   "line": 7112,
+   "line": 7085,
    "kind": "member",
    "facts": [
     "TENDER"
@@ -48812,7 +48812,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard>anon#total#0",
-   "line": 7113,
+   "line": 7086,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48824,7 +48824,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard>anon#total#1",
-   "line": 7115,
+   "line": 7088,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48836,7 +48836,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderActiveCard>anon#total#2",
-   "line": 7117,
+   "line": 7090,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48848,7 +48848,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#startCountdownTick>anon>anon#total#0",
-   "line": 7242,
+   "line": 7215,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -48860,7 +48860,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueue>anon#address_detected#0",
-   "line": 7420,
+   "line": 7393,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48870,7 +48870,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueue>anon#address_detected#1",
-   "line": 7420,
+   "line": 7393,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48881,7 +48881,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#lat#0",
-   "line": 7440,
+   "line": 7413,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48891,7 +48891,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#lat#1",
-   "line": 7440,
+   "line": 7413,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48902,7 +48902,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#lng#0",
-   "line": 7441,
+   "line": 7414,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48912,7 +48912,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#lng#1",
-   "line": 7441,
+   "line": 7414,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48923,7 +48923,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#address_detected#0",
-   "line": 7451,
+   "line": 7424,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48933,7 +48933,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#address_detected#1",
-   "line": 7451,
+   "line": 7424,
    "kind": "projection",
    "facts": [
     "PLACE"
@@ -48944,7 +48944,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#address_details#0",
-   "line": 7451,
+   "line": 7424,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48954,7 +48954,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#address_details#1",
-   "line": 7451,
+   "line": 7424,
    "kind": "member",
    "facts": [
     "PLACE"
@@ -48964,7 +48964,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#items_text#0",
-   "line": 7452,
+   "line": 7425,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -48974,7 +48974,7 @@
   },
   {
    "id": "xpizza-driver/index.html<script@0>#renderQueueDetail#items_text#1",
-   "line": 7452,
+   "line": 7425,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -67710,7 +67710,7 @@
    "file": "xpizza-driver/index.html<script@0>",
    "alias": "cancelledAmount",
    "field": "total",
-   "line": 2665,
+   "line": 2638,
    "round": 1
   },
   {
@@ -67718,7 +67718,7 @@
    "file": "xpizza-driver/index.html<script@0>",
    "alias": "cancelledBrand",
    "field": "restaurant_display_name",
-   "line": 2667,
+   "line": 2640,
    "round": 1
   },
   {
@@ -67726,7 +67726,7 @@
    "file": "xpizza-driver/index.html<script@0>",
    "alias": "time",
    "field": "delivered_at",
-   "line": 2784,
+   "line": 2757,
    "round": 1
   },
   {
@@ -67734,7 +67734,7 @@
    "file": "xpizza-driver/index.html<script@0>",
    "alias": "dayCashOwed",
    "field": "total",
-   "line": 4838,
+   "line": 4811,
    "round": 1
   },
   {
