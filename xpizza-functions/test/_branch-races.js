@@ -8,7 +8,7 @@
 //   r1 F3  a global rid reservation is owned by (brand_id, op_id), never op_id alone
 //   r1 F4  activateBrand activates only by CAS on the identity version it observed
 //   r2 1   a materialize that acquires AFTER a completed delete never creates an identity
-//   r2 2   an expired delete worker never erases a RECREATED draft / reservation
+//   r2 2   an expired delete worker changes nothing after the resume: the brand id is retired, never recreated (B13 S4); r2 2b: a RECREATED rid
 //   r2 2b  …and one already past its draft step never removes the recreated incarnation's reservation / name / mapping
 //   r2 3   a brand removal that cannot complete leaves a usable brand (nothing listed without a draft / identity; drafts creatable)
 //   r2 3b  …a brand changed by any other writer during its removal is kept and nothing is deleted
@@ -89,7 +89,7 @@ const SCENARIOS = [
     assert.strictEqual(await lockRec(read, 'rc_two', rid), null, 'RACE-F2-SERIAL no op record left behind');
   }],
 
-  ['r1 F2: deleting the first draft keeps the brand while another draft exists; the last delete removes it; the brand id is reusable', async (db) => {
+  ['r1 F2: deleting the first draft keeps the brand while another draft exists; the last delete removes it; the brand id is RETIRED, never reused (B13 S4, Codex #903)', async (db) => {
     const read = reader(db);
     const r1 = await S.createBrandWithDraft(db, { brandId: 'rc_three', brandName: 'Tres', input: input('rc_three', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
     const r2 = await S.createDraft(db, { input: input('rc_three', 'Norte'), opId: 'o2', callerUid: 'own', now: NOW });
@@ -104,7 +104,11 @@ const SCENARIOS = [
     assert.deepStrictEqual([await read('brands/rc_three'), await read(`restaurants/${r1.rid}/draft`), await read(`rid_reservations/${r1.rid}`)], [null, null, null], 'RACE-F2-SIBLING the never-opened brand is removed whole');
     assert.strictEqual(await lockRec(read, 'rc_three', r1.rid), null, 'RACE-F2-SIBLING no op record left behind');
     const again = await S.createBrandWithDraft(db, { brandId: 'rc_three', brandName: 'Tres', input: input('rc_three', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 1 });
-    assert.deepStrictEqual(again, { ok: true, rid: r1.rid }, 'RACE-F2-SIBLING a removed brand id can be created again');
+    assert.deepStrictEqual(again, { ok: false, error: 'id_taken' }, `RACE-F2-SIBLING a deleted brand's id was handed out again (${JSON.stringify(again)})`);
+    const ret = await read('id_claims/rc_three');
+    assert.deepStrictEqual([ret && ret.kind, ret && ret.retired, ret && 'op_id' in ret, await read('brands/rc_three')], ['brand', true, false, null], 'RACE-F2-SIBLING the id is retired on its claim; nothing was created');
+    const other = await S.createBrandWithDraft(db, { brandId: 'rc_three_b', brandName: 'Tres', input: input('rc_three_b', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 2 });
+    assert.strictEqual(other.ok, true, `RACE-F2-SIBLING the freed NAME is usable under a new id (${JSON.stringify(other)})`);
   }],
 
   ['r1 F2: a sibling draft created concurrently with the brand-removing delete never lands on a removed brand', async (db) => {
@@ -177,7 +181,7 @@ const SCENARIOS = [
     assert.strictEqual(await lockRec(read, 'rc_six', rid), null, 'RACE-R2-1 no stranded op record');
   }],
 
-  ['r2 2: an expired delete worker never erases a RECREATED draft or reservation', async (db) => {
+  ['r2 2: an expired delete worker changes nothing once a resume finished the delete — the brand id is retired and cannot be recreated', async (db) => {
     const read = reader(db);
     const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
     const g = gated(db);
@@ -187,13 +191,19 @@ const SCENARIOS = [
     await atWrite.reached;
     const b = await S.resumeBranchOp(db, { rid, brandId: 'rc_seven', now: LATER, callId: 'cB' });   // A's lease expired: B finishes the delete
     assert.strictEqual(b.ok, true, `RACE-R2-2 premise: the resumer completes the delete (${JSON.stringify(b)})`);
+    // B13 S4: the brand id is retired by the delete, so «the brand recreated on the freed rid» cannot happen any more (r2 2b
+    // keeps the recreated-rid race, inside a live brand). The freed NAME goes to a new brand under a new id.
     const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });
-    assert.deepStrictEqual(c, { ok: true, rid }, 'RACE-R2-2 premise: the brand is recreated, reusing the freed rid');
-    const before = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };
+    assert.deepStrictEqual(c, { ok: false, error: 'id_taken' }, `RACE-R2-2 a deleted brand's id was handed out again (${JSON.stringify(c)})`);
+    const n = await S.createBrandWithDraft(db, { brandId: 'rc_seven_n', brandName: 'Siete', input: input('rc_seven_n', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 6 });
+    assert.strictEqual(n.ok, true, `RACE-R2-2 premise: the freed name is taken by a new brand (${JSON.stringify(n)})`);
+    const snap = async () => ({ old: [await read(`restaurants/${rid}/draft`), await read(`rid_reservations/${rid}`), await read('brands/rc_seven'), await read('id_claims/rc_seven')],
+      fresh: [await read(`restaurants/${n.rid}/draft`), await read(`rid_reservations/${n.rid}`), await read('branch_op_ids/rc_seven_n/o9'), await read('brands/rc_seven_n'), await read('id_claims/rc_seven_n'), await read(`id_claims/${n.rid}`)] });
+    const before = await snap();
+    assert.ok(before.old[3] && before.old[3].retired === true && before.old[2] === null, 'RACE-R2-2 premise: the old id is retired, its brand gone');
     atWrite.release();
     await A;
-    const after = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };
-    assert.deepStrictEqual(after, before, 'RACE-R2-2 the expired delete erased the recreated draft / reservation / mapping / brand');
+    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2 the expired delete changed the retired claim or the new brand of that name');
   }],
 
   ['r2 2b: an expired delete worker past its draft step never removes the RECREATED reservation', async (db) => {
@@ -215,6 +225,26 @@ const SCENARIOS = [
     assert.deepStrictEqual(after, before, 'RACE-R2-2B the expired delete removed the recreated incarnation\'s reservation / name / mapping');
   }],
 
+  ['r2 2c: an expired delete worker stopped BEFORE its draft step never erases the RECREATED draft (a live brand; the same op id)', async (db) => {
+    // B13 S4: the place a draft can still be created again on the rid a delete freed (a brand id is retired; a branch rid is not)
+    const read = reader(db);
+    await db.ref('brands/rc_seven_c').set({ name: 'SieteC', active: true, locations: { rc_seven_c_x: 'member' }, activation: { state: 'on', since: 1 } });
+    const r1 = await S.createDraft(db, { input: input('rc_seven_c', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
+    const g = gated(db);
+    const atDraft = g.pause('transaction', `restaurants/${r1.rid}`);
+    const A = S.deleteBranchDraft(g.db, { rid: r1.rid, brandId: 'rc_seven_c', now: NOW, callId: 'cA' });   // about to remove the draft it observed…
+    await atDraft.reached;
+    const b = await S.resumeBranchOp(db, { brandId: 'rc_seven_c', now: LATER, callId: 'cB' });   // …its lease expired: B finishes the delete
+    assert.strictEqual(b.ok, true, `RACE-R2-2C premise: the resumer completes the delete (${JSON.stringify(b)})`);
+    const c = await S.createDraft(db, { input: input('rc_seven_c', 'Centro'), opId: 'o1', callerUid: 'own', now: LATER + 5 });   // the SAME op id recreates it
+    assert.deepStrictEqual(c, { ok: true, rid: r1.rid }, 'RACE-R2-2C premise: recreated on the freed rid with the same op id');
+    const snap = async () => ({ draft: await read(`restaurants/${r1.rid}/draft`), res: await read(`rid_reservations/${r1.rid}`), map: await read('branch_op_ids/rc_seven_c/o1'), claim: await read(`id_claims/${r1.rid}`) });
+    const before = await snap();
+    atDraft.release();
+    await A;
+    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2C the expired delete erased the recreated draft / reservation / mapping / claim');
+  }],
+
   ['r2 3: a brand removal that cannot complete leaves a usable brand', async (db) => {
     const read = reader(db);
     const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_eight', brandName: 'Ocho', input: input('rc_eight', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
@@ -232,7 +262,10 @@ const SCENARIOS = [
       assert.strictEqual(sib.ok, true, `RACE-R2-3-USABLE the live brand refuses new drafts (${JSON.stringify(sib)})`);
     } else {
       const again = await S.createBrandWithDraft(db, { brandId: 'rc_eight', brandName: 'Ocho', input: input('rc_eight', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 5 });
-      assert.strictEqual(again.ok, true, `RACE-R2-3-USABLE a removed brand id cannot be created again (${JSON.stringify(again)})`);
+      // B13 S4: a removed brand's id is retired — «usable» now means the NAME under a new id
+      assert.deepStrictEqual(again, { ok: false, error: 'id_taken' }, `RACE-R2-3-USABLE a removed brand's id was handed out again (${JSON.stringify(again)})`);
+      const fresh = await S.createBrandWithDraft(db, { brandId: 'rc_eight_n', brandName: 'Ocho', input: input('rc_eight_n', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 6 });
+      assert.strictEqual(fresh.ok, true, `RACE-R2-3-USABLE the removed brand's name cannot be created again under a new id (${JSON.stringify(fresh)})`);
     }
   }],
 

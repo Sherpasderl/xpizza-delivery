@@ -59011,8 +59011,8 @@
   "slice": "b13-s4",
   "label": "a create refused with nothing left keeps its receipt and its committed proof",
   "file": "admin/owner-writes.js",
-  "from": "    if (fresh && NO_RESIDUE[code]) {",
-  "to": "    if (false && fresh && NO_RESIDUE[code]) {",
+  "from": "    if (NO_RESIDUE[code]) {",
+  "to": "    if (false && NO_RESIDUE[code]) {",
   "command": [
    "node",
    "admin/admin-create.test.js"
