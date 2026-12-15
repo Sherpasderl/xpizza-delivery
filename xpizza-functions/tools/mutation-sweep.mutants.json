@@ -58752,5 +58752,55 @@
   "kills_with": [
    "PF-READY-PAIR"
   ]
+ },
+ {
+  "id": "b12b2-13",
+  "slice": "b12b-2",
+  "label": "a failed classification is answered as the weekend decline again (Codex #889 P1, the pre-fix line)",
+  "file": "index.js",
+  "from": "    if (weekendGate.refuse && (weekendBad.refused || weekendGate.refuse !== 'weekend')) {",
+  "to": "    if (weekendGate.refuse && weekendBad.refused) {",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-UNKNOWN"
+  ]
+ },
+ {
+  "id": "b12b4-02",
+  "slice": "b12b-4",
+  "label": "pending section names are paired by position again (Codex #889 P2, the pre-fix pairing)",
+  "file": "catalog/draft-assess.js",
+  "from": "    const renames = dc.filter((c) => c && liveById.has(c.id)).map((c) => ({ id: c.id, from: nameOf(liveById.get(c.id)), to: nameOf(c) })).filter((x) => x.from !== x.to);",
+  "to": "    const renames = dc.map((c, i) => ({ id: c && c.id, from: nameOf(ac[i]), to: nameOf(c) })).filter((x) => x.from !== x.to);",
+  "command": [
+   "node",
+   "catalog/draft-assess-reorder.test.js"
+  ],
+  "kills_with": [
+   "DA-REORDER"
+  ]
+ },
+ {
+  "id": "b12b4-03",
+  "slice": "b12b-4",
+  "label": "a section reorder is not counted as a pending change",
+  "file": "catalog/draft-assess.js",
+  "from": " || require('./review-diff').s4OpPresent(activeBuilt, draftBuilt);",
+  "to": ";",
+  "command": [
+   "node",
+   "catalog/draft-assess-reorder.test.js"
+  ],
+  "kills_with": [
+   "DA-REORDER"
+  ]
  }
 ]
