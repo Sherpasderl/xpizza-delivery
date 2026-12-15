@@ -59472,7 +59472,7 @@
   },
   {
    "id": "xpizza-portal/app.js#availOpen#items#0",
-   "line": 1993,
+   "line": 1994,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59482,7 +59482,7 @@
   },
   {
    "id": "xpizza-portal/app.js#subOpen#items#0",
-   "line": 2060,
+   "line": 2061,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59492,16 +59492,6 @@
   },
   {
    "id": "xpizza-portal/app.js#renderDrawer#items#0",
-   "line": 2309,
-   "kind": "member",
-   "facts": [
-    "ITEMS"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/app.js#renderDrawer#items#1",
    "line": 2310,
    "kind": "member",
    "facts": [
@@ -59511,8 +59501,18 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/app.js#renderDrawer#items#1",
+   "line": 2311,
+   "kind": "member",
+   "facts": [
+    "ITEMS"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/app.js#openRemoveProduct#items#0",
-   "line": 2486,
+   "line": 2487,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59522,7 +59522,7 @@
   },
   {
    "id": "xpizza-portal/app.js#openRemoveProduct#items#1",
-   "line": 2492,
+   "line": 2493,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59532,7 +59532,7 @@
   },
   {
    "id": "xpizza-portal/app.js#productReviewOpts#items#0",
-   "line": 2550,
+   "line": 2552,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59542,7 +59542,7 @@
   },
   {
    "id": "xpizza-portal/app.js#renderAddDrawer>anon#items#0",
-   "line": 3485,
+   "line": 3487,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59552,7 +59552,7 @@
   },
   {
    "id": "xpizza-portal/app.js#choiceBlock>anon#items#0",
-   "line": 3636,
+   "line": 3638,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59562,7 +59562,7 @@
   },
   {
    "id": "xpizza-portal/app.js#choiceBlock>anon#items#1",
-   "line": 3684,
+   "line": 3686,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59572,7 +59572,7 @@
   },
   {
    "id": "xpizza-portal/app.js#choiceBlock>anon#items#2",
-   "line": 3702,
+   "line": 3704,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59582,7 +59582,7 @@
   },
   {
    "id": "xpizza-portal/app.js#productRefusal#items#0",
-   "line": 4255,
+   "line": 4257,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59592,7 +59592,7 @@
   },
   {
    "id": "xpizza-portal/app.js#showOutcome>anon#items#0",
-   "line": 4417,
+   "line": 4419,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59602,7 +59602,7 @@
   },
   {
    "id": "xpizza-portal/app.js#showOutcome>anon#items#1",
-   "line": 4436,
+   "line": 4438,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -59612,7 +59612,7 @@
   },
   {
    "id": "xpizza-portal/app.js#showOutcome>anon#items#2",
-   "line": 4441,
+   "line": 4443,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60299,16 +60299,6 @@
   },
   {
    "id": "xpizza-portal/editor.js#rank#items#0",
-   "line": 374,
-   "kind": "member",
-   "facts": [
-    "ITEMS"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/editor.js#undoRemoveProduct#items#2",
    "line": 376,
    "kind": "member",
    "facts": [
@@ -60318,8 +60308,18 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/editor.js#undoRemoveProduct#items#2",
+   "line": 378,
+   "kind": "member",
+   "facts": [
+    "ITEMS"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/editor.js#undoRemoveProduct#items#3",
-   "line": 377,
+   "line": 379,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60329,7 +60329,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#undoRemoveProduct#items#4",
-   "line": 377,
+   "line": 379,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60339,7 +60339,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#removalListSource#items#0",
-   "line": 411,
+   "line": 413,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60349,7 +60349,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#adopt#items#0",
-   "line": 434,
+   "line": 436,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60359,7 +60359,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#addChoice#items#0",
-   "line": 760,
+   "line": 762,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60369,7 +60369,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#addChoice#items#1",
-   "line": 763,
+   "line": 765,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60379,7 +60379,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#addChoice#items#2",
-   "line": 763,
+   "line": 765,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60389,7 +60389,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#productsUsingGroup#items#0",
-   "line": 858,
+   "line": 860,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60399,7 +60399,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#firstMenuBlock#items#0",
-   "line": 1053,
+   "line": 1055,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -60409,7 +60409,7 @@
   },
   {
    "id": "xpizza-portal/editor.js#firstMenuBlock#items#1",
-   "line": 1053,
+   "line": 1055,
    "kind": "member",
    "facts": [
     "ITEMS"

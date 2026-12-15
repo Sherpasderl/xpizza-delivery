@@ -1978,6 +1978,7 @@ const AVAIL_HOLD = {
   rename: 'Primero publicá el cambio de nombre. Después vas a poder cambiar la disponibilidad.',
   availability: 'Esta categoría se publica con su primer producto. Después vas a poder cambiar su disponibilidad.',
   product: 'Cambiaste la disponibilidad de esta categoría. Publicá ese cambio primero y después le agregás productos.',
+  undo: 'Cambiaste la disponibilidad de su categoría. Publicá ese cambio primero y después deshacés.',
 };
 const availHeldBy = (catId) => (renamesPending() ? 'rename' : (state.draft && promotionHold(state.draft, catId) === 'availability' ? 'availability' : null));
 function availKey(e) {
@@ -2217,7 +2218,7 @@ function paint() {
     photoOf: rowPhoto,             // DISH PHOTOS B — null with uploads off and no photo: today's placeholder
     textTagOf: rowTextTag,         // S4 (B) — «Nombre sin publicar» / «Cambios sin publicar», only with the text-edit switch on
     onPhoto: bound((id) => { photoExpandedKey = null; openDrawer(id); pickPhoto(id, null); }),   // the camera: the drawer with the picker open
-    pendingOf: (it) => (pend.has(rowId(it)) ? { onUndo: bound(() => undoRemoval(rowId(it))), photo: pend.get(rowId(it)).photo || null, error: undoRefused === rowId(it) ? UNDO_REFUSED : null } : null),   // «Quitar del menú» (R3): + the snapshot's photo (Codex HIGH r1 P3)
+    pendingOf: (it) => (pend.has(rowId(it)) ? { onUndo: bound(() => undoRemoval(rowId(it))), photo: pend.get(rowId(it)).photo || null, error: undoRefused === rowId(it) ? (undoRefusedWhy || UNDO_REFUSED) : null } : null),   // «Quitar del menú» (R3): + the snapshot's photo (Codex HIGH r1 P3)
   });
   // F-2 — a Sherpa-written draft gets the calm notice INSTEAD of the reset offer; a merchant's own unpublishable draft keeps today's
   if (state.platformPending) offerPlatformNotice($('detail'));
@@ -2510,13 +2511,14 @@ function confirmRemoveProduct(key) {
 // a refused «Deshacer» (Codex HIGH r1 P2: its refs no longer resolve) — the row's line, view state only (never the draft); the generic
 // refusal until the owner rules a line of its own
 let undoRefused = null;
+let undoRefusedWhy = null;   // Codex #902: the hold's own sentence when «Deshacer» would promote a category whose setting is unsaved
 const UNDO_REFUSED = 'No pudimos aplicar el cambio. Recargá la página.';
 // «Deshacer» (R3): the dish back from its snapshot, its stamp withdrawn, both orders rebuilt from the served live order (§4.2)
 function undoRemoval(key) {
   const snap = pendingRemovalMap().get(key);
   if (!snap) return;
   const r = undoRemoveProduct(state.draft, key, snap, state.liveOrder, S4ON());   // Codex #183-3: S4 3(a) — a staged section is promoted again
-  if (!r.ok) { undoRefused = key; paint(); return; }   // nothing restored; the row says so
+  if (!r.ok) { undoRefused = key; undoRefusedWhy = r.code === 'staged_flags_unsaved' ? AVAIL_HOLD.undo : null; paint(); return; }   // nothing restored; the row says so
   undoRefused = null;
   state.removalStash.delete(key);
   repaintFromDraft();

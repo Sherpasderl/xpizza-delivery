@@ -370,6 +370,8 @@ export function undoRemoveProduct(draft, key, snap, liveOrder, opts = {}) {
   // STRUCTURE S4 3(a): the dish's section went back to staged with it — «Deshacer» promotes it again (sections ON only)
   const backTo = sectionsOn(opts) && snap.row.display ? stagedOf(st).find((c) => c && String(c.id) === String(snap.row.display.cat)) : null;
   if (backTo && (!sectionWriter() || typeof sectionWriter().promotedOrder !== 'function')) return { ok: false, code: 'writer_unavailable' };
+  // Codex #902: the promotion below runs OUTSIDE sectionOp (no scratch copy), so its hold is read here, before the first write
+  if (backTo && promotionHold(draft, backTo.id) === 'product') return { ok: false, code: 'staged_flags_unsaved' };
   // the row goes where the live order puts it among the rows (canonical items follow item_order); additions stay after it
   const rank = (k) => { const i = liveOrder.items.indexOf(k); return i === -1 ? Infinity : i; };
   const at = rank(key);
