@@ -93,7 +93,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 1d925e7d2: the flag-OFF byte-equivalence goldens (advisor 12-14), a capp commit after the pin.
 // CAPP_TIP → 9a65f0b57: the Codex #865 folds (P1 SDK parser + P2-2..P2-7), a capp commit after the pin.
 // CAPP_TIP → 224f194e3: AW-4 made deterministic (the digest-order race; waits on an arrival event), a capp commit after the pin.
-const CAPP_TIP = '224f194e3441a93c075e4e51160c10d8730dfab5';
+// CAPP_TIP → a9f4eaf51: the late notice is sand, not amber (LATE-SAND; owner 11-12 / 11-18), a capp commit after the pin.
+const CAPP_TIP = 'a9f4eaf51e8dc4a252342888a9f0d88228fa333a';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
