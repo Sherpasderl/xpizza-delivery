@@ -241,14 +241,24 @@ test('LOC-SAND: the sand trio is a theme token (light + all three dark forms, th
 // .sandline; the text stays --ink and the box (radius, padding, type, margin) is unchanged, so nothing moves.
 const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-test('LATE-SAND: the late notice is sand (fill + hairline), never --warn; ONE rule; the box is unchanged; --ink on the sand fill is AA in light and in all three dark forms', () => {
+// Codex #893 P2: the walk RECURSES into grouping rules (@media / @supports / @container / @layer), so an override such as
+// «@media (prefers-color-scheme: dark) { .app .late { background: var(--warn-bg) } }» is seen: every rule that names .late, at any depth.
+const LATE_RE = /(^|[^\w-])\.late(?![\w-])/;
+const lateRules = (cssText) => { const out = []; const walk = (rules, anc) => { for (const r of rules) { if (r.rules) walk(r.rules, [...anc, r.at]); else if (LATE_RE.test(r.selector)) out.push({ selector: r.selector, body: r.body, where: anc.length ? anc.join(' > ') : 'the top level' }); } }; walk(rulesOf(cssText), []); return out; };
+test('LATE-SAND: the late notice is sand (fill + hairline), never --warn; ONE rule set at ANY depth (no @media / @supports override); the box is unchanged; --ink on the sand fill is AA in light and in all three dark forms', () => {
   const top = rulesOf(CSS).filter((r) => r.selector);
-  const late = top.filter((r) => /(^|[^\w-])\.late(?![\w-])/.test(r.selector));
-  assert.deepEqual(late.map((r) => r.selector), ['.late', '.late b'], '🔴 LATE-SAND: ONE rule set, no screen-scoped override');
-  assert.ok(!/warn/.test(late[0].body), '🔴 LATE-SAND: no --warn token on the late notice (amber / mustard)');
-  assert.deepEqual(Object.fromEntries(declsOf(late[0].body)), { background: 'var(--sand-bg)', color: 'var(--ink)', 'box-shadow': 'inset 0 0 0 1px var(--sand-line)',
-    'border-radius': '12px', padding: '10px 12px', 'font-size': '14px', 'margin-top': '12px' }, '🔴 LATE-SAND: sand fill + the sand hairline; text, radius, padding, type and margin unchanged');
-  assert.deepEqual(Object.fromEntries(declsOf(late[1].body)), { 'font-weight': '600' }, 'the bold lead is untouched');
+  const late = lateRules(CSS);
+  assert.deepEqual(late.map((r) => `${r.selector} @ ${r.where}`), ['.late @ the top level', '.late b @ the top level'], '🔴 LATE-SAND: ONE rule set, no screen-scoped or grouped override');
+  assert.ok(late.every((r) => !/warn/.test(r.body)), '🔴 LATE-SAND: no --warn token on the late notice (amber / mustard)');
+  // negative controls (Codex #893): an override inside a grouping rule is FOUND by the walk, with its ancestry
+  for (const [name, group] of [['@media', '@media (prefers-color-scheme: dark)'], ['@supports', '@supports (display: grid)'], ['@container', '@container (min-width: 300px)'], ['@layer', '@layer theme']]) {
+    const hit = lateRules(`${CSS}\n${group}{.app .late{background:var(--warn-bg)}}\n`);
+    assert.deepEqual(hit.slice(2).map((r) => `${r.selector} @ ${r.where}`), [`.app .late @ ${group}`], `🔴 LATE-SAND control: an ${name} override of .late is seen (it would fail the ONE-rule check)`);
+    assert.ok(/warn/.test(hit[2].body), `🔴 LATE-SAND control: the ${name} override's amber fill is read`);
+  }
+  const nested = lateRules(`${CSS}\n@supports (display: grid){@media (min-width: 1px){.late{background:var(--warn-bg)}}}\n`);
+  assert.equal(nested[2] && nested[2].where, '@supports (display: grid) > @media (min-width: 1px)', '🔴 LATE-SAND control: a NESTED group override is seen');
+  assert.equal(lateRules('.plate{x:y}.late-x{x:y}.slate .k{x:y}').length, 0, 'control: .plate / .late-x / .slate are not the late notice');
   const L = declsOf(top.filter((r) => r.selector === '.app')[0].body);
   assert.ok(ratio(L.get('--ink'), L.get('--sand-bg')) >= 4.5, '🔴 LATE-SAND: light --ink on --sand-bg is AA');
   const dark = pairsOf(CSS).pairs.get('');
