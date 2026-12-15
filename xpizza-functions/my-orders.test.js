@@ -154,12 +154,12 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual(r.body.active.map((x) => x.order_id), ['XPZ-sch', 'XPZ-clm', 'XPZ-onl', 'XPZ-new'], '🔴 active = non-terminal, newest first');
     assert.deepStrictEqual(r.body.past.map((x) => x.order_id), ['XPZ-del', 'XPZ-can', 'XPZ-cmp'], '🔴 past = delivered / cancelled / completed, newest first');
     assert.strictEqual(r.body.next_cursor, null);
-    const KEYS = ['driver_first_name', 'items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'total', 'ts'];   // driver_first_name: (5) 5c, always present (null unless a fulfilled delivery)
+    const KEYS = ['driver_first_name', 'items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'tender_method', 'total', 'ts'];   // tender_method: owner 12-14 cash-cancel rule, always present ('cash' | 'card' | null)   // driver_first_name: (5) 5c, always present (null unless a fulfilled delivery)
     for (const row of [...r.body.active, ...r.body.past]) {
       const e = db.get(`user_orders/${A}/${row.order_id}`);
       const snap = e.price_snapshot !== undefined;   // S-D: the additive price snapshot passes through verbatim when stored
       assert.deepStrictEqual(Object.keys(row).sort(), snap ? [...KEYS, 'price_snapshot'].sort() : KEYS, `🔴 ${row.order_id}: the projection is exactly the whitelist`);
-      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), driver_first_name: null, ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
+      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), driver_first_name: null, tender_method: null, ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
     }
     assert.deepStrictEqual(r.body.active.find((x) => x.order_id === 'XPZ-onl').items, [{ key: 'Margherita', qty: 2, dish_id: cidOf('x_pizza', 'Margherita') }], 'the confirm-time recipe');
     const cash = r.body.active.find((x) => x.order_id === 'XPZ-new');
@@ -209,10 +209,10 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.strictEqual(qs.length, 1, '🔴 exactly one query');
     assert.deepStrictEqual({ path: qs[0].path, child: qs[0].child, last: qs[0].last }, { path: `user_orders/${A}`, child: 'ts', last: 11 }, '🔴 orderByChild(ts).limitToLast(limit + 1)');
     const gets = db.reads.filter((x) => x.kind === 'get').map((x) => x.path).sort();
-    const rows = Array.from({ length: 10 }, (_, i) => `orders/XPZ-q${29 - i}/display_number`);
-    assert.deepStrictEqual(gets, [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, `user_profiles/${A}/deleting_at`, ...rows].sort(), '🔴 no other read: the tombstone checks + ONE display_number point read per RETURNED row (never the probe row, never a whole order)');
+    const rows = Array.from({ length: 10 }, (_, i) => [`orders/XPZ-q${29 - i}/display_number`, `orders/XPZ-q${29 - i}/payment_method`]).flat();
+    assert.deepStrictEqual(gets, [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, `user_profiles/${A}/deleting_at`, ...rows].sort(), '🔴 no other read: the tombstone checks + ONE display_number and ONE payment_method leaf read per RETURNED row (never the probe row, never a whole order)');
   }
-  ok('bounded reads: ONE orderByChild(ts).limitToLast(limit + 1) query on the caller\'s node; then only the three tombstone checks (R2.1) and one display_number point read per returned row (≤ limit)');
+  ok('bounded reads: ONE orderByChild(ts).limitToLast(limit + 1) query on the caller\'s node; then only the three tombstone checks (R2.1) and one display_number + one payment_method leaf read per returned row (≤ limit each)');
 
   // ── 7. the projection is a WHITELIST (an internal field never leaves); S-D forward-compat: additive recipe fields pass through ──
   {
@@ -355,6 +355,32 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual(rc.tender, { method: 'card' }); assert.strictEqual(rc.lines.length, 1);
   }
   ok('receipt R3: an online card order (the real confirm patch) ⇒ tender card, priced lines');
+
+  // ── T1. tender_method on the LIST row (owner 12-14 cash-cancel rule: capp's cold-opened past receipt is right on first paint) ──
+  // Orders from the REAL writers (createOrder's builder via place(); the online confirm patch); a legacy order (intake only, no
+  // payment_method) and a malformed stored value ⇒ null. The SAME derivation as the receipt's tender.method; no other tender data.
+  {
+    const db = fakeDb(); const { call } = harness(db); const t = `tok-${A}`;
+    await place(db, A, 'XPZ-tc', { pay: 'cash', now: 100 }); await mirror(db, A, 'XPZ-tc', 'cancelled');   // the case: a cancelled CASH order
+    await place(db, A, 'LMS-td', { rid: 'la_musa', type: 'pickup', pay: 'card_delivery', now: 110 });
+    await place(db, A, 'XPZ-to', { type: 'pickup', pay: 'online', now: 120 });
+    await intake(db, A, 'XPZ-tl', { now: 130 });                                           // legacy: no payment_method stored
+    await place(db, A, 'XPZ-tx', { pay: 'cash', now: 140 }); db.set('orders/XPZ-tx/payment_method', 'constructor');   // malformed
+    assert.strictEqual(db.get('orders/XPZ-tc/payment_method'), 'cash', 'premise: createOrder stored the tender');
+    assert.strictEqual(db.get('orders/XPZ-tl/payment_method'), undefined, 'premise: the legacy order has no tender');
+    const r = await call({ token: t });
+    const rows = Object.fromEntries([...r.body.active, ...r.body.past].map((x) => [x.order_id, x]));
+    const want = { 'XPZ-tc': 'cash', 'LMS-td': 'card', 'XPZ-to': 'card', 'XPZ-tl': null, 'XPZ-tx': null };
+    for (const [id, m] of Object.entries(want)) {
+      assert.ok('tender_method' in rows[id], `🔴 TM: ${id} carries tender_method (always present)`);
+      assert.strictEqual(rows[id].tender_method, m, `🔴 TM: ${id} ⇒ ${m}`);
+      const rc = (await rcpt(call, t, id)).body.receipt;
+      assert.strictEqual(rows[id].tender_method, rc.tender.method, `🔴 TM: ${id} — the row and the receipt agree (one derivation)`);
+      assert.ok(!('cash_tendered_cents' in rows[id]) && !('tender' in rows[id]), `TM: ${id} — no other tender data on the row`);
+    }
+    assert.ok(r.body.past.some((x) => x.order_id === 'XPZ-tc' && x.tender_method === 'cash'), '🔴 TM: the cancelled cash order is a PAST row with tender cash');
+  }
+  ok('tender_method (owner 12-14): the list row carries cash | card | null from the SAME field as the receipt (cash; card on delivery and online ⇒ card; legacy / malformed ⇒ null); no digits, no other tender data');
 
   // ── R3b. the EXPORTED projectReceipt is the handler's own projector (advisor 11-14: capp composes it, never a replica) ──
   {

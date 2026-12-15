@@ -56751,5 +56751,50 @@
   "kills_with": [
    "C4I-COLD-RUN routergone"
   ]
+ },
+ {
+  "id": "tm-01",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the list row drops the tender",
+  "file": "my-orders.js",
+  "from": "driver_first_name: fns[i], tender_method: tms[i] };",
+  "to": "driver_first_name: fns[i] };",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "the projection is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "tm-02",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the raw payment_method reaches the row (card_delivery / online not mapped to card)",
+  "file": "my-orders.js",
+  "from": "const tmOf = async (id) => { try { return tenderOf((await db.ref(`orders/${id}/payment_method`).once('value')).val()); }",
+  "to": "const tmOf = async (id) => { try { return ((await db.ref(`orders/${id}/payment_method`).once('value')).val()); }",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TM: LMS-td ⇒ card"
+  ]
+ },
+ {
+  "id": "tm-03",
+  "slice": "capp-tender-method",
+  "label": "tenderOf: an inherited key (a stored constructor) maps to a non-null tender",
+  "file": "my-orders.js",
+  "from": "const tenderOf = (pm) => (typeof pm === 'string' && Object.prototype.hasOwnProperty.call(TENDER, pm) ? TENDER[pm] : null);",
+  "to": "const tenderOf = (pm) => TENDER[pm] || null;",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TM: XPZ-tx ⇒ null"
+  ]
  }
 ]

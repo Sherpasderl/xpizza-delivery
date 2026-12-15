@@ -92,9 +92,12 @@ function receiptLines(items) {
 }
 const TOTAL_KEYS = ['subtotal_cents', 'tax_cents', 'delivery_cents', 'promo_discount_cents', 'tip_cents', 'total_cents'];
 const TENDER = { cash: 'cash', card_delivery: 'card', online: 'card' };
+// the ONE tender derivation (the receipt's tender.method AND the list row's tender_method): orders/{id}.payment_method → 'cash' |
+// 'card' | null (unknown / legacy / malformed — own keys only, so a stored 'constructor' never maps)
+const tenderOf = (pm) => (typeof pm === 'string' && Object.prototype.hasOwnProperty.call(TENDER, pm) ? TENDER[pm] : null);
 function projectReceipt(id, entry, o) {
   const totals = {}; for (const k of TOTAL_KEYS) if (isInt(o[k])) totals[k] = o[k];
-  const method = TENDER[o.payment_method] || null;
+  const method = tenderOf(o.payment_method);
   const type = str(o.order_type);
   return {
     order_id: id, ...(Number.isFinite(o.display_number) ? { display_number: o.display_number } : {}),
@@ -154,6 +157,10 @@ function makeMyOrders(deps) {
       const rids = [...new Set(page.map((r) => r.restaurant).filter((r) => typeof r === 'string' && r))];
       const ctxOf = async (rid) => { try { return CB.identityMap(await deps.resolveContext(rid)); } catch (_) { return null; } };
       const dnOf = async (id) => { try { const v = (await db.ref(`orders/${id}/display_number`).once('value')).val(); return Number.isFinite(v) ? v : null; } catch (_) { return null; } };
+      // owner 12-14 cash-cancel rule: the row's tender (a cancelled CASH order shows no refund line on capp's first paint) — ONE leaf
+      // read per returned row, the receipt's own derivation; cash | card only, never digits or a reference (none is stored); a failed
+      // read ⇒ null (unknown)
+      const tmOf = async (id) => { try { return tenderOf((await db.ref(`orders/${id}/payment_method`).once('value')).val()); } catch (_) { return null; } };
       // 5c: two leaf reads, ONLY for a fulfilled delivery row — the order's owner is re-checked (the history entry alone is an index, not proof)
       const fnOf = async (row) => {
         if (!namedDelivery(row.order_type, row.status)) return null;
@@ -162,10 +169,10 @@ function makeMyOrders(deps) {
           return cu.val() === uid ? normFirstName(fn.val()) : null;
         } catch (_) { return null; }
       };
-      const [maps, dns, fns] = await Promise.all([Promise.all(rids.map(ctxOf)), Promise.all(page.map((r) => dnOf(r.order_id))), Promise.all(page.map(fnOf))]);
+      const [maps, dns, fns, tms] = await Promise.all([Promise.all(rids.map(ctxOf)), Promise.all(page.map((r) => dnOf(r.order_id))), Promise.all(page.map(fnOf)), Promise.all(page.map((r) => tmOf(r.order_id)))]);
       const mapBy = new Map(rids.map((r, i) => [r, maps[i]]));
       page.forEach((row, i) => {
-        const full = { ...row, items: withDishIds(row.items, mapBy.get(row.restaurant) || null), ...(dns[i] !== null ? { display_number: dns[i] } : {}), driver_first_name: fns[i] };
+        const full = { ...row, items: withDishIds(row.items, mapBy.get(row.restaurant) || null), ...(dns[i] !== null ? { display_number: dns[i] } : {}), driver_first_name: fns[i], tender_method: tms[i] };
         (isActive(row.status) ? out.active : out.past).push(full);
       });
       return res.status(200).json(out);
