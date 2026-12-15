@@ -27371,7 +27371,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#malformedBindingOf#payment_status#0",
-   "line": 279,
+   "line": 296,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27384,7 +27384,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#payment_status#0",
-   "line": 288,
+   "line": 305,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27397,7 +27397,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#payment_status#1",
-   "line": 291,
+   "line": 308,
    "kind": "member",
    "facts": [
     "COLLECT",
@@ -27410,7 +27410,7 @@
   },
   {
    "id": "xpizza-functions/pixelpay-hosted-charge.js#classifyFromOrder#status#0",
-   "line": 291,
+   "line": 308,
    "kind": "member",
    "facts": [
     "STATUS",

@@ -28,7 +28,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/readiness-readers.js",
-  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return require('../catalog/pricing-carriers').publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
+  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
   "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount",
   "times": 1
  },
@@ -96,6 +96,18 @@ const HUNKS = Object.freeze([
   "file": "catalog/catalog-build.js",
   "now": "structure[field] !== undefined) out[field] = structure[field];   // absent stays absent (above); a list the version carries is always stated (B12b: the build decides, onc",
   "was": "carry[field] && structure[field] !== undefined) out[field] = structure[field];   // absent stays absent (abov",
+  "times": 1
+ },
+ {
+  "file": "catalog/draft-assess.js",
+  "now": ", paired BY SECTION ID (B12b, Codex #889: with\n    // the sections switch a save may reorder, add or promote sections, so a position says nothing — a swap read back as two\n    // renames and held the editor), and whether ANYTHING besides a name differs: changesNothingElse (the rule rename_not_alone\n    // enforces) or a section operation, by the ONE definition the save and the review use (review-diff s4OpPresent: a reorder,\n    // a new section, subsections, staging, availability",
+  "was": " (paired by index — compareToActive has\n    // just proved the ids, order and count equal), and whether ANYTHING besides a name differs (changesNothingElse, the\n    // rule rename_not_alone enforces",
+  "times": 1
+ },
+ {
+  "file": "catalog/draft-assess.js",
+  "now": "liveById = new Map(ac.filter((c) => c && c.id !== undefined).map((c) => [c.id, c]));\n    const renames = dc.filter((c) => c && liveById.has(c.id)).map((c) => ({ id: c.id, from: nameOf(liveById.get(c.id)), to: nameOf(c) })).filter((x) => x.from !== x.to);\n    const other = !AP.changesNothingElse(draftBuilt, activeBuilt, r.additions, r.removals) || require('./review-diff').s4OpPresent(activeBuilt, draftBuilt",
+  "was": "renames = dc.map((c, i) => ({ id: c && c.id, from: nameOf(ac[i]), to: nameOf(c) })).filter((x) => x.from !== x.to);\n    const other = !AP.changesNothingElse(draftBuilt, activeBuilt, r.additions, r.removals",
   "times": 1
  },
  {
@@ -202,8 +214,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "catalog/publish-edited-handler.js",
-  "now": " let firstMenu = false;   // B12b: true ⇔ no active pointer (the FIRST publication)\n  try {\n    const [activeRes, draftRes] = await Promise.all([FIRST_MENU.liveOrFirstMenu(db, rid, readActiveBuilt), readDraft(rid)]); firstMenu = activeRes.firstMenu === true",
-  "was": "\n  try {\n    const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)])",
+  "now": " let firstMenu = false;   // B12b: true ⇔ no active pointer (the FIRST publication)\n  try {\n    const [draftRes, activeRes] = await Promise.all([readDraft(rid), FIRST_MENU.liveOrFirstMenu(db, rid, readActiveBuilt)]); firstMenu = activeRes.firstMenu === true;   // readDraft first: a reader that throws synchronously orphans no promise",
+  "was": "\n  try {\n    const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)]);",
   "times": 1
  },
  {
@@ -424,7 +436,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any\n    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,\n    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.\n    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);\n    if (weekendGate.arm) menuArmed = true;\n    if (weekendGate.refuse && weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
+  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any\n    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,\n    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.\n    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);\n    if (weekendGate.arm) menuArmed = true;\n    if ((weekendGate.refuse || weekendGate.arm) && ((weekendGate.refuse && weekendBad.refused) || require('./pixelpay-hosted-charge').admissionStanding(clsForMenu) === 'unknown')) { console.warn(`${weekendGate.refuse && weekendBad.refused ? 'weekend_policy_unknown' : 'weekend_classify_unknown'}: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }   // Codex #889 + #890 (rule 17): the decline below needs a POSITIVELY new admission (no order · no attempt referenced · a 'created' attempt past its known expiry and grace). A classification that failed, is malformed, or rests on a missing attempt record or an unrecognised state is UNKNOWN — the retryable 503, never the decline (the checkout may be live or paid)\n    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
   "was": "OnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo están disponibles viernes, sábado y domingo.'",
   "times": 1
  },
@@ -437,6 +449,36 @@ const HUNKS = Object.freeze([
  {
   "file": "menu-pricing.js",
   "now": " weekendRefusal,",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "// Codex #890 P1 (advisor ruling 2026-12-15) — the POSITIVE answer behind a non-retryable decline. `willIssueFreshUrl: true` also covers\n// states where nothing is positively known (a referenced attempt whose record is missing, an unrecognised hosted_state): right for the\n// retryable gates, wrong for the card weekend check's 400. So the classifier REMEMBERS which of its own results are certainly a new\n// admission — no order · no attempt referenced · a 'created' attempt whose KNOWN expiry is past the callback grace — in a module-private\n// set keyed by the result object. Nothing is added to the result (every gate that reads it sees the same bytes), and nothing outside this\n// module can produce a member: a copy, a look-alike or {} is 'unknown'.\nconst FRESH_CERTAIN = new WeakSet();\nconst certainFresh = () => { const r = { willIssueFreshUrl: true }; FRESH_CERTAIN.add(r); return r; };\nconst EXISTING_OUTCOMES = ['already_paid', 'closed', 'conflict', 'in_progress', 'reuse'];\nfunction admissionStanding(cls) {\n  if (!cls || typeof cls !== 'object') return 'unknown';\n  if (cls.willIssueFreshUrl === true) return FRESH_CERTAIN.has(cls) && cls.outcome === undefined ? 'fresh' : 'unknown';\n  return cls.willIssueFreshUrl === false && EXISTING_OUTCOMES.includes(cls.outcome) ? 'existing' : 'unknown';\n}\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "if (!(order && f.ok && f.format === FORMAT_CANONICAL)) return r;\n  const tagged = { ...r, bindingFormat: FORMAT_CANONICAL };\n  if (FRESH_CERTAIN.has(r)) FRESH_CERTAIN.add(tagged);   // the standing travels with the copy\n  return tagged",
+  "was": "return (order && f.ok && f.format === FORMAT_CANONICAL) ? { ...r, bindingFormat: FORMAT_CANONICAL } : r",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "certainFresh();                                 // create — certainly a new admission\n  if (!order.active_attempt_id) return certainFresh();               // install (recovery, fresh URL) — no attempt referenced: certainly new",
+  "was": "{ willIssueFreshUrl: true };                    // create\n  if (!order.active_attempt_id) return { willIssueFreshUrl: true };  // install (recovery, fresh URL)",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "{ const exp = Number(att.hosted_expires_at) || 0; if (exp && now > exp + ROTATE_GRACE_MS) return certainFresh(); }   // a KNOWN expiry past the grace: positively unpayable ⇒ certainly new\n    return { willIssueFreshUrl: true };                              // urless created → rotate (fresh URL); not certain (no known expiry / not expired",
+  "was": "return { willIssueFreshUrl: true };                              // expired/urless created → rotate (fresh URL",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "admissionStanding, ",
   "was": "",
   "times": 1
  },
@@ -483,6 +525,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/_b12-baseline-capture.js",
+  "now": "// B12b: every state STATES the sections switch (the shipped constant is ON since B12b; the baseline's first two and last states\n  // were captured with it off, and stay comparable only while they say so)\n  ['base', { sections: false }],\n  ['choice-edit', { choiceEdit: true, sections: fals",
+  "was": "['base', {}],\n  ['choice-edit', { choiceEdit: tru",
+  "times": 1
+ },
+ {
+  "file": "test/_b12-baseline-capture.js",
+  "now": ", sections: false }, { ",
+  "was": " }, { ",
+  "times": 1
+ },
+ {
   "file": "test/_formless-world.js",
   "now": "MIRROR = (rtdb) => require('../catalog/mirror-rtdb').makeRtdbMirror(rtdb);   // B12b: the worlds publish as the endpoint does — the realtime mirror included\nconst ",
   "was": "",
@@ -514,8 +568,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_formless-world.js",
-  "now": "emptyWorld, ",
-  "was": "",
+  "now": "// B12b — A BRAND'S FIRST MENU, PUBLISHED BY THE REAL WRITERS, on any pair of stores (the fakes above or the emulators): the ONE creation\n// step (createBrandCatalog; a catalog that already exists is left as it is), then the editor's own path as `uid` at the branch `loc` —\n// read → stage one section → promote it with one product → save → publish. For suites that need «a published menu» as a fact of the\n// world (branch readiness): a kitchen-list node written by hand is a shape no real writer produces.\nasync function publishFirstMenu({ fs, rtdb, loc, catalogId, uid }) {\n  process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);   // a test secret, as the unit suites state it (the save signs its review token)\n  const made = await BC.createBrandCatalog(fs, catalogId);\n  assert.ok(made && made.ok === true, `first menu — the catalog of ${catalogId}: ${JSON.stringify(made)}`);\n  const h = handleOf({ fs, rtdb, loc, catalogId, uid });\n  const step = async (mutate) => { const g = await h.get(); assert.strictEqual(g.status, 200, `first menu — the read: ${g.status} ${JSON.stringify(g.body).slice(0, 200)}`); const src = clone(g.body.source); mutate(src); const s = await h.save(src, g.body.sourceUpdateTime); assert.strictEqual(s.status, 200, `first menu — the save: ${s.status} ${JSON.stringify(s.body).slice(0, 200)}`); return s; };\n  await step((s) => { s.structure.staged_categories = [{ id: 'platos', name: 'Platos', after: null }]; });\n  const saved = await step((s) => { const e = s.structure.staged_categories[0]; s.structure.categories = [...s.structure.categories, { id: e.id, name: e.name }]; delete s.structure.staged_categories;\n    const r = 'tmp:b12bfeed-0001'; s.items.push({ ref: r, price: 120, display: { cat: e.id, name: 'Plato de la casa', price: 120, desc: 'nuevo' } }); s.structure.item_order.push(r); });\n  const p = await h.publish(saved);\n  assert.deepStrictEqual([p.status, p.body && p.body.first_publication], [200, true], `first menu — the publication: ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);\n  return p.body;\n}\n\nmodule.exports = { formlessWorld, founderWorld, emptyWorld, publishFirstMenu",
+  "was": "module.exports = { formlessWorld, founderWorld",
   "times": 1
  },
  {
@@ -525,8 +579,50 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/p2a-closures.js",
+  "now": "carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)\n    'catalog/pricing-",
+  "was": "",
+  "times": 2
+ },
+ {
+  "file": "test/p2a-closures.js",
+  "now": "irst-menu.js',   // B12b: the authoring state (no active pointer ⇒ the empty active); requires catalog-firestore + source-store, both already here\n    'catalog/f",
+  "was": "",
+  "times": 2
+ },
+ {
   "file": "tools/branches-admin.js",
   "now": "fs: admin.firestore(), ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/pricing-pair-preflight.js",
+  "now": "   node tools/pricing-pair-preflight.js --project xpizza-delivery --gate readiness    (B12b: before the release that reads «menú publicado» from the publication)\n//",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/pricing-pair-preflight.js",
+  "now": "  --gate readiness  B12b. Branch readiness now reads «menú publicado» from the publication and its pair, no longer from the\n//                     kitchen-list node menus/{id}. Two COUNTS, both of which must be 0 (ids and counts only are printed):\n//                       · menu but no publication — an id that has a kitchen-list node and NO active version;\n//                       · active version without a full pair — an active version whose record, snapshot and mirror do not all\n//                         carry the agreeing pair and weekend policy (the same verdict the reader uses).\n//                     Every catalog is counted, active or not: readiness is asked when a branch is OPENED.\n// ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/pricing-pair-preflight.js",
+  "now": " && gate !== 'readiness') return { ok: false, refused: 'bad_arguments', detail: '--gate is populate | flip | readiness",
+  "was": ") return { ok: false, refused: 'bad_arguments', detail: '--gate is populate | flip",
+  "times": 1
+ },
+ {
+  "file": "tools/pricing-pair-preflight.js",
+  "now": "if (gate === 'readiness') {\n    const menus = (await rtdb.ref('menus').once('value')).val(); const listed = isObj(menus) ? Object.keys(menus).filter((k) => k !== '_meta' && menus[k] != null) : [];\n    const byRid = new Map(rows.map((r) => [r.rid, r]));\n    const versionOf = async (rid) => { if (byRid.has(rid)) return byRid.get(rid).has_version; const p = await activePointerRef(fs, rid).get(); return p.exists && ((p.data() || {}).version || null) != null; };\n    const menuNoPublication = []; for (const rid of listed.sort()) if (!(await versionOf(rid))) menuNoPublication.push(rid);\n    const versionNoPair = rows.filter((r) => r.has_version && !r.gate_flip).map((r) => r.rid).sort();\n    return { ok: true, gate, rows, catalogs: rows.length, kitchen_lists: listed.length, menu_without_publication: menuNoPublication, version_without_pair: versionNoPair,\n      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };\n  }\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/pricing-pair-preflight.js",
+  "now": "if (r.gate === 'readiness') {\n        console.log(`\\nmenu but no publication: ${r.menu_without_publication.length}${r.menu_without_publication.length ? ` — ${r.menu_without_publication.join(', ')}` : ''}`);\n        console.log(`active version without a full pair: ${r.version_without_pair.length}${r.version_without_pair.length ? ` — ${r.version_without_pair.join(', ')}` : ''}`);\n        console.log(`pricing-pair-preflight: gate «readiness» ${r.pass ? 'PASSES' : 'DOES NOT PASS — the release STOPS'} — ${r.catalogs} catalog(s), ${r.kitchen_lists} kitchen list(s)`);\n        process.exit(r.pass ? 0 : 3);\n      }\n      ",
   "was": "",
   "times": 1
  },
@@ -549,7 +645,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_formless-world.js","test/_weekend-clock.js","tools/branches-admin.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

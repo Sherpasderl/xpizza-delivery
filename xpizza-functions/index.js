@@ -1890,7 +1890,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.
     const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);
     if (weekendGate.arm) menuArmed = true;
-    if (weekendGate.refuse && weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
+    if ((weekendGate.refuse || weekendGate.arm) && ((weekendGate.refuse && weekendBad.refused) || require('./pixelpay-hosted-charge').admissionStanding(clsForMenu) === 'unknown')) { console.warn(`${weekendGate.refuse && weekendBad.refused ? 'weekend_policy_unknown' : 'weekend_classify_unknown'}: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }   // Codex #889 + #890 (rule 17): the decline below needs a POSITIVELY new admission (no order · no attempt referenced · a 'created' attempt past its known expiry and grace). A classification that failed, is malformed, or rests on a missing attempt record or an unrecognised state is UNKNOWN — the retryable 503, never the decline (the checkout may be live or paid)
     if (weekendGate.refuse && weekendBad.violation) {
       return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
         message: weekendBad.message });
