@@ -17942,8 +17942,8 @@
   "slice": "membership",
   "label": "T-a G1: a direct owner grant may write a profile (forgeable names)",
   "file": "access/roster.js",
-  "from": "  if (op.profile !== undefined && !((op.type === 'grant_manager' && op.inviteId) || op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile')) return fail('bad_profile');",
-  "to": "  if (op.profile !== undefined && !(op.type === 'grant_manager' || op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile')) return fail('bad_profile');",
+  "from": "  if (op.profile !== undefined && !((op.type === 'grant_manager' && op.inviteId) || op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile' || op.type === 'grant_owner_by_invite')) return fail('bad_profile');",
+  "to": "  if (op.profile !== undefined && !(op.type === 'grant_manager' || op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile' || op.type === 'grant_owner_by_invite')) return fail('bad_profile');",
   "kills_with": [
    "bad_profile"
   ],
@@ -18569,8 +18569,8 @@
   "slice": "membership",
   "label": "T-c r1: bootstrap_owner accepted without a profile (a nameless owner)",
   "file": "access/roster.js",
-  "from": "  if ((op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile') && op.profile === undefined) return fail('bad_profile');",
-  "to": "  if ((op.type === 'transfer_owner' || op.type === 'set_owner_profile') && op.profile === undefined) return fail('bad_profile');",
+  "from": "  if ((op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile' || op.type === 'grant_owner_by_invite') && op.profile === undefined) return fail('bad_profile');",
+  "to": "  if ((op.type === 'transfer_owner' || op.type === 'set_owner_profile' || op.type === 'grant_owner_by_invite') && op.profile === undefined) return fail('bad_profile');",
   "kills_with": [
    "without a name is refused"
   ],

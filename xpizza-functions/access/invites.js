@@ -126,7 +126,7 @@ async function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {
   const to = normEmail(email);
   if (!EMAIL_RE.test(to) || to.length > 254) return fail('bad_email');
   const who = normName(name);
-  if (!who) return fail('bad_name');
+  if (!who) return fail('bad_name');   // the owner's name, as a team invite's
   try {
     const rec = await val(db, `brands/${brandId}`);
     if (!rec || !F1.validateBrand(brandId, rec).ok) return fail('brand_invalid');
