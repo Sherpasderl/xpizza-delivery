@@ -59246,5 +59246,65 @@
   "kills_with": [
    "AC-RESUME (roster)"
   ]
+ },
+ {
+  "id": "b13s4-23",
+  "slice": "b13-s4",
+  "label": "a claim is released by its owner alone, whatever incarnation wrote it (a stale delete frees a rid allocated again)",
+  "file": "branches/id-claims.js",
+  "from": "removed = cur !== null && sameClaim(cur, held); return cur === null || removed ? null : undefined; });",
+  "to": "removed = cur !== null && owns(cur, held); return cur === null || removed ? null : undefined; });",
+  "command": [
+   "node",
+   "branches/id-claims.test.js"
+  ],
+  "kills_with": [
+   "IC-STALE-DELETE"
+  ]
+ },
+ {
+  "id": "b13s4-24",
+  "slice": "b13-s4",
+  "label": "a takeover re-stamps a claim whatever incarnation it read (a superseded holder puts its own back)",
+  "file": "branches/id-claims.js",
+  "from": "      if (restamp && cur.inc === prev) return { ...cur, inc };",
+  "to": "      if (restamp) return { ...cur, inc };",
+  "command": [
+   "node",
+   "branches/id-claims.test.js"
+  ],
+  "kills_with": [
+   "IC-TAKEOVER-SUPERSEDED"
+  ]
+ },
+ {
+  "id": "b13s4-25",
+  "slice": "b13-s4",
+  "label": "a retired id is claimed as if it were free",
+  "file": "branches/id-claims.js",
+  "from": "    if (cur === null) {\n      // a takeover that READ a claim here",
+  "to": "    if (cur === null || cur.retired === true) {\n      // a takeover that READ a claim here",
+  "command": [
+   "node",
+   "branches/id-claims.test.js"
+  ],
+  "kills_with": [
+   "IC-DELETE"
+  ]
+ },
+ {
+  "id": "b13s4-26",
+  "slice": "b13-s4",
+  "label": "a takeover that read a claim and finds none allocates it again",
+  "file": "branches/id-claims.js",
+  "from": "      if (restamp && prev !== null) { verdict = 'gone'; return null; }",
+  "to": "",
+  "command": [
+   "node",
+   "branches/id-claims.test.js"
+  ],
+  "kills_with": [
+   "IC-TAKEOVER-SUPERSEDED-AFTER-DELETE"
+  ]
  }
 ]

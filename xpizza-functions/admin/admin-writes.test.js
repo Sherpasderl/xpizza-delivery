@@ -1259,17 +1259,22 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     return w;
   };
 
-  await cell('FENCE-STALE-DELETE: a delete that paused before removing its brand, lost its lease, was finished by a resume and saw the brand created AGAIN under the same op id — removes nothing of the new brand; nobody else can take its name (Codex #702 P1-1)', async (L) => {
+  await cell('FENCE-STALE-DELETE: a delete that paused before removing its brand, lost its lease, was finished by a resume and saw its NAME taken by a new brand — removes nothing of the new brand; its own id is retired and cannot be created again (Codex #702 P1-1; B13 S4, Codex #903)', async (L) => {
     const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa Foods');
     w.db.hooks['brands/tb_alfa'] = async () => {   // c1 is about to remove the brand record it observed
       T += S.LEASE_MS + 1;
       must(await resume(w.db, 'tb_alfa'), 'setup — the resume finishes the delete');
       assert.deepStrictEqual([w.db.get('brands/tb_alfa'), bnames(w.db)], [null, []], 'setup — the brand is gone, its name free');
-      await newBrand(w.db, 'tb_alfa', 'Alfa Foods');   // the same brand id, the same creation op id — a new incarnation
+      // the same brand id can never be created again (it is retired on its claim) — not by its own creation op id either
+      assert.deepStrictEqual(await S.createBrandWithDraft(w.db, { brandId: 'tb_alfa', brandName: 'Alfa Foods', input: draftIn('tb_alfa', 'Centro'), opId: 'op_tb_alfa', callerUid: 'tbadmin', now: ++T, clock: () => T }), { ok: false, error: 'id_taken' }, `🔴 ${L}: the deleted brand's id is retired`);
+      rid2 = await newBrand(w.db, 'tb_alfa2', 'Alfa Foods');   // the freed NAME goes to a new brand, under a new id
     };
+    let rid2 = null;
     const stale = await S.deleteBranchDraft(w.db, { rid, brandId: 'tb_alfa', now: ++T, clock: () => T });
     assert.strictEqual(stale.ok, false, `setup — the stale delete does not report success: ${JSON.stringify(stale)}`);
-    assert.deepStrictEqual([w.db.get('brands/tb_alfa/name'), isObjT(w.db.get(`restaurants/${rid}/draft`)), (await checkBrand(w.db, 'tb_alfa', { now: T })).findings], ['Alfa Foods', true, []], `🔴 ${L}: the recreated brand and its draft stand, consistent`);
+    const ret = w.db.get('id_claims/tb_alfa');
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa'), ret && ret.retired, ret && 'op_id' in ret], [null, true, false], `🔴 ${L}: the deleted brand stays deleted, its id retired`);
+    assert.deepStrictEqual([w.db.get('brands/tb_alfa2/name'), isObjT(w.db.get(`restaurants/${rid2}/draft`)), (await checkBrand(w.db, 'tb_alfa2', { now: T })).findings], ['Alfa Foods', true, []], `🔴 ${L}: the new brand of that name and its draft stand, consistent`);
     assert.deepStrictEqual([await brandAs(w.db, 'tb_otra', 'ALFA FOODS'), noStores(w.db)], [{ ok: false, error: 'brand_name_taken' }, [null, null, null]], `🔴 ${L}: another brand cannot take it`);
   });
 
@@ -1769,7 +1774,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual((await checkBrand(w.db, 'tb_orfa', { now: T })).findings, [{ code: 'listed_without_branch', rid }], `🔴 ${L}: the check reports the leftover brand`);
   });
 
-  await cell('STALE-HOLDER-712: Codex #712, the three late writes — a brand rename on a brand deleted and created again (its generation starts over), a materialize whose takeover was refused, a mapping update on an allocation made again. A holder whose clock passed the margin before the write is REFUSED there and the rest of the story ends clean; the one accepted case (frozen AT the write for longer than the whole lease) lands, and the consistency check REPORTS what it leaves', async (L) => {
+  await cell('STALE-HOLDER-712: Codex #712, the three late writes — a brand rename on a brand deleted and created again (since B13 S4 its id is RETIRED: nothing can be created there again, so the late rename finds no brand), a materialize whose takeover was refused, a mapping update on an allocation made again. A holder whose clock passed the margin before the write is REFUSED there and the rest of the story ends clean; the one accepted case (frozen AT the write for longer than the whole lease) lands, and the consistency check REPORTS what it leaves', async (L) => {
     // the number of lease writes `run` makes before its n-th write of `target` (a dry run in its own world)
     const locksBefore = async (build, brand, target, nth = 1) => {
       const w = world(); const run = await build(w); let locks = 0; let seen = 0; let at = null; const push = w.db.writes.push.bind(w.db.writes);
@@ -1780,24 +1785,26 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     const freezeAfterLock = (db, brand, n) => { let c = 0; const push = db.writes.push.bind(db.writes); db.writes.push = (e) => { const r = push(e); if (e[1] === `brand_ops/${brand}` && (c += 1) === n) T += S.MARGIN_MS + 1; return r; }; };
     const findings = async (db, b) => (await checkBrand(db, b, { now: T })).findings;
 
-    // (1) a brand rename; its brand is deleted and created again under the same id
+    // (1) a brand rename; its brand is deleted — and its id is retired: the same id cannot be created again
     {
       const build = async (w) => { await newBrand(w.db, 'tb_gen', 'Alfa'); return () => renameBrandDirect(w.db, 'tb_gen', 'Beta', 'op-gen-000001'); };
       const after = async (w) => {   // the takeover finishes the rename; the founding draft goes with its brand; the same id is created again and staged
         T += S.LEASE_MS + 1;
         must(await resume(w.db, 'tb_gen'), 'setup — the takeover finishes the rename');
         must(await S.deleteBranchDraft(w.db, { rid: Object.keys(w.db.get('brands/tb_gen/locations'))[0], brandId: 'tb_gen', now: ++T, clock: () => T }), 'setup — the draft and its never-opened brand are deleted');
-        return firstStaged(w.db, 'tb_gen', 'Gamma');
+        assert.deepStrictEqual(await S.createBrandWithDraft(w.db, { brandId: 'tb_gen', brandName: 'Gamma', input: draftIn('tb_gen', 'Centro'), opId: 'op_tb_gen', callerUid: 'tbadmin', now: ++T, clock: () => T }), { ok: false, error: 'id_taken' }, `🔴 ${L} (1): the deleted brand's id is retired — never created again`);
+        return w.db.get('id_claims/tb_gen');
       };
       const n = await locksBefore(build, 'tb_gen', 'brands');
       const w = world(); const run = await build(w); freezeAfterLock(w.db, 'tb_gen', n);
-      const refused = await run(); const b0 = w.db.get('brands/tb_gen/name'); const rid = await after(w);
-      assert.deepStrictEqual([refused, b0, w.db.get('brands/tb_gen/name'), w.db.get(`restaurants/${rid}/identity/name`), genOf(w.db, 'tb_gen'), await findings(w.db, 'tb_gen'), w.db.get('brand_ops')],
-        [{ ok: false, error: 'lease_lost' }, 'Alfa', 'Gamma', 'Gamma', 1, [], null], `🔴 ${L} (1): past the margin the rename is refused before its write; the brand created again is untouched`);
-      const v = world(); const stale0 = await build(v); let rid2;
-      v.db.hooks.brands = async () => { rid2 = await after(v); };   // the accepted case: frozen AT the `brands` transaction
-      assert.deepStrictEqual([await stale0(), v.db.get('brands/tb_gen/name'), v.db.get(`restaurants/${rid2}/identity/name`), await findings(v.db, 'tb_gen')], [{ ok: false, error: 'lease_lost' }, 'Beta', 'Gamma', [{ code: 'brand_name_mismatch', rid: rid2 }]],
-        `🔴 ${L} (1): the accepted case lands (the generation started over) — and the check reports the brand / identity name mismatch`);
+      const refused = await run(); const b0 = w.db.get('brands/tb_gen/name'); const ret = await after(w);
+      assert.deepStrictEqual([refused, b0, w.db.get('brands/tb_gen'), ret && ret.retired, w.db.get('brand_ops')],
+        [{ ok: false, error: 'lease_lost' }, 'Alfa', null, true, null], `🔴 ${L} (1): past the margin the rename is refused before its write; the brand is then deleted and its id retired`);
+      const v = world(); const stale0 = await build(v); let ret2;
+      v.db.hooks.brands = async () => { ret2 = await after(v); };   // frozen AT the `brands` transaction: the brand is gone when the write lands
+      const late = await stale0();
+      assert.deepStrictEqual([late.ok, v.db.get('brands/tb_gen'), v.db.get('brands'), v.db.get('id_claims/tb_gen'), v.db.get('brand_ops')], [false, null, null, ret2, null],
+        `🔴 ${L} (1): the late rename finds NO brand and writes nothing — the old accepted case (a brand created again under the same id took the stale name) cannot occur any more (${JSON.stringify(late)})`);
     }
     // (2) a materialize whose audited takeover is swept and refused
     {
