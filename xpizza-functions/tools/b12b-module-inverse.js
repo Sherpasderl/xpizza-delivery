@@ -436,7 +436,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any\n    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,\n    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.\n    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);\n    if (weekendGate.arm) menuArmed = true;\n    if (weekendGate.refuse && (weekendBad.refused || weekendGate.refuse !== 'weekend')) { console.warn(`${weekendBad.refused ? 'weekend_policy_unknown' : 'weekend_classify_failed'}: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }   // Codex #889 (rule 17): a classification that could not be read is UNKNOWN — the retryable 503, never the decline below (the checkout may be live or paid)\n    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
+  "now": "Refusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any\n    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,\n    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.\n    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);\n    if (weekendGate.arm) menuArmed = true;\n    if ((weekendGate.refuse || weekendGate.arm) && ((weekendGate.refuse && weekendBad.refused) || require('./pixelpay-hosted-charge').admissionStanding(clsForMenu) === 'unknown')) { console.warn(`${weekendGate.refuse && weekendBad.refused ? 'weekend_policy_unknown' : 'weekend_classify_unknown'}: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }   // Codex #889 + #890 (rule 17): the decline below needs a POSITIVELY new admission (no order · no attempt referenced · a 'created' attempt past its known expiry and grace). A classification that failed, is malformed, or rests on a missing attempt record or an unrecognised state is UNKNOWN — the retryable 503, never the decline (the checkout may be live or paid)\n    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message",
   "was": "OnlyViolation(body.items, restaurantId, fMs, weekendKeys, pricingTables);   // B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused\n    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }\n    if (weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo están disponibles viernes, sábado y domingo.'",
   "times": 1
  },
@@ -449,6 +449,36 @@ const HUNKS = Object.freeze([
  {
   "file": "menu-pricing.js",
   "now": " weekendRefusal,",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "// Codex #890 P1 (advisor ruling 2026-12-15) — the POSITIVE answer behind a non-retryable decline. `willIssueFreshUrl: true` also covers\n// states where nothing is positively known (a referenced attempt whose record is missing, an unrecognised hosted_state): right for the\n// retryable gates, wrong for the card weekend check's 400. So the classifier REMEMBERS which of its own results are certainly a new\n// admission — no order · no attempt referenced · a 'created' attempt whose KNOWN expiry is past the callback grace — in a module-private\n// set keyed by the result object. Nothing is added to the result (every gate that reads it sees the same bytes), and nothing outside this\n// module can produce a member: a copy, a look-alike or {} is 'unknown'.\nconst FRESH_CERTAIN = new WeakSet();\nconst certainFresh = () => { const r = { willIssueFreshUrl: true }; FRESH_CERTAIN.add(r); return r; };\nconst EXISTING_OUTCOMES = ['already_paid', 'closed', 'conflict', 'in_progress', 'reuse'];\nfunction admissionStanding(cls) {\n  if (!cls || typeof cls !== 'object') return 'unknown';\n  if (cls.willIssueFreshUrl === true) return FRESH_CERTAIN.has(cls) && cls.outcome === undefined ? 'fresh' : 'unknown';\n  return cls.willIssueFreshUrl === false && EXISTING_OUTCOMES.includes(cls.outcome) ? 'existing' : 'unknown';\n}\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "if (!(order && f.ok && f.format === FORMAT_CANONICAL)) return r;\n  const tagged = { ...r, bindingFormat: FORMAT_CANONICAL };\n  if (FRESH_CERTAIN.has(r)) FRESH_CERTAIN.add(tagged);   // the standing travels with the copy\n  return tagged",
+  "was": "return (order && f.ok && f.format === FORMAT_CANONICAL) ? { ...r, bindingFormat: FORMAT_CANONICAL } : r",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "certainFresh();                                 // create — certainly a new admission\n  if (!order.active_attempt_id) return certainFresh();               // install (recovery, fresh URL) — no attempt referenced: certainly new",
+  "was": "{ willIssueFreshUrl: true };                    // create\n  if (!order.active_attempt_id) return { willIssueFreshUrl: true };  // install (recovery, fresh URL)",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "{ const exp = Number(att.hosted_expires_at) || 0; if (exp && now > exp + ROTATE_GRACE_MS) return certainFresh(); }   // a KNOWN expiry past the grace: positively unpayable ⇒ certainly new\n    return { willIssueFreshUrl: true };                              // urless created → rotate (fresh URL); not certain (no known expiry / not expired",
+  "was": "return { willIssueFreshUrl: true };                              // expired/urless created → rotate (fresh URL",
+  "times": 1
+ },
+ {
+  "file": "pixelpay-hosted-charge.js",
+  "now": "admissionStanding, ",
   "was": "",
   "times": 1
  },
@@ -615,7 +645,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
