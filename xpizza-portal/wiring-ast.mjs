@@ -125,6 +125,7 @@ export const ALLOWED_CONSUMERS = new Set([
   // nothing, and writes only `name`) and the pure readers pendingRenames / categoriesUnnamed
   'setCategoryNames', 'pendingRenames', 'categoriesUnnamed',
   'setCategoryAvailability', 'categoryAvailability',   // B12b: the availability setter (sectionOp: sections switch + canEdit) and its pure reader
+  'promotionHold',     // Codex #901: which of «first product» / «Disponibilidad» waits on a stored staged category — a pure reader
   // S4 «Editar producto» — the drawer's working copy (item-edit-logic.js, imported as IE): open SNAPSHOTS the draft (and copies
   // the served reservedNames into its own Set), view is a pure reader, save commits ONLY through editor.js editItem (canEdit-guarded)
   'IE.open', 'IE.view', 'IE.save',

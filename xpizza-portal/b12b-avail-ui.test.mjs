@@ -52,6 +52,32 @@ test('[B12B] 4a — a pending price change: «Cambiar nombre» is unavailable in
   assert.equal(menuItem(p, 'Disponibilidad').disabled, false, 'availability is a section change of its own');
 });
 
+// ── Codex #901 (12-15) — «Disponibilidad» says why it must wait, before the server would refuse ──────────────────────────────────────
+const note = (p) => { const n = menu(p).querySelector('.mk-popnote'); return n ? n.textContent : null; };
+test('[B12B] Codex #901 P3 — a rename pending in this draft: «Disponibilidad» is unavailable and the menu says the name is published first', async () => {
+  const p = await page({ read: ON });
+  await p.signIn(); await pick(p, 'Bebidas');
+  more(p).click(); await settle(5); menuItem(p, 'Cambiar nombre').click(); await settle(5);
+  const input = detail(p).querySelector('.dhead input');
+  p.type(input, 'Tragos y jugos'); await settle(2);
+  [...detail(p).querySelectorAll('.dhead button')].find((b) => b.textContent.trim() === 'Guardar').click(); await settle(10);
+  assert.equal(p.d.getElementById('rbtxt').textContent, '1 cambio sin publicar · nombre de sección', 'premise: the rename is pending');
+  more(p).click(); await settle(5);
+  assert.equal(menuItem(p, 'Disponibilidad').disabled, true, '🔴 unavailable while the rename is pending');
+  assert.equal(note(p), 'Primero publicá el cambio de nombre. Después vas a poder cambiar la disponibilidad.', '🔴 the reason, in the menu');
+  menuItem(p, 'Disponibilidad').click(); await settle(5);
+  assert.equal(sheet(p), null, 'the sheet does not open (never the false «Recargá la página»)');
+});
+test('[B12B] Codex #901 P2 — a SAVED empty category that takes its first product in this draft: «Disponibilidad» waits for that publication', async () => {
+  const p = await page({ read: () => { const r = ON(); const cats = r.source.structure.categories; r.source.structure.staged_categories = [{ id: 'postres', name: 'Postres', after: cats[cats.length - 1].id }]; return r; } });
+  await p.signIn(); await pick(p, 'Postres');
+  [...detail(p).querySelectorAll('.dhead .dright button')].find((b) => b.textContent.trim() === 'Agregar producto').click(); await settle(10);
+  assert.ok(p.src().structure.categories.some((c) => c.id === 'postres'), 'premise: its first product promoted it');
+  more(p).click(); await settle(5);
+  assert.equal(menuItem(p, 'Disponibilidad').disabled, true, '🔴 unavailable: the server writes the stored setting at this promotion');
+  assert.equal(note(p), 'Esta categoría se publica con su primer producto. Después vas a poder cambiar su disponibilidad.', '🔴 the reason, in the menu');
+});
+
 test('[B12B] 4b — «Disponibilidad»: the title, the count, two switches with their hints, the reach line, «Cancelar» · «Guardar»', async () => {
   const p = await page({ read: ON });
   await p.signIn(); await pick(p, 'Bebidas');

@@ -12,11 +12,13 @@ import { createRequire } from 'node:module';
 import { runInThisContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createDraft, draftSource, addCategory, addProduct, setAddition, setCategoryAvailability, categoryAvailability, firstMenuBlock,
-  PUBLISH_BLOCKED_COPY } from './editor.js';
+  PUBLISH_BLOCKED_COPY, moveItem, applyExposureOps, promotionHold } from './editor.js';
 
 process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);   // a test secret, as the server's own suites state it
 const freq = createRequire(new URL('../xpizza-functions/package.json', import.meta.url));
 runInThisContext(readFileSync(new URL('./section-transitions.js', import.meta.url), 'utf8'));
+runInThisContext(readFileSync(new URL('./extras-eligibility.js', import.meta.url), 'utf8'));
+runInThisContext(readFileSync(new URL('./exposure-transitions.js', import.meta.url), 'utf8'));
 const { emptyWorld } = freq('./test/_formless-world');
 const { structureCapabilities } = freq('./catalog/platform-structure');
 
@@ -97,4 +99,82 @@ test('[B12B] a first menu, end to end on the real server: empty → first catego
   assert.deepEqual([has(r2, 'first_publication'), has(r2, 'can_publish'), has(r2, 'publish_blocked')], [false, false, false], '🔴 an ordinary read after the first publication');
   assert.deepEqual(firstMenuBlock(r2, r2.source), { blocked: false, title: '' });
   assert.deepEqual(categoryAvailability(createDraft(clone(r2.source)), id), { pickup_only: false, weekend_only: true }, 'the published category is «Solo fines de semana»');
+});
+
+// ── Codex #901 (12-15) — two flows the server refused, each on the REAL cores ─────────────────────────────────────────────────────────
+// a published one-category menu («Bebidas» · Limonada, Café), written by the real writers
+async function publishedWorld() {
+  const w = await emptyWorld();
+  const g = await w.get(); assert.equal(g.status, 200, show(g));
+  const d = createDraft(clone(g.body.source));
+  assert.equal(addCategory(d, 'Bebidas', {}, ON).ok, true);
+  const id = String(draftSource(d).structure.staged_categories[0].id);
+  addProduct(d, { ref: REF, cat: id }, ON); setAddition(d, REF, 'name', 'Limonada', ON); setAddition(d, REF, 'price', '45', ON);
+  addProduct(d, { ref: 'tmp:b12bf1f1-0002', cat: id }, ON); setAddition(d, 'tmp:b12bf1f1-0002', 'name', 'Café', ON); setAddition(d, 'tmp:b12bf1f1-0002', 'price', '30', ON);
+  const s = await w.save(clone(draftSource(d)), g.body.sourceUpdateTime); assert.equal(s.status, 200, `seed save: ${show(s)}`);
+  const p = await w.publish(s); assert.equal(p.status, 200, `seed publish: ${show(p)}`);
+  return w;
+}
+const readOf = async (w) => { const g = await w.get(); assert.equal(g.status, 200, show(g)); return g.body; };
+
+test('[B12B] Codex #901 P2 — a SAVED empty category: its first product and a «Disponibilidad» change never share a save (the server writes the STORED intent at promotion)', async () => {
+  const w = await publishedWorld();
+  // the empty category «Postres», saved (the review's save) — now a STORED staged entry
+  const r0 = await readOf(w); const d0 = createDraft(clone(r0.source));
+  assert.equal(addCategory(d0, 'Postres', {}, ON).ok, true);
+  const pid = String(draftSource(d0).structure.staged_categories[0].id);
+  const s0 = await w.save(clone(draftSource(d0)), r0.sourceUpdateTime); assert.equal(s0.status, 200, `the staged save: ${show(s0)}`);
+
+  // ORDER A — the reload, its first product, THEN «Solo para recoger»: the editor refuses the change; the draft still saves
+  const r1 = await readOf(w); const dA = createDraft(clone(r1.source));
+  assert.equal(promotionHold(dA, pid), null, 'nothing held before the first product');
+  addProduct(dA, { ref: 'tmp:b12bc901-000a', cat: pid }, ON); setAddition(dA, 'tmp:b12bc901-000a', 'name', 'Flan', ON); setAddition(dA, 'tmp:b12bc901-000a', 'price', '55', ON);
+  assert.ok(draftSource(dA).structure.categories.some((c) => String(c.id) === pid), 'premise: the product promoted «Postres»');
+  assert.equal(promotionHold(dA, pid), 'availability', '🔴 the page reads the hold: «Disponibilidad» waits for this publication');
+  assert.deepEqual(setCategoryAvailability(dA, pid, { pickup_only: true, weekend_only: false }, ON), { ok: false, code: 'promotion_unsaved' }, '🔴 order A: the change is refused, with its own code');
+  assert.deepEqual(setCategoryAvailability(dA, pid, { pickup_only: false, weekend_only: false }, ON), { ok: true }, 'the stored setting itself is still accepted (no change)');
+  const sA = await w.save(clone(draftSource(dA)), r1.sourceUpdateTime);
+  assert.equal(sA.status, 200, `🔴 order A: the draft the editor allows is one the server accepts: ${show(sA)}`);
+
+  // ORDER B — on a fresh world: the setting changed while still empty, THEN its first product: the product is refused until that change is saved
+  const w2 = await publishedWorld();
+  const q0 = await readOf(w2); const e0 = createDraft(clone(q0.source));
+  addCategory(e0, 'Postres', {}, ON);
+  const qid = String(draftSource(e0).structure.staged_categories[0].id);
+  assert.equal((await w2.save(clone(draftSource(e0)), q0.sourceUpdateTime)).status, 200);
+  const q1 = await readOf(w2); const dB = createDraft(clone(q1.source));
+  assert.deepEqual(setCategoryAvailability(dB, qid, { pickup_only: true }, ON), { ok: true }, 'a still-empty category takes the setting (its staged entry)');
+  assert.equal(promotionHold(dB, qid), 'product', '🔴 the page reads the hold: a first product waits for this change');
+  addProduct(dB, { ref: 'tmp:b12bc901-000b', cat: qid }, ON);
+  assert.equal(draftSource(dB).items.some((i) => i && i.ref === 'tmp:b12bc901-000b'), false, '🔴 order B: the first product is not added (it would promote with an unsaved setting)');
+  const sB = await w2.save(clone(draftSource(dB)), q1.sourceUpdateTime);
+  assert.equal(sB.status, 200, `the setting alone saves: ${show(sB)}`);
+  assert.equal((await w2.publish(sB)).status, 200, 'and it publishes alone — what the page\'s line tells the merchant to do');
+  // …and once it is saved (the review's save), the first product goes in and the promoting save carries the list
+  const q2 = await readOf(w2); const dC = createDraft(clone(q2.source));
+  assert.equal(promotionHold(dC, qid), null, 'the saved setting holds nothing');
+  addProduct(dC, { ref: 'tmp:b12bc901-000c', cat: qid }, ON); setAddition(dC, 'tmp:b12bc901-000c', 'name', 'Flan', ON); setAddition(dC, 'tmp:b12bc901-000c', 'price', '55', ON);
+  assert.deepEqual(draftSource(dC).structure.pickup_only_cats, [qid], 'promoted with the stored intent');
+  const sC = await w2.save(clone(draftSource(dC)), q2.sourceUpdateTime);
+  assert.equal(sC.status, 200, `🔴 the promoting save after the setting was saved: ${show(sC)}`);
+});
+
+test('[B12B] Codex #901 P2 — a new category emptied again takes its extras attachment back with it: move in → attach a new group → move out → the save is accepted', async () => {
+  const w = await publishedWorld();
+  const r0 = await readOf(w); const d = createDraft(clone(r0.source));
+  const key = r0.source.items.find((i) => i && i.display && i.display.name === 'Limonada').key;
+  const home = String(r0.source.items.find((i) => i.key === key).display.cat);
+  assert.equal(addCategory(d, 'Postres', {}, ON).ok, true);
+  const pid = String(draftSource(d).structure.staged_categories[0].id);
+  assert.equal(moveItem(d, key, { cat: pid }, ON).ok, true, 'premise: moved in (promotes «Postres»; «Bebidas» is live, so it stays)');
+  const op = { op: 'group.create', group: 'Salsas', extras: [{ ref: 'tmp:b12bc901-00e1', name: 'Caramelo', price: 10 }], attach: { mode: 'cat', cat: pid } };
+  const x = applyExposureOps(d, [op], { extrasCatalog: true });
+  assert.equal(x.ok, true, `premise: the group is created on the new category: ${JSON.stringify(x)}`);
+  assert.ok(((draftSource(d).structure.exposure || {}).category_allow || {})[pid], 'premise: category_allow names the new category');
+  assert.equal(moveItem(d, key, { cat: home }, ON).ok, true, 'moved back: «Postres» is empty again');
+  const st = draftSource(d).structure;
+  assert.ok((st.staged_categories || []).some((c) => String(c.id) === pid), 'premise: back to staged');
+  assert.equal(has((st.exposure || {}).category_allow || {}, pid), false, '🔴 the attachment left with the declaration (a staged category carries none)');
+  const s = await w.save(clone(draftSource(d)), r0.sourceUpdateTime);
+  assert.equal(s.status, 200, `🔴 the save is accepted: ${show(s)}`);
 });

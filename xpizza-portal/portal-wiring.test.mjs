@@ -453,7 +453,7 @@ test('no NON-PRICE mutator ships — the deferred 2b-2c affordances do not exist
     'isNewGroupOption', 'isPublishable', 'itemCategoryProblem', 'itemDescProblem', 'itemNameProblem', 'loadedName', 'mergeDeletionClaim', 'moveItem',
     'optionGroups', 'optionParentId', 'optionPricesEqual', 'origPhotos', 'parsePrice', 'pendingChanges', 'pendingChoices', 'pendingCount',
     'pendingDishExtras', 'pendingPhotos', 'pendingRemovalsOf', 'pendingRenames', 'pendingSections', 'pendingStructure', 'pendingTexts',
-    'productsUsingGroup', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf',
+    'productsUsingGroup', 'promotionHold', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf',
     'renameCategory', 'renameSubcat', 'reorderItems', 'reorderSections', 'reorderSubcats', 'rowId', 'sectionIsNew', 'setAddition',
     'setCategoryAvailability', 'setCategoryNames', 'setChoiceName', 'setChoicePrice', 'setChoiceRecommended', 'setExtraName', 'setExtraPrice',
     'setGroupExtrasNone', 'setGroupLabel', 'setGroupPrice', 'setItemPrice', 'setPhoto', 'setRequiredChoice', 'stagedName', 'tidyItemName',
@@ -1098,7 +1098,7 @@ test('🔴 every shared-state writer in app.js is enumerated and ruled on', () =
     'state.platformPending':     [3, 'guarded', 'Sherpa wrote fields into the draft that live lacks (getEditableCatalog platform_changes_pending) — reset at the start of a load (after the generation capture), set on the load settle path behind the generation check, and set by the reset\u2019s 409 platform_changes_pending behind the same generation + tenant check; it only makes the menu READ-ONLY (the server refuses the reset regardless)'],
     'menulockText':              [3, 'view',    'F-2: the shared header lock\u2019s own line, kept while «Solo lectura mientras Sherpa actualiza» borrows it — declared, captured, restored; presentational'],
     'state.settle':              [3, 'guarded', 'codex build r1 #1/#3 — the post-publish reload is OWED: set on publish success (lock still held), cleared when the fresh source is ADOPTED (which releases the lock) and by the ender; while set, "Listo" is disabled and closeReview refuses'],
-    'state.drawerError':         [6, 'view',    '[1D add-product B: + "Ninguna" clearing it] the field error shown in the add drawer after a refused save — presentational; the server re-checks every save'],
+    'state.drawerError':         [7, 'view',    '[Codex #901: + the «Sección» select\'s hold line] [1D add-product B: + "Ninguna" clearing it] the field error shown in the add drawer after a refused save — presentational; the server re-checks every save'],
     // ── 1D add-product B ──
     // ── S4 «Editar producto» (S2-DESIGN §1.1) — per-load server facts: reset by resetEditFacts inside invalidateReview (the world ends),
     //    set ONLY in applyAddProductFacts on the generation-checked settle paths; the server re-judges every save and publish
@@ -1685,6 +1685,7 @@ const ALLOWED_CONSUMERS = new Set([
   // PLAN-public-menu-display T1 — a section's name: the canEdit-guarded setter and its two pure readers
   'setCategoryNames', 'pendingRenames', 'categoriesUnnamed',
   'setCategoryAvailability', 'categoryAvailability',   // B12b: the availability setter (sectionOp: sections switch + canEdit) and its pure reader
+  'promotionHold',     // Codex #901: which of «first product» / «Disponibilidad» waits on a stored staged category — a pure reader (b12b-first-menu, real server)
   // DISH PHOTOS B — the draft photo map's ONE setter (canEdit-guarded in editor.js; it writes only source.photos, from a pid
   // the server returned or the removed / restored states) and its pure readers
   'setPhoto', 'draftPhotos', 'origPhotos', 'pendingPhotos',

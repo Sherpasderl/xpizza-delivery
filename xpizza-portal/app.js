@@ -13,7 +13,7 @@ import { pendingTexts, loadedName } from './editor.js';   // S4 — the session'
 import { setCategoryNames, pendingRenames, categoriesUnnamed, categoryNameProblem } from './editor.js';
 import { setRequiredChoice, setGroupLabel, setGroupExtrasNone, addChoice, removeChoice, setChoiceName, setChoiceRecommended, setChoicePrice, setGroupPrice, choiceGroup, optionPricesEqual, isNewGroupOption, optionParentId } from './editor.js';
 import { groupByCategory, renderRail, renderDetail, s4Copy, nProd, SECTION_NAME_PROBLEM, SECTION_NAME_MAX } from './render.js';
-import { categoryAvailability, setCategoryAvailability } from './editor.js';
+import { categoryAvailability, promotionHold, setCategoryAvailability } from './editor.js';
 import { addCategory, dropStagedCategory, sectionIsNew, addSubcat, moveItem, pendingSections, reorderSections, reorderSubcats, reorderItems, renameSubcat, stagedName } from './editor.js';   // STRUCTURE S4 (the drawing half)
 import { movedGroups, reviewModel, reviewCtxFromSource, ackSetFrom, renderReview, attestationModel, renderAttestation, canPublish, createPublisher, outcomeFor, renderOutcome, receiptFor, renderReceipt, PUBLISH_ACTIONS } from './review.js';
 import { token } from './auth.js';
@@ -1055,6 +1055,7 @@ function listGroupOf(it) {
 const listIsGroupOption = (it) => !!(it && optionParentId(state.draft, rowId(it)));
 function onAddProduct(catId) {
   if (!state.draft || !canAddTo(catId) || renamesPending()) return;   // R3b: a name change travels alone
+  if (state.sections === true && promotionHold(state.draft, catId) === 'product') { sectionLine = { cat: String(catId), text: AVAIL_HOLD.product }; paint(); return; }   // Codex #901
   const ref = `tmp:${(globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`;
   const cat = categoriesOf().find((c) => c && String(c.id) === String(catId));
   addProduct(state.draft, { ref, cat: catId, subcat: (cat && Array.isArray(cat.subcats) && cat.subcats.length === 1) ? cat.subcats[0] : null }, { sections: state.sections === true });
@@ -1755,7 +1756,7 @@ function itemsDrop(cat, id, idx) {
   const sub = target ? rowSub(target) : rowSub(id);
   if (sub !== rowSub(id)) {
     const m = moveItem(state.draft, id, { cat: String(cat.id), subcat: sub }, S4ON());
-    if (!m.ok) { rowLine(id, m.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : m.code === 'section_empty' ? IE.COPY.cat.section_empty : UNDO_REFUSED); return; }
+    if (!m.ok) { rowLine(id, m.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : m.code === 'section_empty' ? IE.COPY.cat.section_empty : m.code === 'staged_flags_unsaved' ? AVAIL_HOLD.product : UNDO_REFUSED); return; }
   }
   const order = (((draftSource(state.draft) || {}).structure || {}).item_order || []).filter((k) => k !== id);
   const at = before ? order.indexOf(before) : (target ? order.indexOf(target) + 1 : order.length);
@@ -1922,7 +1923,7 @@ function menuMoveTo(key, t) {
   const wasNew = from !== null && isNewSection(from);
   const r = moveItem(state.draft, key, { cat: t.cat, subcat: t.subcat }, S4ON());
   if (!r.ok) {
-    rowLine(key, r.code === 'section_empty' ? IE.COPY.cat.section_empty : r.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : UNDO_REFUSED);
+    rowLine(key, r.code === 'section_empty' ? IE.COPY.cat.section_empty : r.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : r.code === 'staged_flags_unsaved' ? AVAIL_HOLD.product : UNDO_REFUSED);
     return;
   }
   const backToStaged = wasNew && stagedNow().some((c) => String(c.id) === from);
@@ -1961,14 +1962,24 @@ function headMenuOpen(cat, from, rename) {
     pop.append(headRename);
   }
   const headAvail = document.createElement('button'); headAvail.type = 'button'; headAvail.className = 'mk-popi'; headAvail.setAttribute('role', 'menuitem'); headAvail.textContent = 'Disponibilidad';
-  headAvail.addEventListener('click', bound(() => { menuClose(false); availOpen(cat, from); }));
+  const held = availHeldBy(cat.id);   // read at OPEN time, like the rename's rule above
+  if (held) headAvail.disabled = true; else headAvail.addEventListener('click', bound(() => { menuClose(false); availOpen(cat, from); }));
   pop.append(headAvail);
+  if (held) { const note = document.createElement('div'); note.className = 'mk-popnote'; note.textContent = AVAIL_HOLD[held]; pop.append(note); }
   menuShow(key, from, pop, first || headAvail);
 }
 // B12b frame 4b — «Disponibilidad de {categoría}» (#xavail, the S4-A sheet pattern): two switches for the whole category; nothing is
 // written until «Guardar», which goes through setCategoryAvailability (all or nothing, the sections switch)
 let availPick = null;
 const AVAIL_LINE = 'No pudimos aplicar el cambio. Recargá la página.';
+// Codex #901 (12-15) — «Disponibilidad» and a category's first product, said BEFORE the server would refuse (editor.js promotionHold);
+// and a pending rename, which travels alone (R3b)
+const AVAIL_HOLD = {
+  rename: 'Primero publicá el cambio de nombre. Después vas a poder cambiar la disponibilidad.',
+  availability: 'Esta categoría se publica con su primer producto. Después vas a poder cambiar su disponibilidad.',
+  product: 'Cambiaste la disponibilidad de esta categoría. Publicá ese cambio primero y después le agregás productos.',
+};
+const availHeldBy = (catId) => (renamesPending() ? 'rename' : (state.draft && promotionHold(state.draft, catId) === 'availability' ? 'availability' : null));
 function availKey(e) {
   if (!availPick) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); availClose(true); return; }
@@ -2027,7 +2038,7 @@ function availSave() {
   const p = availPick;
   if (!p) return;
   const r = setCategoryAvailability(state.draft, p.cat.id, { pickup_only: p.pickup, weekend_only: p.weekend }, S4ON());
-  if (!r.ok) { p.line = AVAIL_LINE; availPaint('av:save'); return; }
+  if (!r.ok) { p.line = r.code === 'promotion_unsaved' ? AVAIL_HOLD.availability : AVAIL_LINE; availPaint('av:save'); return; }
   availClose(false);
   repaintFromDraft();
   const m = $('detail').querySelector('.dhead button.mk-hmore'); if (m) m.focus();
@@ -3450,7 +3461,8 @@ function renderAddDrawer(d, it, keepScroll) {
     o.value = catId; o.selected = catId === disp.cat;
     sec.append(o);
   }
-  sec.addEventListener('change', bound(() => { setAddition(state.draft, id, 'cat', sec.value, { sections: state.sections === true }); state.selectedCat = sec.value; after(); renderDrawer(); holdDrawerForRename(); }));
+  sec.addEventListener('change', bound(() => { if (state.sections === true && promotionHold(state.draft, sec.value) === 'product') { state.drawerError = { target: id, field: 'cat', message: AVAIL_HOLD.product }; renderDrawer(); return; }   // Codex #901
+    setAddition(state.draft, id, 'cat', sec.value, { sections: state.sections === true }); state.selectedCat = sec.value; after(); renderDrawer(); holdDrawerForRename(); }));
   row2.append(field('Sección', sec, 'cat'));
   const prf = mk('div', 'fld pr');
   prf.append(mk('label', null, 'Precio'), mk('span', 'cur2', 'L'));
