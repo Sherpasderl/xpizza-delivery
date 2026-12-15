@@ -1288,7 +1288,7 @@
   },
   {
    "id": "xpizza-functions/branches/branch-store.js#setBranchActive>anon#status#0",
-   "line": 1124,
+   "line": 1126,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -67412,7 +67412,7 @@
    "file": "xpizza-functions/access/invites.js",
    "fn": "<top>",
    "key": "normEmail",
-   "line": 278,
+   "line": 289,
    "how": "object-key",
    "exempt": true
   },
@@ -68110,12 +68110,12 @@
   },
   {
    "key": "xpizza-functions/access/invites.js:acceptInvite>anon:Date.now()",
-   "line": 175,
+   "line": 186,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/access/invites.js:invitePreview>anon:Date.now()",
-   "line": 251,
+   "line": 262,
    "class": "business-sample"
   },
   {
@@ -68205,12 +68205,12 @@
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:deleteBranchDraft:Date.now()",
-   "line": 951,
+   "line": 953,
    "class": "business-sample"
   },
   {
    "key": "xpizza-functions/branches/branch-store.js:enrichLegacyIdentity:Date.now()",
-   "line": 1084,
+   "line": 1086,
    "class": "business-sample"
   },
   {
