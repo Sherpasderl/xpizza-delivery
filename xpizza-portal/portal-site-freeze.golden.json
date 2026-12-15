@@ -20,6 +20,7 @@
   "auth-errors.test.mjs",
   "auth.js",
   "availability.js",
+  "b12b-avail-ui.test.mjs",
   "b12b-availability.test.mjs",
   "b12b-empty-ui.test.mjs",
   "b12b-empty.test.mjs",
@@ -281,8 +282,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "a7a03e69421aa4d5a6a11964867ad029025488198d5694cafa98a63551ea9791",
-   "bytes": 343411
+   "sha256": "d3c33873b52d10accd7920f1d8961172cd91381550de1a80c49d292b1ad70916",
+   "bytes": 343412
   }
  },
  "diff_aid": {
@@ -4065,6 +4066,12 @@
    ],
    [
     "",
+    ".mk-avreach",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".mk-catnote",
     "color",
     "var(--mute2)"
@@ -5970,12 +5977,6 @@
     ".modal",
     "background",
     "var(--card)"
-   ],
-   [
-    "",
-    ".modal.mk-avail .mk-sub",
-    "color",
-    "var(--mute)"
    ],
    [
     "",
@@ -9816,12 +9817,6 @@
     ".rs .rs-tog.rs-togon",
     "background",
     "var(--green)"
-   ],
-   [
-    "",
-    ".rtext .tag.mk-ctag,.dhead .tag.mk-ctag",
-    "color",
-    "var(--sky-text)"
    ],
    [
     "",

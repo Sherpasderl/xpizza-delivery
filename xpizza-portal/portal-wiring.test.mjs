@@ -1262,6 +1262,7 @@ const WRITERS = ['setItemPrice', 'setExtraPrice', 'setExtraName', 'reviewDeletio
                  'setCategoryNames', 'renameStart', 'renameSave', 'renameCancel',
                  'createSection',   // STRUCTURE S4 (frame E): «Crear» — addCategory (sections switch), then the new section selected
                  'subCreate',       // S4-A / S4-B: «Crear subcategoría» — addSubcat (sections switch)
+                 'availSave',       // B12b frame 4b: «Guardar» — setCategoryAvailability (sections switch, all or nothing)
                  'menuMoveTo',      // E2: «Mover a…» — moveItem (sections switch; 3(a) un-promotes a draft-only section)
                  'sectionsReorder', 'sectionsMove', 'sectionsDrop',   // frame E: the sections' order — reorderSections (sections switch)
                  'subsWrite', 'subsMove', 'subsDrop', 'subRenameSave', 'itemsOrder', 'itemsMove', 'itemsDrop',   // frame E: subsections / dishes (sections switch)
@@ -1433,7 +1434,13 @@ const LISTENERS = {
   "subMark::change":              ['bound', [], 'S4-B \u2014 one product\u2019s mark, in the sheet\u2019s state; the sheet repaints'],
   "subCancel::click":             ['bound', [], 'S4-A \u2014 «Cancelar»: the sheet closes; nothing written'],
   "subGo::click":                 ['bound', ['subCreate'], 'S4-A \u2014 «Crear subcategoría»: addSubcat (sections switch, all or nothing); the list repaints'],
+  "headRename::click":            ['bound', ['renameStart'], 'B12b 4a \u2014 the header menu\u2019s «Cambiar nombre»: the approved rename starts (view state)'],
+  "headAvail::click":             ['bound', [], 'B12b 4a \u2014 the header menu\u2019s «Disponibilidad»: the sheet opens; nothing written'],
+  "avTog::click":                 ['bound', [], 'B12b 4b \u2014 one switch, in the sheet\u2019s state; the sheet repaints; nothing written'],
+  "avCancel::click":              ['bound', [], 'B12b 4b \u2014 «Cancelar»: the sheet closes; nothing written'],
+  "avSave::click":                ['bound', ['availSave'], 'B12b 4b \u2014 «Guardar»: setCategoryAvailability (sections switch, all or nothing); the list repaints'],
   "$('xsubcat')::click":          ['view', ['subScrim'], 'S4-A \u2014 the backdrop cancels the sheet: it closes, nothing written'],
+  "$('xavail')::click":           ['view', ['availScrim'], 'B12b 4b \u2014 the backdrop cancels the sheet: it closes, nothing written'],
   "menuMove::click":              ['bound', ['menuMoveTo'], 'E2 \u2014 «Mover a…» one entry: moveItem (sections switch, all or nothing); a refusal is its line under the row'],
   "menuRemove::click":            ['bound', [], 'E2 \u2014 «Quitar del menú» from the row menu: the approved R2 confirm (its «Quitar» is confirmRemoveProduct), or the 3(b) line; the press writes nothing'],
   "document::click":              ['view', ['menuOutside'], 'E2 \u2014 while a row menu is open only (added on open, removed on close): a press outside closes it; nothing is written'],
@@ -1677,6 +1684,7 @@ const ALLOWED_CONSUMERS = new Set([
   'choiceGroup', 'optionPricesEqual', 'isNewGroupOption', 'optionParentId',
   // PLAN-public-menu-display T1 — a section's name: the canEdit-guarded setter and its two pure readers
   'setCategoryNames', 'pendingRenames', 'categoriesUnnamed',
+  'setCategoryAvailability', 'categoryAvailability',   // B12b: the availability setter (sectionOp: sections switch + canEdit) and its pure reader
   // DISH PHOTOS B — the draft photo map's ONE setter (canEdit-guarded in editor.js; it writes only source.photos, from a pid
   // the server returned or the removed / restored states) and its pure readers
   'setPhoto', 'draftPhotos', 'origPhotos', 'pendingPhotos',

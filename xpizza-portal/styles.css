@@ -910,11 +910,11 @@
   .modal.mk-avail .availbox{gap:16px}
   .modal.mk-avail .albl{min-width:0}
   .modal.mk-avail .albl span{display:block;margin-top:2px;line-height:1.4}
-  .modal.mk-avail .mk-sub{margin:6px 2px 0;font-size:12.5px;color:var(--mute);line-height:1.5;text-wrap:balance}
+  .mk-avreach{margin:6px 2px 0;font-size:12.5px;color:var(--mute);line-height:1.5;text-wrap:balance}
   /* B12b frame 5 — a quiet pastel tag per active setting (the base .tag = sky, owner 11-12; no amber) */
   .mk-ctags{display:flex;flex-wrap:wrap;gap:5px}
   .rtext .mk-ctags{margin-top:6px}
-  .rtext .tag.mk-ctag,.dhead .tag.mk-ctag{margin:0;font-size:11px;line-height:1.5;padding:1px 7px;color:var(--sky-text);vertical-align:0}
+  .rtext .tag.mk-ctag,.dhead .tag.mk-ctag{margin:0;font-size:11px;line-height:1.5;padding:1px 7px;vertical-align:0}   /* the base .tag's sky colour */
   .dhead .mk-dname{display:flex;flex-direction:column;gap:7px;min-width:0}
   .dhead .mk-dline{display:flex;align-items:center;gap:12px}
   @media(max-width:560px){.dhead .mk-hmore{order:0;margin-left:auto}.modal.mk-avail .mt{text-wrap:balance}.modal.mk-avail .mf .btn{flex:1;justify-content:center}}

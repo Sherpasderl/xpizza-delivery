@@ -1949,16 +1949,18 @@ function headMenuOpen(cat, from, rename) {
   const key = `cat::${cat.id}`;
   if (rowMenu) { const same = rowMenu.key === key; menuClose(false); if (same) return; }
   const pop = document.createElement('div'); pop.className = 'mk-pop'; pop.setAttribute('role', 'menu');
-  const item = (text, on, disabled) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'mk-popi'; b.setAttribute('role', 'menuitem'); b.textContent = text;
-    if (disabled) b.disabled = true; else b.addEventListener('click', bound(() => { menuClose(false); on(); }));
-    pop.append(b); return b;
-  };
   let first = null;
-  // read at OPEN time: a price typed since the last paint holds the rename too (the header is not repainted under the caret)
-  if (rename) { const r = item('Cambiar nombre', () => rename.onStart(), rename.mode === 'blocked' || (!renamesPending() && othersPending())); if (!r.disabled) first = r; }
-  const av = item('Disponibilidad', () => availOpen(cat, from), false);
-  menuShow(key, from, pop, first || av);
+  if (rename) {
+    const headRename = document.createElement('button'); headRename.type = 'button'; headRename.className = 'mk-popi'; headRename.setAttribute('role', 'menuitem'); headRename.textContent = 'Cambiar nombre';
+    // read at OPEN time: a price typed since the last paint holds the rename too (the header is not repainted under the caret)
+    if (rename.mode === 'blocked' || (!renamesPending() && othersPending())) headRename.disabled = true;
+    else { headRename.addEventListener('click', bound(() => { menuClose(false); renameStart(cat.id); })); first = headRename; }
+    pop.append(headRename);
+  }
+  const headAvail = document.createElement('button'); headAvail.type = 'button'; headAvail.className = 'mk-popi'; headAvail.setAttribute('role', 'menuitem'); headAvail.textContent = 'Disponibilidad';
+  headAvail.addEventListener('click', bound(() => { menuClose(false); availOpen(cat, from); }));
+  pop.append(headAvail);
+  menuShow(key, from, pop, first || headAvail);
 }
 // B12b frame 4b — «Disponibilidad de {categoría}» (#xavail, the S4-A sheet pattern): two switches for the whole category; nothing is
 // written until «Guardar», which goes through setCategoryAvailability (all or nothing, the sections switch)
@@ -1999,22 +2001,22 @@ function availPaint(focusK) {
   const row = (field, label, hint, k) => {
     const box = mk('div', 'availbox'); const l = mk('div', 'albl'); l.append(mk('b', null, label), mk('span', null, hint));
     const on = p[field] === true;
-    const tg = document.createElement('button'); tg.type = 'button'; tg.className = on ? 'tog' : 'tog off'; tg.dataset.k = k;
-    tg.setAttribute('role', 'switch'); tg.setAttribute('aria-checked', String(on)); tg.setAttribute('aria-label', label);
-    tg.append(document.createElement('i'));
-    tg.addEventListener('click', bound(() => { p[field] = !p[field]; p.line = null; availPaint(k); }));
-    box.append(l, tg); mb.append(box);
+    const avTog = document.createElement('button'); avTog.type = 'button'; avTog.className = 'tog'; if (!on) avTog.classList.add('off'); avTog.dataset.k = k;
+    avTog.setAttribute('role', 'switch'); avTog.setAttribute('aria-checked', String(on)); avTog.setAttribute('aria-label', label);
+    avTog.append(document.createElement('i'));
+    avTog.addEventListener('click', bound(() => { p[field] = !p[field]; p.line = null; availPaint(k); }));
+    box.append(l, avTog); mb.append(box);
   };
   row('pickup', 'Solo para recoger', 'No se ofrece a domicilio.', 'av:pickup');
   row('weekend', 'Solo fines de semana', 'Se vende viernes, sábado y domingo.', 'av:weekend');
-  mb.append(mk('p', 'mk-sub', p.n === 1 ? `Aplica a 1 producto de ${name}, y a los que agregues después.` : `Aplica a los ${p.n} productos de ${name}, y a los que agregues después.`));
+  mb.append(mk('p', 'mk-avreach', p.n === 1 ? `Aplica a 1 producto de ${name}, y a los que agregues después.` : `Aplica a los ${p.n} productos de ${name}, y a los que agregues después.`));
   if (p.line) { const l = mk('div', 'ferr mk-ferr', p.line); l.setAttribute('role', 'alert'); mb.append(l); }
   const mf = mk('div', 'mf');
-  const cancel = mk('button', 'btn ghost', 'Cancelar'); cancel.type = 'button'; cancel.dataset.k = 'av:cancel';
-  cancel.addEventListener('click', bound(() => availClose(true)));
-  const save = mk('button', 'btn accent', 'Guardar'); save.type = 'button'; save.dataset.k = 'av:save';
-  save.addEventListener('click', bound(availSave));
-  mf.append(cancel, save);
+  const avCancel = document.createElement('button'); avCancel.className = 'btn ghost'; avCancel.type = 'button'; avCancel.textContent = 'Cancelar'; avCancel.dataset.k = 'av:cancel';
+  avCancel.addEventListener('click', bound(() => availClose(true)));
+  const avSave = document.createElement('button'); avSave.className = 'btn accent'; avSave.type = 'button'; avSave.textContent = 'Guardar'; avSave.dataset.k = 'av:save';
+  avSave.addEventListener('click', bound(availSave));
+  mf.append(avCancel, avSave);
   modal.replaceChildren(mh, mb, mf);
   const f = focusK && modal.querySelector(`[data-k="${focusK}"]`); if (f) f.focus();
 }

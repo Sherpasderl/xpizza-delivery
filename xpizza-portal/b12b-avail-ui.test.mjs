@@ -65,7 +65,7 @@ test('[B12B] 4b — «Disponibilidad»: the title, the count, two switches with 
   for (const l of ['Solo para recoger', 'Solo fines de semana']) {
     assert.equal(sw(p, l).getAttribute('role'), 'switch'); assert.equal(sw(p, l).getAttribute('aria-checked'), 'false', `${l}: off today`);
   }
-  assert.equal(sheet(p).querySelector('.mk-sub').textContent, n === 1 ? 'Aplica a 1 producto de Bebidas, y a los que agregues después.' : `Aplica a los ${n} productos de Bebidas, y a los que agregues después.`);
+  assert.equal(sheet(p).querySelector('.mk-avreach').textContent, n === 1 ? 'Aplica a 1 producto de Bebidas, y a los que agregues después.' : `Aplica a los ${n} productos de Bebidas, y a los que agregues después.`);
   assert.deepEqual([...sheet(p).querySelectorAll('.mf button')].map((x) => x.textContent), ['Cancelar', 'Guardar']);
   assert.equal(p.d.activeElement, sw(p, 'Solo para recoger'), 'focus on the first switch');
 });
@@ -80,8 +80,8 @@ test('[B12B] 4b → 5 — both on + «Guardar»: the id joins both lists; the sh
   assert.equal((p.src().structure.pickup_only_cats || []).includes(id), false, 'a switch alone writes nothing');
   sBtn(p, 'Guardar').click(); await settle(10);
   assert.equal(sheet(p), null, 'the sheet closed');
-  assert.ok(p.src().structure.pickup_only_cats.includes(id), '🔴 pickup_only_cats');
-  assert.ok(p.src().structure.weekend_only_cats.includes(id), '🔴 weekend_only_cats');
+  assert.ok((p.src().structure.pickup_only_cats || []).includes(id), '🔴 pickup_only_cats');
+  assert.ok((p.src().structure.weekend_only_cats || []).includes(id), '🔴 weekend_only_cats');
   assert.deepEqual(tagsIn(railItem(p, 'Bebidas')), ['Solo para recoger', 'Fin de semana'], '🔴 frame 5: the rail');
   assert.deepEqual(tagsIn(detail(p).querySelector('.dhead')), ['Solo para recoger', 'Fin de semana'], '🔴 frame 5: the header');
   more(p).click(); await settle(5); menuItem(p, 'Disponibilidad').click(); await settle(5);
