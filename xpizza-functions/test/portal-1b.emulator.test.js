@@ -128,7 +128,8 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   // ── P2 E8 from the portal ──
   {
     assert.strictEqual((await S.materializeBranch(db, { rid: 'marca_s_centro', token: await draftTokenOf(db, 'marca_s_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: Date.now(), callId: 'materialize_p1b' })).ok, true);
-    await db.ref('menus/marca_s').set({ published: true });
+    // B12b: «menú publicado» is read from the publication — the brand's first menu, published by the real writers (never a hand-written node)
+    await require('./_formless-world').publishFirstMenu({ fs: require('firebase-admin/firestore').getFirestore(), rtdb: db, loc: 'marca_s_centro', catalogId: 'marca_s', uid: OWNER });
     assert.ok((await S.activateBrand(db, { brandId: 'marca_s', open: [], now: Date.now(), readers: {} })).ok);
     class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
     const hdeps = () => ({ db, adminAuth: getAuth(), resolveBrand, HttpsError, now: () => Date.now(), timestamp: () => ServerValue.TIMESTAMP,

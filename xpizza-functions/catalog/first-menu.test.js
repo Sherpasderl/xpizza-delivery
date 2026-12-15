@@ -15,6 +15,7 @@
 //   FM-FENCE         a first publication landing between an authoring save's read and its commit ⇒ that save writes nothing (stale_edit)
 //   FM-CONTENTION    a held publication lease ⇒ 409 publish_in_progress, retryable, Retry-After 2, nothing written — first menu or live
 //   FM-READINESS     «menú publicado» is READ from the publication (the one verdict): false before, true after; equal to today's answer for the founders
+//   FM-READINESS-FOUNDERS  the form-seeded restaurants, real shape: the old reader (menus/{brand}) == the new reader == true
 //   FM-AFTER         after it the catalog is an ordinary one: the per-publication budgets apply, the read drops the three fields, the marker stays
 // The sections switch is stated here until this slice's last commit turns it on in platform-structure.js.
 // Run: node catalog/first-menu.test.js
@@ -60,6 +61,23 @@ async function contention(w, saved, what) {
 }
 
 (async () => {
+  // FM-READINESS-FOUNDERS (advisor 2026-12-14; rule 27): on the two form-seeded restaurants' REAL shape — the shipped source, published by
+  // the real publication, then edited and published through the portal's path (which writes the kitchen list as production does) — the
+  // OLD reader (branch-store's default: the kitchen-list node menus/{brand}) and the NEW reader (the publication and its pair) give the
+  // SAME answer, true. So nothing that is live today reads differently.
+  for (const rid of require('../tools/seed-source-store').seededRestaurantIds().slice().sort()) {
+    const w = await founderWorld(rid);
+    assert.strictEqual(await RR.menuPublished(w.fs, w.rtdb, w.rid), true, `🔴 FM-READINESS-FOUNDERS ${rid}: the seeded publication reads published through the new reader`);
+    const e = await saveEdit(w, (s) => { const it = s.items.find((i) => typeof i.key === 'string' && typeof i.price === 'number'); it.price += 5; it.display.price = it.price; });
+    assert.strictEqual(e.s.status, 200, `setup ${rid}: a price edit saved — ${show(e.s)}`);
+    const p = await w.publish(e.s);
+    assert.strictEqual(p.status, 200, `setup ${rid}: published through the portal's path — ${show(p)}`);
+    assert.ok((await w.rtdb.ref(`menus/${w.rid}`).once('value')).val() != null, `premise ${rid}: the publication wrote the kitchen list (the old reader's node), by production's own writer`);
+    const oldFact = (await S.readinessFacts(w.rtdb, w.loc, w.rid, {}, [], {})).menuPublished;
+    const newFact = (await factsOf(w)).menuPublished;
+    assert.deepStrictEqual([oldFact, newFact], [true, true], `🔴 FM-READINESS-FOUNDERS ${rid}: the old reader and the new reader both say published`);
+  }
+  ok('«menú publicado» on the form-seeded restaurants: the old reader (kitchen list) and the new reader (the publication) agree — true');
   {
     const w = await emptyWorld();
     const stored0 = await w.stored();

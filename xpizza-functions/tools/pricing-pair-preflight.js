@@ -5,6 +5,7 @@
 //
 //   node tools/pricing-pair-preflight.js --project xpizza-delivery --gate populate     (before the populate tool)
 //   node tools/pricing-pair-preflight.js --project xpizza-delivery --gate flip         (the datastore gate for commit B)
+//   node tools/pricing-pair-preflight.js --project xpizza-delivery --gate readiness    (B12b: before the release that reads «menú publicado» from the publication)
 //
 // For every restaurant profile it reads: the profile, the menu source, the ACTIVE version record, the active snapshot document
 // and the realtime mirror — and says, for each, whether the pair (key_mode + extras_model) and the weekend policy are there.
@@ -13,6 +14,12 @@
 //   --gate flip       passes when every ACTIVE restaurant's active version, snapshot AND mirror each carry a valid pair and a
 //                     well-formed weekend policy, all three agreeing (the same pair, the same policy KEYS). The pair is read
 //                     from the version only — a profile never supplies one.
+//   --gate readiness  B12b. Branch readiness now reads «menú publicado» from the publication and its pair, no longer from the
+//                     kitchen-list node menus/{id}. Two COUNTS, both of which must be 0 (ids and counts only are printed):
+//                       · menu but no publication — an id that has a kitchen-list node and NO active version;
+//                       · active version without a full pair — an active version whose record, snapshot and mirror do not all
+//                         carry the agreeing pair and weekend policy (the same verdict the reader uses).
+//                     Every catalog is counted, active or not: readiness is asked when a branch is OPENED.
 // «The pair equals what prices the restaurant today» is NOT checked by this revision: since the flip there is no code rule to
 // compare with (pricing reads the pair it is given). That comparison is a mandatory runbook step run from the revision that
 // still holds the code rule, BEFORE this revision is deployed (advisor 2026-12-08). This tool reads no code literal.
@@ -40,7 +47,7 @@ function assess(rid, { profile, source, record, snapshot, mirror, activeVersionI
 }
 
 async function run({ fs, rtdb, gate }) {
-  if (gate !== 'populate' && gate !== 'flip') return { ok: false, refused: 'bad_arguments', detail: '--gate is populate | flip' };
+  if (gate !== 'populate' && gate !== 'flip' && gate !== 'readiness') return { ok: false, refused: 'bad_arguments', detail: '--gate is populate | flip | readiness' };
   const profiles = await fs.collection('restaurants').get();
   const rows = [];
   for (const d of profiles.docs) {
@@ -51,6 +58,15 @@ async function run({ fs, rtdb, gate }) {
     const recSnap = activeVersionId ? await fs.collection('restaurants').doc(rid).collection('versions').doc(activeVersionId).get() : null;
     rows.push(assess(rid, { profile, source: srcSnap.exists ? srcSnap.data() : null, record: recSnap && recSnap.exists ? recSnap.data() : null,
       snapshot: snapSnap.exists ? snapSnap.data() : null, mirror: mirrorSnap.val(), activeVersionId }));
+  }
+  if (gate === 'readiness') {
+    const menus = (await rtdb.ref('menus').once('value')).val(); const listed = isObj(menus) ? Object.keys(menus).filter((k) => k !== '_meta' && menus[k] != null) : [];
+    const byRid = new Map(rows.map((r) => [r.rid, r]));
+    const versionOf = async (rid) => { if (byRid.has(rid)) return byRid.get(rid).has_version; const p = await activePointerRef(fs, rid).get(); return p.exists && ((p.data() || {}).version || null) != null; };
+    const menuNoPublication = []; for (const rid of listed.sort()) if (!(await versionOf(rid))) menuNoPublication.push(rid);
+    const versionNoPair = rows.filter((r) => r.has_version && !r.gate_flip).map((r) => r.rid).sort();
+    return { ok: true, gate, rows, catalogs: rows.length, kitchen_lists: listed.length, menu_without_publication: menuNoPublication, version_without_pair: versionNoPair,
+      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };
   }
   const active = rows.filter((r) => r.active);
   const failing = active.filter((r) => !(gate === 'populate' ? r.gate_populate : r.gate_flip)).map((r) => r.rid);
@@ -80,6 +96,12 @@ if (require.main === module) {
     .then((r) => {
       if (!r.ok) { console.error(`pricing-pair-preflight: REFUSED — ${r.refused}: ${r.detail}`); process.exit(2); }
       for (const row of r.rows) console.log(describe(row));
+      if (r.gate === 'readiness') {
+        console.log(`\nmenu but no publication: ${r.menu_without_publication.length}${r.menu_without_publication.length ? ` — ${r.menu_without_publication.join(', ')}` : ''}`);
+        console.log(`active version without a full pair: ${r.version_without_pair.length}${r.version_without_pair.length ? ` — ${r.version_without_pair.join(', ')}` : ''}`);
+        console.log(`pricing-pair-preflight: gate «readiness» ${r.pass ? 'PASSES' : 'DOES NOT PASS — the release STOPS'} — ${r.catalogs} catalog(s), ${r.kitchen_lists} kitchen list(s)`);
+        process.exit(r.pass ? 0 : 3);
+      }
       console.log(`\npricing-pair-preflight: gate «${r.gate}» ${r.pass ? 'PASSES' : 'DOES NOT PASS'} — ${r.active} active restaurant(s)${r.failing.length ? `; failing: ${r.failing.join(', ')}` : ''}`);
       process.exit(r.pass ? 0 : 3);
     })

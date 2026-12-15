@@ -159,6 +159,26 @@ const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandid
     assert.ok(/x_pizza {2}active yes {2}resolves version$/m.test(text) && !/today/.test(text) && /mirror {4}pair yes policy yes \(\d+ keys\)/.test(text), `🔴 PF-OUTPUT: ${text.split('\n')[0]}`);
     ok('the output is ids, field names, yes / no and counts only');
   }
+  // ── B12b: --gate readiness — the two counts the release needs at 0 ──
+  {
+    const W = require('../test/_formless-world');
+    const w = await W.emptyWorld();
+    const g = () => PF.run({ fs: w.fs, rtdb: w.rtdb, gate: 'readiness' });
+    const r0 = await g();
+    assert.deepStrictEqual([r0.pass, r0.menu_without_publication, r0.version_without_pair], [true, [], []], '🔴 PF-READY-CLEAN: a catalog with no kitchen list and no version counts in neither');
+    await w.rtdb.ref(`menus/${w.rid}`).set({ v: 1 });   // the anomaly itself: a kitchen-list node no publication stands behind (no real writer produces it)
+    const r1 = await g();
+    assert.deepStrictEqual([r1.pass, r1.menu_without_publication, r1.version_without_pair], [false, [w.rid], []], '🔴 PF-READY-MENU: a kitchen list with no active version is counted and stops the gate');
+    await w.rtdb.ref(`menus/${w.rid}`).remove();
+    await W.publishFirstMenu({ fs: w.fs, rtdb: w.rtdb, loc: w.loc, catalogId: w.rid, uid: W.OWNER });
+    const r2 = await g();
+    assert.ok((await w.rtdb.ref(`menus/${w.rid}`).once('value')).val() != null, 'premise: the real publication wrote the kitchen list');
+    assert.deepStrictEqual([r2.pass, r2.menu_without_publication, r2.version_without_pair], [true, [], []], '🔴 PF-READY-PUBLISHED: a real publication (version, snapshot, mirror, kitchen list) passes');
+    await w.rtdb.ref(`catalog_snapshot/${w.rid}`).remove();
+    const r3 = await g();
+    assert.deepStrictEqual([r3.pass, r3.menu_without_publication, r3.version_without_pair], [false, [], [w.rid]], '🔴 PF-READY-PAIR: an active version whose mirror is gone is counted and stops the gate');
+    ok('--gate readiness: «menu but no publication» and «active version without a full pair» are each counted; both 0 passes');
+  }
   FINISHED = true;
   console.log(`\npricing-pair-preflight: OK (${n})`);
 })().catch((e) => { console.error('pricing-pair-preflight FAILED:', e && (e.stack || e.message)); process.exit(1); });

@@ -108,4 +108,22 @@ async function founderWorld(rid) {
   return { fs, rtdb, ...handleOf({ fs, rtdb, loc: rid, catalogId: rid, uid }), built, rid, loc: rid };
 }
 
-module.exports = { formlessWorld, founderWorld, emptyWorld, BRAND, LOC, OWNER, clone, quiet };
+// B12b — A BRAND'S FIRST MENU, PUBLISHED BY THE REAL WRITERS, on any pair of stores (the fakes above or the emulators): the ONE creation
+// step (createBrandCatalog; a catalog that already exists is left as it is), then the editor's own path as `uid` at the branch `loc` —
+// read → stage one section → promote it with one product → save → publish. For suites that need «a published menu» as a fact of the
+// world (branch readiness): a kitchen-list node written by hand is a shape no real writer produces.
+async function publishFirstMenu({ fs, rtdb, loc, catalogId, uid }) {
+  process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);   // a test secret, as the unit suites state it (the save signs its review token)
+  const made = await BC.createBrandCatalog(fs, catalogId);
+  assert.ok(made && made.ok === true, `first menu — the catalog of ${catalogId}: ${JSON.stringify(made)}`);
+  const h = handleOf({ fs, rtdb, loc, catalogId, uid });
+  const step = async (mutate) => { const g = await h.get(); assert.strictEqual(g.status, 200, `first menu — the read: ${g.status} ${JSON.stringify(g.body).slice(0, 200)}`); const src = clone(g.body.source); mutate(src); const s = await h.save(src, g.body.sourceUpdateTime); assert.strictEqual(s.status, 200, `first menu — the save: ${s.status} ${JSON.stringify(s.body).slice(0, 200)}`); return s; };
+  await step((s) => { s.structure.staged_categories = [{ id: 'platos', name: 'Platos', after: null }]; });
+  const saved = await step((s) => { const e = s.structure.staged_categories[0]; s.structure.categories = [...s.structure.categories, { id: e.id, name: e.name }]; delete s.structure.staged_categories;
+    const r = 'tmp:b12bfeed-0001'; s.items.push({ ref: r, price: 120, display: { cat: e.id, name: 'Plato de la casa', price: 120, desc: 'nuevo' } }); s.structure.item_order.push(r); });
+  const p = await h.publish(saved);
+  assert.deepStrictEqual([p.status, p.body && p.body.first_publication], [200, true], `first menu — the publication: ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);
+  return p.body;
+}
+
+module.exports = { formlessWorld, founderWorld, emptyWorld, publishFirstMenu, BRAND, LOC, OWNER, clone, quiet };

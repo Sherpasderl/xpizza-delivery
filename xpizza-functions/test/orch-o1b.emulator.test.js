@@ -158,7 +158,8 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
 
   // ── C4 E8: gaps → fixed → activate → deactivate → reactivate; R-LEGACY ──
   {
-    await db.ref('menus/tb_nuevo').set({ published: true });
+    // B12b: «menú publicado» is read from the publication — the brand's first menu, published by the real writers (never a hand-written node)
+    await require('./_formless-world').publishFirstMenu({ fs: require('firebase-admin/firestore').getFirestore(), rtdb: db, loc: 'tb_nuevo_centro', catalogId: 'tb_nuevo', uid: OWNER });
     assert.ok((await S.activateBrand(db, { brandId: 'tb_nuevo', open: [], now: Date.now(), readers: {} })).ok, 'Sherpa takes the NEW brand off → on (no branch opened)');
     await db.ref('restaurants/tb_nuevo_centro/identity/prep_default_min').set(3);
     const v = await val('restaurants/tb_nuevo_centro/identity/version');

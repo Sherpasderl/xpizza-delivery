@@ -58707,5 +58707,50 @@
   "kills_with": [
    "EQ-2"
   ]
+ },
+ {
+  "id": "b12b3-15",
+  "slice": "b12b-3",
+  "label": "the readiness reader looks for the realtime mirror somewhere else (a published restaurant reads not published)",
+  "file": "branches/readiness-readers.js",
+  "from": "  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);",
+  "to": "  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshots/${catalogId}`).once('value')]);",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-FOUNDERS"
+  ]
+ },
+ {
+  "id": "b12b3-16",
+  "slice": "b12b-3",
+  "label": "the readiness preflight passes with a kitchen list that has no publication",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };",
+  "to": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: versionNoPair.length === 0 };",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "PF-READY-MENU"
+  ]
+ },
+ {
+  "id": "b12b3-17",
+  "slice": "b12b-3",
+  "label": "the readiness preflight passes with an active version that lacks a full pair",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };",
+  "to": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 };",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "PF-READY-PAIR"
+  ]
  }
 ]
