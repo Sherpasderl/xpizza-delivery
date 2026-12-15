@@ -729,6 +729,48 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/_branch-races.js",
+  "now": "changes nothing after the resume: the brand id is retired, never recreated (B13 S4); r2 2b: a RECREATED rid",
+  "was": "never erases a RECREATED draft / reservation",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "RETIRED, never reused (B13 S4, Codex #903)",
+  "was": "reusable",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "false, error: 'id_taken' }, `RACE-F2-SIBLING a deleted brand's id was handed out again (${JSON.stringify(again)})`);\n    const ret = await read('id_claims/rc_three');\n    assert.deepStrictEqual([ret && ret.kind, ret && ret.retired, ret && 'op_id' in ret, await read('brands/rc_three')], ['brand', true, false, null], 'RACE-F2-SIBLING the id is retired on its claim; nothing was created');\n    const other = await S.createBrandWithDraft(db, { brandId: 'rc_three_b', brandName: 'Tres', input: input('rc_three_b', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 2 });\n    assert.strictEqual(other.ok, true, `RACE-F2-SIBLING the freed NAME is usable under a new id (${JSON.stringify(other)})`",
+  "was": "true, rid: r1.rid }, 'RACE-F2-SIBLING a removed brand id can be created again'",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "changes nothing once a resume finished the delete — the brand id is retired and cannot be recreated",
+  "was": "never erases a RECREATED draft or reservation",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "// B13 S4: the brand id is retired by the delete, so «the brand recreated on the freed rid» cannot happen any more (r2 2b\n    // keeps the recreated-rid race, inside a live brand). The freed NAME goes to a new brand under a new id.\n    const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: false, error: 'id_taken' }, `RACE-R2-2 a deleted brand's id was handed out again (${JSON.stringify(c)})`);\n    const n = await S.createBrandWithDraft(db, { brandId: 'rc_seven_n', brandName: 'Siete', input: input('rc_seven_n', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 6 });\n    assert.strictEqual(n.ok, true, `RACE-R2-2 premise: the freed name is taken by a new brand (${JSON.stringify(n)})`);\n    const snap = async () => ({ old: [await read(`restaurants/${rid}/draft`), await read(`rid_reservations/${rid}`), await read('brands/rc_seven'), await read('id_claims/rc_seven')],\n      fresh: [await read(`restaurants/${n.rid}/draft`), await read(`rid_reservations/${n.rid}`), await read('branch_op_ids/rc_seven_n/o9'), await read('brands/rc_seven_n'), await read('id_claims/rc_seven_n'), await read(`id_claims/${n.rid}`)] });\n    const before = await snap();\n    assert.ok(before.old[3] && before.old[3].retired === true && before.old[2] === null, 'RACE-R2-2 premise: the old id is retired, its brand gone');\n    atWrite.release();\n    await A;\n    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2 the expired delete changed the retired claim or the new brand of that name",
+  "was": "const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: true, rid }, 'RACE-R2-2 premise: the brand is recreated, reusing the freed rid');\n    const before = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    atWrite.release();\n    await A;\n    const after = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    assert.deepStrictEqual(after, before, 'RACE-R2-2 the expired delete erased the recreated draft / reservation / mapping / brand",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "2c: an expired delete worker stopped BEFORE its draft step never erases the RECREATED draft (a live brand; the same op id)', async (db) => {\n    // B13 S4: the place a draft can still be created again on the rid a delete freed (a brand id is retired; a branch rid is not)\n    const read = reader(db);\n    await db.ref('brands/rc_seven_c').set({ name: 'SieteC', active: true, locations: { rc_seven_c_x: 'member' }, activation: { state: 'on', since: 1 } });\n    const r1 = await S.createDraft(db, { input: input('rc_seven_c', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });\n    const g = gated(db);\n    const atDraft = g.pause('transaction', `restaurants/${r1.rid}`);\n    const A = S.deleteBranchDraft(g.db, { rid: r1.rid, brandId: 'rc_seven_c', now: NOW, callId: 'cA' });   // about to remove the draft it observed…\n    await atDraft.reached;\n    const b = await S.resumeBranchOp(db, { brandId: 'rc_seven_c', now: LATER, callId: 'cB' });   // …its lease expired: B finishes the delete\n    assert.strictEqual(b.ok, true, `RACE-R2-2C premise: the resumer completes the delete (${JSON.stringify(b)})`);\n    const c = await S.createDraft(db, { input: input('rc_seven_c', 'Centro'), opId: 'o1', callerUid: 'own', now: LATER + 5 });   // the SAME op id recreates it\n    assert.deepStrictEqual(c, { ok: true, rid: r1.rid }, 'RACE-R2-2C premise: recreated on the freed rid with the same op id');\n    const snap = async () => ({ draft: await read(`restaurants/${r1.rid}/draft`), res: await read(`rid_reservations/${r1.rid}`), map: await read('branch_op_ids/rc_seven_c/o1'), claim: await read(`id_claims/${r1.rid}`) });\n    const before = await snap();\n    atDraft.release();\n    await A;\n    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2C the expired delete erased the recreated draft / reservation / mapping / claim');\n  }],\n\n  ['r2 ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "// B13 S4: a removed brand's id is retired — «usable» now means the NAME under a new id\n      assert.deepStrictEqual(again, { ok: false, error: 'id_taken' }, `RACE-R2-3-USABLE a removed brand's id was handed out again (${JSON.stringify(again)})`);\n      const fresh = await S.createBrandWithDraft(db, { brandId: 'rc_eight_n', brandName: 'Ocho', input: input('rc_eight_n', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 6 });\n      assert.strictEqual(fresh.ok, true, `RACE-R2-3-USABLE the removed brand's name cannot be created again under a new id (${JSON.stringify(fresh",
+  "was": "assert.strictEqual(again.ok, true, `RACE-R2-3-USABLE a removed brand id cannot be created again (${JSON.stringify(again",
+  "times": 1
+ },
+ {
   "file": "test/_formless-world.js",
   "now": "MIRROR = (rtdb) => require('../catalog/mirror-rtdb').makeRtdbMirror(rtdb);   // B12b: the worlds publish as the endpoint does — the realtime mirror included\nconst ",
   "was": "",
@@ -897,7 +939,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
