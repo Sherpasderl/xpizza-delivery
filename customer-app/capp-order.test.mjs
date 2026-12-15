@@ -201,16 +201,22 @@ test('the live order screen = the pre-receipt CappOrder byte for byte (base blob
       // V-7 (ruling A 11-30): the driver card's actions slot is RESERVED (invisible, inert) until a contact is served — the one intended
       // addition over the base; it is removed (and required) before the byte comparison
       const v7 = (d) => { const r = d.querySelectorAll('.drivercard > .acts[aria-hidden="true"]'); assert.equal(r.length, status === 'out' ? 1 : 0, `V-7: the reserved slot exactly on the driver card ${tag}`); r.forEach((x) => x.remove()); return d; };
-      if (pay !== 'card') assert.equal(v7(dom(CappOrder.orderHtml(o, c))).innerHTML, dom(BASE.orderHtml(o, c)).innerHTML, `🔴 RC-base: live render drifted ${tag}`);
+      // CANCEL-ORPHAN (advisor 12-14): «el reembolso» glued is the one other intended change — required wherever the base draws the
+      // refund line, and mapped back before the byte comparison (as V-7's slot)
+      const glued = (now, base) => { const n = base.split('sobre el reembolso').length - 1; assert.equal(now.split('sobre el&nbsp;reembolso').length - 1, n, `CANCEL-ORPHAN: the glue exactly where the base has the refund line ${tag}`); return now.split('sobre el&nbsp;reembolso').join('sobre el reembolso'); };
+      const EMPTY = '<div class="statusrow"><div class="st"><div class="ssub" style="margin-top:0"></div></div></div>';   // COLLECTED-ROW (12-14): the base's empty row on a collected order with no time, removed the same way
+      const emptyCut = (base) => { if (status !== 'collected') return base; assert.equal(base.split(EMPTY).length - 1, 1, `COLLECTED-ROW: the base draws the empty row once ${tag}`); return base.split(EMPTY).join(''); };
+      if (pay !== 'card') { const base = emptyCut(dom(BASE.orderHtml(o, c)).innerHTML); assert.equal(glued(v7(dom(CappOrder.orderHtml(o, c))).innerHTML, base), base, `🔴 RC-base: live render drifted ${tag}`); }
       else {   // Codex #494 #2 / #495 #2: 'card' reaches the LIVE screen only from the cross-device tracker (this device's own order is cash /
         // online): its «Pago» row says «Tarjeta» and it states no «Estado» it cannot know — everything else stays the base, byte for byte
         const now = v7(dom(CappOrder.orderHtml(o, c))), base = dom(BASE.orderHtml(o, c));
+        if (status === 'collected') { const e = [...base.querySelectorAll('.statusrow')].filter((r) => r.outerHTML === EMPTY); assert.equal(e.length, 1, `COLLECTED-ROW: the base draws the empty row once ${tag}`); e[0].remove(); }
         const rowsK = (d, k) => [...d.querySelectorAll('.rrow')].filter((r) => r.querySelector('.k') && r.querySelector('.k').textContent === k);
         const pay1 = rowsK(now, 'Pago');
         assert.ok(pay1.length === 0 || (pay1.length === 1 && pay1[0].lastElementChild.textContent === 'Tarjeta'), `🔴 RC-card: «Pago» is «Tarjeta» ${tag}`);
         assert.equal(rowsK(now, 'Estado').length, 0, `🔴 RC-card: no «Estado» on a live card order ${tag}`);
         for (const d of [now, base]) for (const k of ['Pago', 'Estado']) for (const r of rowsK(d, k)) r.remove();
-        assert.equal(now.innerHTML, base.innerHTML, `🔴 RC-base: live render drifted outside «Pago» / «Estado» ${tag}`);
+        assert.equal(glued(now.innerHTML, base.innerHTML), base.innerHTML, `🔴 RC-base: live render drifted outside «Pago» / «Estado» ${tag}`);
       }
       n++;
     }
@@ -238,6 +244,13 @@ test('S2 mount points (MOCKUP-capp-S2-adjustment r3): an sdk order\'s c.pay — 
   assert.equal(txt(cx.querySelector('.statusrow .ssub')), 'No se hizo ningún cargo a tu tarjeta.', '🔴 S2-cancel: a held card never charged says so (advisor 11-08), never the refund line');
   assert.equal(cx.querySelector('.payline'), null, '🔴 S2-cancel: no «Se cobra al recibir tu pedido.» on a cancelled order');
   assert.equal(txt(dom(CappOrder.orderHtml({ ...ORDER, status: 'cancelled' }, CTX)).querySelector('.statusrow .ssub')), 'Si pagaste por adelantado, te contactaremos sobre el reembolso', 'a legacy (charged) order keeps the refund line');
+  // CANCEL-ORPHAN (advisor 12-14, 16b): at 360 «reembolso» sat alone on the sub-line's second line; the last two words are glued with
+  // U+00A0 (fit360's rule for titles). Raw textContent: txt() folds U+00A0 into a space
+  assert.ok(dom(CappOrder.orderHtml({ ...ORDER, status: 'cancelled' }, CTX)).querySelector('.statusrow .ssub').textContent.endsWith('sobre el\u00a0reembolso'), '🔴 CANCEL-ORPHAN: «el reembolso» is glued, never an orphaned last word');
+  // COLLECTED-ROW (advisor 12-14, 16b): a collected order with no pickup time had an EMPTY status row (a visible gap); it is not drawn.
+  // With a time, «Recogido a las …» stays
+  assert.equal(dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', status: 'collected' }, CTX)).querySelector('.statusrow'), null, '🔴 COLLECTED-ROW: no empty status row without a pickup time');
+  assert.equal(txt(dom(CappOrder.orderHtml({ ...ORDER, mode: 'pickup', status: 'collected', doneAt: '7:42 p. m.' }, CTX)).querySelector('.statusrow .ssub')), 'Recogido a las 7:42 p. m.', '🔴 COLLECTED-TIME: the pickup time keeps its row');
   for (const bad of [null, {}, { notice: '<b>x</b>' }, { rows: '' }, { rows: 5 }, 'x']) {
     for (const status of ['new', 'cancelled']) assert.equal(CappOrder.orderHtml({ ...ORDER, status }, { ...CTX, pay: bad }), CappOrder.orderHtml({ ...ORDER, status }, CTX), `🔴 S2-mount: a malformed c.pay (${JSON.stringify(bad)}) changes nothing (${status})`);
   }
