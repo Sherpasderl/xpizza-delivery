@@ -2203,7 +2203,7 @@
    "my-orders.js|getMyOrders"
   ],
   "my-orders.js|tmOf": [
-   "my-orders.js|getMyOrders > my-orders.js|tmOf"
+   "my-orders.js|tmOf"
   ],
   "order-dedup.js|readContentStampByKeys": [
    "index.js|createOrderApp.all > order-dedup.js|readContentStamp > order-dedup.js|readContentStampByKeys",

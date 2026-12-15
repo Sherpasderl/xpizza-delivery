@@ -56772,8 +56772,8 @@
   "slice": "capp-tender-method",
   "label": "tender_method: the raw payment_method reaches the row (card_delivery / online not mapped to card)",
   "file": "my-orders.js",
-  "from": "const tmOf = async (id) => { try { return tenderOf((await db.ref(`orders/${id}/payment_method`).once('value')).val()); }",
-  "to": "const tmOf = async (id) => { try { return ((await db.ref(`orders/${id}/payment_method`).once('value')).val()); }",
+  "from": "try { return tenderOf((await db.ref(`orders/${row.order_id}/payment_method`).once('value')).val()); }",
+  "to": "try { return ((await db.ref(`orders/${row.order_id}/payment_method`).once('value')).val()); }",
   "command": [
    "node",
    "my-orders.test.js"
@@ -56795,6 +56795,36 @@
   ],
   "kills_with": [
    "✗ 🔴 TM: XPZ-tx ⇒ null"
+  ]
+ },
+ {
+  "id": "tm-04",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the tender leaf is read for EVERY row again (the cancelled-only bound dropped)",
+  "file": "my-orders.js",
+  "from": "        if (row.status !== 'cancelled') return null;\n        try { return tenderOf(",
+  "to": "        try { return tenderOf(",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "🔴 no other read: the tombstone checks"
+  ]
+ },
+ {
+  "id": "tm-05",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the tender leaf is read for every TERMINAL row (delivered / completed too), not only a cancelled one",
+  "file": "my-orders.js",
+  "from": "        if (row.status !== 'cancelled') return null;\n        try { return tenderOf(",
+  "to": "        if (!TERMINAL.has(row.status)) return null;\n        try { return tenderOf(",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "🔴 TM-READS: exactly ONE payment_method leaf read per CANCELLED row"
   ]
  }
 ]

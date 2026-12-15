@@ -1476,6 +1476,11 @@
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",
    "reason": "PLAN-3a-capp-member-reads (5) 5c: reads each fulfilled delivery row's owner + first-name snapshot for getMyOrders' response — no other consumer"
   },
+  "xpizza-functions/my-orders.js#tmOf@self": {
+   "status": "via",
+   "target": "xpizza-functions/my-orders.js#getMyOrders@self",
+   "reason": "owner 12-14 cash-cancel rule (advisor ruling B, Codex #888): reads a CANCELLED row's tender (cash | card | null) for getMyOrders' response — no other consumer"
+  },
   "xpizza-functions/my-orders.js#getMyOrders>anon@self": {
    "status": "via",
    "target": "xpizza-functions/my-orders.js#getMyOrders@self",
