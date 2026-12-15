@@ -4,7 +4,7 @@
 // Run: node --test xpizza-portal/merit.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIR, installDom, loadModules, okJson, errJson, settle, findAll, hasClass } from './ventas-harness.mjs';
 import { s4Snapshot } from './real-backend.mjs';
@@ -34,7 +34,7 @@ function storage() {
   globalThis.sessionStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k),
     key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
 }
-async function page(branches, level = () => okJson(F1())) {
+async function page(branches, level = () => okJson(F1()), { live = true } = {}) {
   storage();
   const byId = installDom();
   globalThis.window.location = { reload: () => {} };
@@ -54,7 +54,18 @@ async function page(branches, level = () => okJson(F1())) {
     if (fn === 'getSalesStats') return okJson({ kpis: {}, series: [], top_products: [] });
     return errJson(404, { error: 'not_found' });
   };
-  const mods = await loadModules(['app', 'ventas', 'shell', 'calificaciones-view', 'merit']);
+  // merit-flag.js ships MERIT_LIVE = false (DARK until app go-live): the page's cells load merit.js against a LIVE flag file, the one
+  // import swapped; the DARK cell (live: false) loads the shipped files as they are
+  const flag = join(DIR, `__merit-flag-live.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.mjs`);
+  let mods;
+  try {
+    if (live) writeFileSync(flag, 'export const MERIT_LIVE = true;\n');
+    mods = await loadModules(['app', 'ventas', 'shell', 'calificaciones-view', 'merit'], live ? { merit: (src) => {
+      assert.ok(readFileSync(join(DIR, 'merit-flag.js'), 'utf8').includes('export const MERIT_LIVE = false;'), 'premise: the shipped flag is dark');
+      assert.equal(src.split("from './merit-flag.js'").length, 2, 'premise: the view reads the one flag, once');
+      return src.split("from './merit-flag.js'").join(`from './${flag.split('/').pop()}'`);
+    } } : {});
+  } finally { if (live) { try { unlinkSync(flag); } catch (_) { /* best effort */ } } }
   document.dispatchEvent(new CustomEvent('portal:auth', { detail: { uid: 'uA' } }));
   document.dispatchEvent(new CustomEvent('portal:signed-in'));
   await settle(30);
@@ -71,6 +82,17 @@ const txt = (root, c) => (one(root, c) ? raw(one(root, c)) : null);
 const RETRY_D = 'M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5';
 const retryIcon = (b) => { const s = b.children[0]; return !!s && s.tag === 'svg' && s.children.length === 1 && s.children[0].getAttribute('d') === RETRY_D; };
 
+test('DARK: the shipped merit.js never offers «Tu nivel» (MERIT_LIVE false) — an owner who reads stats sees no nav entry, a link to it lands on the default view, nothing is read', async () => {
+  const p = await page([branch('r_a', 'Centro')], undefined, { live: false });
+  assert.equal(p.mods.merit.MERIT_LIVE, false, 'premise: the shipped flag');
+  const r = p.reg();
+  assert.ok(r, 'premise: the view is still registered (the gate is its visibility, the one place)');
+  assert.ok(hasClass(r.nav, 'hidden'), '🔴 the nav entry stays hidden');
+  await p.open();
+  assert.ok(!r.mounted, '🔴 the route is not offered: goto(\'nivel\') never mounts the page');
+  assert.equal(p.levels().length, 0, '🔴 nothing is read while dark');
+});
+
 test('Nav B: «Tu nivel» is its own Negocio entry right after «Calificaciones» (boot.js order), for an owner who reads stats', async () => {
   const p = await page([branch('r_a', 'Centro')]);
   const r = p.reg();
@@ -81,7 +103,8 @@ test('Nav B: «Tu nivel» is its own Negocio entry right after «Calificaciones�
   assert.ok(at('calificaciones-view') > 0 && at('merit') > at('calificaciones-view'), '🔴 imported right after calificaciones-view.js');
   const neg = p.mods.shell._registered.filter((x) => x.group === 'Negocio').map((x) => x.id);
   assert.equal(neg[neg.indexOf('calificaciones') + 1], 'nivel', '🔴 the entry after «Calificaciones»');
-  assert.ok(!hasClass(r.nav, 'hidden'), 'shown to the owner');
+  assert.equal(p.mods.merit.MERIT_LIVE, true, 'premise: this page is loaded LIVE');
+  assert.ok(!hasClass(r.nav, 'hidden'), '🔴 LIVE: shown to the owner');
 });
 
 test('opening reads getMerchantLevel ONCE (POST, rid in the BODY, never the URL); a second visit is served from the session cache', async () => {

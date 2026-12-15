@@ -10,7 +10,7 @@
   import './inicio.js';   // INICIO (PLAN-portal-inicio-r0): the home, the landing page (owner 11-13) — registered on the shell before the first nav render
   import './pagos.js';    // U1 «Pagos» (PAY-MK-5): Negocio, between Ventas and Calificaciones — DARK (PAGOS_LIVE false) until S7/S8b/S10 ship
   import './calificaciones-view.js';   // Nav B (owner 11-14): «Calificaciones», its own entry right after «Ventas» (registered first in Negocio)
-  import './merit.js';    // Nav B: «Tu nivel» right after «Calificaciones» (MOCKUP-merit-v2, owner-approved 12-07)
+  import './merit.js';    // Nav B: «Tu nivel» right after «Calificaciones» (MOCKUP-merit-v2, owner-approved 12-07) — DARK (MERIT_LIVE false) until app go-live
   import './team.js';     // PLAN-portal-team-invites T-b: «Equipo de trabajo», registered on the shell (after shell.js, before the first nav render)
   import './marketing.js';   // MOCKUP-portal-marketing v5 (owner 11-14): «Marketing» › Ofertas, registered on the shell's 'Negocio' group
   import './restaurantes.js';   // G6-a «Restaurantes» (PLAN-portal-g6-sherpa-admin r1–r3): heads the 'Sherpa' group — registered BEFORE «Envío»; DARK (RESTAURANTES_LIVE)

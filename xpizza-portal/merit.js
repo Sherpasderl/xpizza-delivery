@@ -8,6 +8,9 @@ import { registerView } from './shell.js';
 import { token } from './auth.js';
 import { fetchMerchantLevel } from './api.js';
 import { model, levelsModel, mCopy, MERIT_COPY, CALC_ITEMS, CALC_OFF, rowLabel } from './merit-logic.js';
+import { MERIT_LIVE } from './merit-flag.js';   // DARK until app go-live (merit-flag.js)
+
+export { MERIT_LIVE };
 
 export { MERIT_COPY };
 const NS = 'http://www.w3.org/2000/svg';
@@ -351,7 +354,8 @@ registerView({
   group: 'Negocio',
   label: mCopy('title'),
   icon: NAV_ICON,
-  visible: (sel) => !!sel && sel.role === 'owner' && sel.caps.includes('stats.read'),
+  // MERIT_LIVE false ⇒ never offered: no nav entry, and the shell sends a 'nivel' link to the default view (nothing is read)
+  visible: (sel) => MERIT_LIVE && !!sel && sel.role === 'owner' && sel.caps.includes('stats.read'),
   mount(host) { S.host = host; S.doc = host.ownerDocument || globalThis.document; S.menu = false; S.calc = false; render(); load(ridOf()); },
   unmount() { S.host = null; S.menu = false; S.calc = false; S.page = null; S.closeBtn = null; },
   canLeave: () => true,
