@@ -140,7 +140,9 @@
     const st = sc || pp ? 'new' : (o.status || 'new');
     const cc0 = statusCopy({ ...o, status: st });
     // S2: a cancelled sdk order's held card was never charged — the truthful line, never the refund one (advisor 11-08)
-    const cc = st === 'cancelled' && c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? { ...cc0, s: 'No se hizo ningún cargo a tu tarjeta.' } : cc0;
+    // OWNER 12-14: a cancelled CASH order was never charged — no refund sentence, and no empty status row in its place (noRow)
+    const cc = st === 'cancelled' && c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? { ...cc0, s: 'No se hizo ningún cargo a tu tarjeta.' }
+      : st === 'cancelled' && o.pay === 'cash' ? { ...cc0, s: '', noRow: true } : cc0;
     const driverPos = !sc && !pp && cc.p !== undefined ? routePoint(cc.p) : null;
     const [sx, sy] = ROUTE[0], [hx, hy] = ROUTE[ROUTE.length - 1];
     const markers = `<span class="mk-label" style="left:${sx}%;top:${sy}%">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="mk-dot" style="left:${sx}%;top:${sy}%"></span>

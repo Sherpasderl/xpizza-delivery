@@ -204,11 +204,14 @@ test('AW-OFF-1 flag OFF: CappOrder.orderHtml is byte-identical to the base for e
     const c = { entry: 'app', now: Date.UTC(2026, 11, 15, 18), helpOk: false, shareOk: true };
     // CANCEL-ORPHAN (advisor 12-14): the glued «el\u00a0reembolso» is the one intended change since AW_BASE — required where the base draws
     // the refund line, mapped back before the byte comparison
-    const base0 = BASE.orderHtml(o, c);
+    // CANCEL-CASH (OWNER 12-14): o.pay is cash here, so a cancelled order drops the base's whole refund status row — required (exactly
+    // one) and removed from the base before the comparison
+    const ROW = '<div class="statusrow"><div class="st"><div class="ssub" style="margin-top:0">Si pagaste por adelantado, te contactaremos sobre el reembolso</div></div></div>', base0 = BASE.orderHtml(o, c);
+    if (status === 'cancelled') assert.equal(base0.split(ROW).length - 1, scheduled ? 0 : 1, `CANCEL-CASH: the base draws the refund row once, none while scheduled (it renders as «new») (${mode}${scheduled ? ' · scheduled' : ''})`);
     // COLLECTED-ROW (12-14): no fixture has doneAt, so a collected base draws the empty row — required once (none while scheduled), removed
     const EMPTY = '<div class="statusrow"><div class="st"><div class="ssub" style="margin-top:0"></div></div></div>';
     if (status === 'collected') assert.equal(base0.split(EMPTY).length - 1, scheduled ? 0 : 1, `COLLECTED-ROW: the base draws the empty row once, none while scheduled (${mode}${scheduled ? ' · scheduled' : ''})`);
-    const tip = TIP.orderHtml(o, c), base = status === 'collected' ? base0.split(EMPTY).join('') : base0, G = 'sobre el\u00a0reembolso';
+    const tip = TIP.orderHtml(o, c), base = status === 'cancelled' ? base0.split(ROW).join('') : status === 'collected' ? base0.split(EMPTY).join('') : base0, G = 'sobre el\u00a0reembolso';
     assert.equal(tip.split(G).length - 1, base.split('sobre el reembolso').length - 1, `CANCEL-ORPHAN: the glue exactly where the base has the refund line (${mode} · ${status})`);
     assert.equal(tip.split(G).join('sobre el reembolso'), base, `🔴 AW-OFF-1: ${mode} · ${status}${scheduled ? ' · scheduled' : ''}`);
     n++;
