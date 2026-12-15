@@ -916,7 +916,13 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-writes.js|val\"\n  ],\n  \"admin/",
+  "now": "owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-writes.js|val\"\n  ],\n  \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > branches/id-claims.js|ownsClaim\",\n   \"",
   "was": "",
   "times": 1
  },

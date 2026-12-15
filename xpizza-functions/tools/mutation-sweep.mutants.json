@@ -59087,8 +59087,8 @@
   "slice": "b13-s4",
   "label": "the receipt stores the owner email",
   "file": "admin/owner-writes.js",
-  "from": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() }",
-  "to": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), owner_email: a.owner.email }",
+  "from": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), proof_key: key }",
+  "to": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), proof_key: key, owner_email: a.owner.email }",
   "command": [
    "node",
    "admin/admin-create.test.js"
@@ -59343,8 +59343,8 @@
   "slice": "b13-s4",
   "label": "a refused attempt keeps its proof: a create that created nothing is audited committed",
   "file": "admin/owner-writes.js",
-  "from": "    if (rid === null && DEFINITIVE[code]) {",
-  "to": "    if (false && rid === null && DEFINITIVE[code]) {",
+  "from": "        const next = { ...cur, audit_keys: { ...cur.audit_keys, [key]: 'void' } }; delete next.proof_key;",
+  "to": "        const next = { ...cur }; delete next.proof_key;",
   "command": [
    "node",
    "admin/admin-create.test.js"
