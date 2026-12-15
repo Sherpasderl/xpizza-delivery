@@ -6,7 +6,9 @@
 //   3 body     a JSON object, then spec.parse(body)         → 400 { error: 'bad_request', field? }
 //   4 core     spec.core({ db, fs, uid, now }, args)        → its { status, body }; a throw is an outage (503), logged by code only
 //
-// spec = { name, kind: 'read' | 'write', parse(body) → { ok: true, args } | { ok: false, field? }, core }.
+// spec = { name, kind: 'read' | 'write', parse(body) → { ok: true, args } | { ok: false, field? }, core, prepare? }.
+//   prepare(ctx, args) → args (G6 S4): a WRITER's read-only step between the body and the intent, for what the audit target needs
+//   and only the server can choose (adminCreateBrand: the brand id allocated from the name). It writes nothing; a throw ⇒ 503.
 // A WRITER (kind 'write') registers only WITH its audit spec, and then every attempt is audited (admin/audit.js; plan r1 §6 +
 // r2 §4 + r3 §1):
 //   audit = { store: 'rtdb' | 'firestore',
@@ -30,6 +32,7 @@ const AUDIT = require('./audit');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const NAME_RE = /^[a-z][A-Za-z]{2,40}$/;
 
+const write0 = (spec) => spec.kind === 'write';
 function adminEndpoint(spec) {
   if (!isObj(spec) || typeof spec.name !== 'string' || !NAME_RE.test(spec.name)) throw new Error('adminEndpoint: a name is required');
   if (typeof spec.parse !== 'function' || typeof spec.core !== 'function') throw new Error(`adminEndpoint: ${spec.name} needs parse and core`);
@@ -40,6 +43,7 @@ function adminEndpoint(spec) {
   }
   if (spec.kind === 'read' && au !== undefined) throw new Error(`adminEndpoint: ${spec.name} is a read — a read carries no audit spec`);
   const { name, parse, core } = spec;
+  if (spec.prepare !== undefined && !(write0(spec) && typeof spec.prepare === 'function')) throw new Error(`adminEndpoint: ${spec.name} — prepare is a writer's function`);
   const write = spec.kind === 'write';
   return async function endpoint(deps, req) {
     if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
@@ -52,10 +56,11 @@ function adminEndpoint(spec) {
     try { p = parse(body); } catch (_) { p = null; }
     if (!isObj(p) || p.ok !== true) return reply(400, { error: 'bad_request', ...(isObj(p) && typeof p.field === 'string' ? { field: p.field } : {}) });
     const now = deps.now || (() => Date.now());
-    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims) };
+    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims), ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}) };
     let key = null; let row = null; let missing = false;
     if (write) {
       try {
+        if (spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }
         if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
         else {
         key = (deps.newAuditKey || AUDIT.newKey)();

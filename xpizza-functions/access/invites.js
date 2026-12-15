@@ -117,8 +117,11 @@ async function reissueInvite(deps, ctx, inviteId) {
 // brand_members/{b}/owner_invite is the authority on which invite is current; `invite_rev` is its integer revision.
 const PLATFORM = Object.freeze({ kind: 'platform' });
 const SHERPA = 'sherpa_admin';
+// the input mistakes of an owner { name, email }, as codes (the admin create answers them before anything is attempted)
+const ownerInputErrors = (o) => { const e = []; const to = normEmail(o && o.email); if (!EMAIL_RE.test(to) || to.length > 254) e.push('bad_email'); if (!normName(o && o.name)) e.push('bad_name'); return e; };
+// deps.proof (optional): the admin attempt's audit participant, stamped by the roster transaction that registers the invite
 async function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {
-  const { db, now = () => Date.now(), randomToken } = deps;
+  const { db, now = () => Date.now(), randomToken, proof = null } = deps;
   if (!F1.isBrandId(brandId)) return fail('bad_brand');
   const to = normEmail(email);
   if (!EMAIL_RE.test(to) || to.length > 254) return fail('bad_email');
@@ -133,7 +136,7 @@ async function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {
     const inv = { kind: 'owner', brandId, name: who, email: to, invited_by: SHERPA, created_at: at, expires_at: at + TTL_MS, state: 'open' };
     const prev = await val(db, `brand_members/${brandId}/owner_invite/current`);
     await db.ref(`member_invites/${id}`).set(inv);
-    const cur = await mutateRoster({ db, now }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });
+    const cur = await mutateRoster({ db, now, proof }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });
     if (!cur.ok) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }   // never a live link the roster does not point at
     if (typeof prev === 'string' && prev !== id && INVITE_ID_RE.test(prev)) { try { await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded'); } catch (_) { /* the pointer is authoritative */ } }
     return { ok: true, inviteId: id, invite_rev: expectedSeq + 1, expires_at: inv.expires_at, email: to };
@@ -272,4 +275,4 @@ async function invitePreview(deps, inviteId) {
   } catch (_) { return fail('unavailable'); }
 }
 
-module.exports = { createInvite, cancelInvite, reissueInvite, acceptInvite, invitePreview, createOwnerInvite, resendOwnerInvite, emailKey, normName, TTL_MS, INFLIGHT_MS };
+module.exports = { createInvite, cancelInvite, reissueInvite, acceptInvite, invitePreview, createOwnerInvite, resendOwnerInvite, ownerInputErrors, normEmail, PLATFORM, emailKey, normName, TTL_MS, INFLIGHT_MS };

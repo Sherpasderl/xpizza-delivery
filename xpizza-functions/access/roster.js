@@ -243,8 +243,11 @@ function indexUpdate(brandId, op, touched) {
 }
 
 // → { ok: true, outcome: 'applied'|'noop'|'already_applied' } | { ok: false, code }
+// deps.proof (optional; a Sherpa-admin call's audit participant, admin/audit-proof.js proofFor): the attempt's proof is stamped on
+// the roster node in THIS transaction, with the owner-invite revision before and after; a void there ⇒ audit_voided, nothing written.
 async function mutateRoster(deps, brandId, actor, op) {
-  const { db, now = () => Date.now(), log = () => {} } = deps;
+  const { db, now = () => Date.now(), log = () => {}, proof = null } = deps;
+  const seqOf = (node) => (isObj(node) && isObj(node.owner_invite) && Number.isSafeInteger(node.owner_invite.seq) ? node.owner_invite.seq : 0);
   if (!actor || (actor.kind === 'owner' && !isUid(actor.uid)) || (actor.kind === 'cli' && !actor.operator) || !['owner', 'cli', 'platform'].includes(actor.kind)) return fail('forbidden');
   let v;
   try { v = await validateTarget(db, brandId, op); } catch (_) { return fail('unavailable'); }
@@ -254,7 +257,9 @@ async function mutateRoster(deps, brandId, actor, op) {
   let tx;
   try {
     tx = await db.ref(`brand_members/${brandId}`).transaction((cur) => {
+      if (proof && proof.state(cur) === 'void') { res = { code: 'audit_voided' }; return cur === null ? null : undefined; }
       res = applyOp(cur, actor, v.validatedAdds ? { ...op, _validatedAdds: v.validatedAdds } : op, at);
+      if (res.next && proof) res.next = proof.stamp(res.next, cur, { prior_rev: seqOf(cur), new_rev: seqOf(res.next) });
       if (res.next) return res.next;
       return cur === null ? null : undefined;   // never abort on a (possibly stale) null — propose null, RTDB re-runs if needed
     });
