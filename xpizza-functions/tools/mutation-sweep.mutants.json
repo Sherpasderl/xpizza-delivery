@@ -58912,5 +58912,37 @@
   "kills_with": [
    "DA-REORDER"
   ]
+ },
+ {
+  "id": "team-inv-01",
+  "slice": "team-invite-recovery",
+  "label": "a team invite is cancelled on a reported failure without reading the roster",
+  "file": "access/invites.js",
+  "from": "      if (at !== id) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }",
+  "to": "      if (true) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }",
+  "command": [
+   "node",
+   "--test",
+   "access/roster.test.js"
+  ],
+  "kills_with": [
+   "RECOVERY: the registered invite is answered as created"
+  ]
+ },
+ {
+  "id": "team-inv-02",
+  "slice": "team-invite-recovery",
+  "label": "a team invite is cancelled when the roster pointer cannot be read",
+  "file": "access/invites.js",
+  "from": "      try { at = await val(db, `brand_members/${brandId}/invites_current/${key}`); } catch (_) { return fail('unavailable'); }",
+  "to": "      try { at = await val(db, `brand_members/${brandId}/invites_current/${key}`); } catch (_) { at = null; }",
+  "command": [
+   "node",
+   "--test",
+   "access/roster.test.js"
+  ],
+  "kills_with": [
+   "RECOVERY: with the pointer unreadable nothing is cancelled"
+  ]
  }
 ]
