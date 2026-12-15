@@ -126,6 +126,25 @@ async function configOf({ db, fs }, rid) {
     drift, published_at, published_rev };
 }
 
+// G6 S4: the brand's owner invite, for «Reenviar invitación» — present only for a brand created with one (a founder has none).
+//   { name, email_masked, status: 'sent' | 'failed' | 'accepted', sent_at, accepted_at, invite_rev }
+// status: accepted once the roster has its owner; failed when the admin's portal reported its email did not go out; otherwise sent
+// (sent_at null until the portal reports it). The email is MASKED (first letter + domain); the invite id never leaves the server here.
+const maskEmail = (e) => { const [u, d] = String(e).split('@'); return u && d ? `${u.slice(0, 1)}•••@${d}` : null; };
+async function ownerInviteOf(db, brandId, roster) {
+  const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;
+  if (!oi || typeof oi.current !== 'string' || !/^[A-Za-z0-9_-]{22,64}$/.test(oi.current) || !Number.isSafeInteger(oi.seq)) return null;
+  const inv = await val(db, `member_invites/${oi.current}`);
+  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return null;
+  const applied = isObj(roster.invite_applied) && isObj(roster.invite_applied[oi.current]) ? roster.invite_applied[oi.current] : null;
+  const accepted = people(roster.owners).length > 0;
+  const sent = isObj(oi.sent) ? oi.sent : null;
+  return { name: text(inv.name), email_masked: typeof inv.email === 'string' ? maskEmail(inv.email) : null,
+    status: accepted ? 'accepted' : (sent && sent.ok === false ? 'failed' : 'sent'),
+    sent_at: !accepted && sent && sent.ok === true && Number.isFinite(sent.at) ? sent.at : null,
+    accepted_at: accepted && applied && Number.isFinite(applied.at) ? applied.at : null, invite_rev: oi.seq };
+}
+
 async function getBrandCore({ db, fs }, { brandId }) {
   const rec = await val(db, `brands/${brandId}`);
   if (rec === null) return reply(404, { error: 'not_found' });
@@ -158,7 +177,8 @@ async function getBrandCore({ db, fs }, { brandId }) {
   const managers = new Set();
   for (const m of Object.values(isObj(roster) && isObj(roster.managers) ? roster.managers : {})) for (const uid of people(m)) managers.add(uid);
   const owners = people(isObj(roster) ? roster.owners : null);
-  return reply(200, { brand: f.head, branches, team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
+  const owner_invite = await ownerInviteOf(db, brandId, roster);
+  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {}), team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
 }
 
 const ENDPOINTS = Object.freeze({

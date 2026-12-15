@@ -12,6 +12,7 @@
 //   AC-VOID      an attempt the sweep voided before its first write can never commit; the retry is a new attempt
 //   AC-FLOW      create → sent mark → the emailed link's preview → verified acceptance ⇒ the roster has the owner
 //   AC-RESEND    a resend at the revision read: new link, old one dead, the email in that reply only; stale / accepted refused
+//   AC-READ      adminGetBrand shows the invite's state for «Reenviar invitación»: masked email, revision, sent / failed / accepted
 //   AC-ADMIT     a merchant or an unknown caller never reaches a core
 //   AC-PII       no name, email, phone or invite id in any audit row, proof, record, receipt or log line
 // Run: node admin/admin-create.test.js
@@ -21,6 +22,7 @@ const { makeDb: makeFs } = require('../catalog/firestore-fake');
 const AUDIT = require('./audit');
 const { adminEndpoint } = require('./endpoint');
 const OW = require('./owner-writes');
+const READS = require('./brand-reads');
 const I = require('../access/invites');
 const S = require('../branches/branch-store');
 const BC = require('../catalog/brand-catalog');
@@ -48,6 +50,16 @@ function withQueries(db) {
   const ref = db.ref;
   db.ref = (p) => {
     const r = ref(p); const byChild = r.orderByChild.bind(r);
+    r.orderByKey = () => {   // the admin detail's bounded mappings read
+      const q = { after: null, n: Infinity };
+      const api = { startAfter(k) { q.after = k; return api; }, limitToFirst(m) { q.n = m; return api; },
+        async once() {
+          const all = (await r.once('value')).val() || {};
+          const keys = Object.keys(all).sort().filter((k) => q.after === null || k > q.after).slice(0, q.n);
+          return { forEach(fn) { for (const key of keys) fn({ key, val: () => clone(all[key]) }); } };
+        } };
+      return api;
+    };
     r.orderByChild = (child) => {
       const q = { end: Infinity, n: Infinity };
       const api = { ...byChild(child), endAt(x) { q.end = x; return api; }, limitToFirst(m) { q.n = m; return api; },
@@ -62,7 +74,7 @@ function withQueries(db) {
   };
   return db;
 }
-const EP = Object.fromEntries(Object.values(OW.ENDPOINTS).map((e) => [e.name, adminEndpoint(e)]));
+const EP = Object.fromEntries(Object.values({ ...OW.ENDPOINTS, adminGetBrand: READS.ENDPOINTS.adminGetBrand }).map((e) => [e.name, adminEndpoint(e)]));
 let T = NOW;
 async function world(init = {}) {
   const db = withQueries(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS, membership_writes_enabled: true }, ...init }, { strict: true }));
@@ -274,9 +286,29 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
     assert.strictEqual(recordOf(w.db, w.lastKey()).outcome, 'refused:not_committed');
   });
 
+  await cell('AC-READ: adminGetBrand shows the owner invite — masked email, the revision, sent / failed / accepted; never the invite id', async () => {
+    const w = await world();
+    const a = await w.call('adminCreateBrand', BODY()); const b = a.body.brand_id;
+    const read = async () => { const r = await w.call('adminGetBrand', { brand_id: b }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.ok(!JSON.stringify(r.body).includes(MAIL) && !JSON.stringify(r.body).includes('invite00'), '🔴 AC-READ: no full email, no invite id'); return r.body; };
+    let g = await read();
+    assert.deepStrictEqual(g.owner_invite, { name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'sent', sent_at: null, accepted_at: null, invite_rev: 1 }, '🔴 AC-READ: after the create');
+    assert.deepStrictEqual(Object.keys(g), ['brand', 'branches', 'owner_invite', 'team']);
+    const tf = ++T; await w.call('adminMarkOwnerInviteSent', { brand_id: b, invite_rev: 1, ok: false }, tf);
+    assert.deepStrictEqual((await read()).owner_invite, { name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'failed', sent_at: null, accepted_at: null, invite_rev: 2 }, '🔴 AC-READ: the portal reported a failed send');
+    const re = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 2 });
+    const ts = ++T; await w.call('adminMarkOwnerInviteSent', { brand_id: b, invite_rev: 3, ok: true }, ts);
+    assert.deepStrictEqual((await read()).owner_invite, { name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'sent', sent_at: ts, accepted_at: null, invite_rev: 4 }, '🔴 AC-READ: resent and sent');
+    const ta = ++T; await I.acceptInvite({ db: w.db, now: () => ta }, acc('ownerN1', MAIL), re.body.invite.invite_id);
+    g = await read();
+    assert.deepStrictEqual([g.owner_invite, g.team], [{ name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'accepted', sent_at: null, accepted_at: ta, invite_rev: 5 }, { owners: 1, managers: 0, people: 1 }], '🔴 AC-READ: accepted');
+    // a brand with no owner invite (made by the owner CLI path) carries no such key
+    await S.createBrandWithDraft(w.db, { brandId: 'sin_invite', brandName: 'Sin Invite', input: { brand_id: 'sin_invite', location_name: 'Uno', phone: PHONE, hours: H7, prep_default_min: 20 }, opId: 'op_sin', callerUid: 'tbadmin', now: ++T, clock: () => T });
+    assert.deepStrictEqual(Object.keys((await w.call('adminGetBrand', { brand_id: 'sin_invite' })).body), ['brand', 'branches', 'team'], '🔴 AC-READ: no invite ⇒ the shape is what it was');
+  });
+
   await cell('AC-ADMIT: a merchant, an unknown caller and a GET never reach a core', async () => {
     const w = await world(); const before = footprint(w.db);
-    for (const name of Object.keys(EP)) {
+    for (const name of Object.keys(OW.ENDPOINTS)) {
       const body = name === 'adminCreateBrand' ? BODY() : { brand_id: 'taqueria_sol', invite_rev: 1, ...(name === 'adminMarkOwnerInviteSent' ? { ok: true } : {}) };
       assert.strictEqual((await w.call(name, body, ++T, 't_merchant')).status, 403, `🔴 AC-ADMIT: a merchant on ${name}`);
       assert.strictEqual((await w.call(name, body, ++T, null)).status, 401, `🔴 AC-ADMIT: no token on ${name}`);
