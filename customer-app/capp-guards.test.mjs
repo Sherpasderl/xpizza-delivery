@@ -95,7 +95,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 224f194e3: AW-4 made deterministic (the digest-order race; waits on an arrival event), a capp commit after the pin.
 // CAPP_TIP → a9f4eaf51: the late notice is sand, not amber (LATE-SAND; owner 11-12 / 11-18), a capp commit after the pin.
 // CAPP_TIP → b57ded86d: the LATE-SAND cell walks grouped rules (Codex #893 P2, test-only), a capp commit after the pin.
-const CAPP_TIP = 'b57ded86d075b4284d14bef483f0d206bc29166c';
+// CAPP_TIP → 9585bd176: LATE-SAND keeps the exact declarations + compound selectors (Codex #894, test-only), a capp commit after the pin.
+const CAPP_TIP = '9585bd17693b2b7e2adbb84b4e04404a072d9a4b';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
