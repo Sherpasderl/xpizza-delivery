@@ -13,6 +13,7 @@ import { pendingTexts, loadedName } from './editor.js';   // S4 — the session'
 import { setCategoryNames, pendingRenames, categoriesUnnamed, categoryNameProblem } from './editor.js';
 import { setRequiredChoice, setGroupLabel, setGroupExtrasNone, addChoice, removeChoice, setChoiceName, setChoiceRecommended, setChoicePrice, setGroupPrice, choiceGroup, optionPricesEqual, isNewGroupOption, optionParentId } from './editor.js';
 import { groupByCategory, renderRail, renderDetail, s4Copy, nProd, SECTION_NAME_PROBLEM, SECTION_NAME_MAX } from './render.js';
+import { categoryAvailability, setCategoryAvailability } from './editor.js';
 import { addCategory, dropStagedCategory, sectionIsNew, addSubcat, moveItem, pendingSections, reorderSections, reorderSubcats, reorderItems, renameSubcat, stagedName } from './editor.js';   // STRUCTURE S4 (the drawing half)
 import { movedGroups, reviewModel, reviewCtxFromSource, ackSetFrom, renderReview, attestationModel, renderAttestation, canPublish, createPublisher, outcomeFor, renderOutcome, receiptFor, renderReceipt, PUBLISH_ACTIONS } from './review.js';
 import { token } from './auth.js';
@@ -1665,6 +1666,7 @@ function isNewSection(id) { return !!state.draft && sectionIsNew(state.draft, id
 function railS4() {
   if (state.sections !== true || !state.draft || state.platformPending === true) return null;
   return { staged: stagedNow().map((c) => ({ id: c.id, name: c.name })), isNew: isNewSection, box: newCatBox, max: SECTION_NAME_MAX,
+    tagsOf: catTagsOf,   // B12b frame 5
     onOpen: bound(() => { newCatBox = { value: '', line: null }; paint(); if (newCatRefs) newCatRefs.input.focus(); }),
     onInput: bound((v) => {
       newCatBox.value = v;
@@ -1785,7 +1787,7 @@ function createSection() {
   refreshBar(); paint();
 }
 // S4-C: a new section's header and page (the F tag; «Nueva subcategoría» off until a dish is in it; the empty state with «Quitar categoría»)
-function detailS4(staged) {
+function detailS4(staged, rename = null) {
   if (state.sections !== true || !state.draft) return null;
   if (staged) {
     return { isNew: true, subcat: { disabled: true, title: s4Copy('subcatNeedsDish') },
@@ -1795,6 +1797,8 @@ function detailS4(staged) {
   if (!cat) return null;
   // a declared section: «Nueva subcategoría» (S4-A / S4-B) and its list under one head per subsection (frame E)
   return { isNew: isNewSection(cat.id), subcat: { disabled: false, onClick: bound((from) => subOpen(cat, from)) },
+    // B12b frames 4a / 5: «Más acciones» (rename + «Disponibilidad») and the availability tags
+    more: bound((from) => headMenuOpen(cat, from, rename)), tags: catTagsOf(cat.id),
     subheads: Array.isArray(cat.subcats) ? cat.subcats.slice() : null,
     onMore: bound((id, from) => menuOpen(id, from)), moreFor: (it) => !isAddition(it) && !(state.drawerKey && state.drawerKey === rowId(it)),
     headLine: sectionLine && String(sectionLine.cat) === String(cat.id) ? sectionLine.text : null,
@@ -1874,6 +1878,10 @@ function menuOpen(key, from) {
     }));
     pop.append(menuRemove);
   }
+  menuShow(key, from, pop, first);
+}
+// the menu layer's placement + its listeners — shared by a row's «Más acciones» and (B12b frame 4a) the category header's
+function menuShow(key, from, pop, first) {
   // a layer OUTSIDE the list (.detail clips: overflow hidden for its corners) — fixed, under «Más acciones», right-aligned to it; flipped
   // upward when the window has no room below. Placed through the CSSOM (the strict CSP: no style attribute in the markup)
   document.body.append(pop);
@@ -1927,6 +1935,97 @@ function sayToast(text) {
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+// B12b frame 5 — a category's availability as its tags (the draft's own reading: a live id in the lists, a staged entry's flag)
+const AVAIL_TAGS = [['pickup_only', 'Solo para recoger'], ['weekend_only', 'Fin de semana']];
+function catTagsOf(id) {
+  if (state.sections !== true || !state.draft) return [];
+  const a = categoryAvailability(state.draft, id);
+  return AVAIL_TAGS.filter(([f]) => a[f] === true).map(([, l]) => l);
+}
+// B12b frame 4a — the category header's «Más acciones»: «Cambiar nombre» (the approved rename, its rules unchanged: absent where the
+// rename is, unavailable while another change is pending) and «Disponibilidad». The row menu's layer (menuShow).
+function headMenuOpen(cat, from, rename) {
+  const key = `cat::${cat.id}`;
+  if (rowMenu) { const same = rowMenu.key === key; menuClose(false); if (same) return; }
+  const pop = document.createElement('div'); pop.className = 'mk-pop'; pop.setAttribute('role', 'menu');
+  const item = (text, on, disabled) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mk-popi'; b.setAttribute('role', 'menuitem'); b.textContent = text;
+    if (disabled) b.disabled = true; else b.addEventListener('click', bound(() => { menuClose(false); on(); }));
+    pop.append(b); return b;
+  };
+  let first = null;
+  // read at OPEN time: a price typed since the last paint holds the rename too (the header is not repainted under the caret)
+  if (rename) { const r = item('Cambiar nombre', () => rename.onStart(), rename.mode === 'blocked' || (!renamesPending() && othersPending())); if (!r.disabled) first = r; }
+  const av = item('Disponibilidad', () => availOpen(cat, from), false);
+  menuShow(key, from, pop, first || av);
+}
+// B12b frame 4b — «Disponibilidad de {categoría}» (#xavail, the S4-A sheet pattern): two switches for the whole category; nothing is
+// written until «Guardar», which goes through setCategoryAvailability (all or nothing, the sections switch)
+let availPick = null;
+const AVAIL_LINE = 'No pudimos aplicar el cambio. Recargá la página.';
+function availKey(e) {
+  if (!availPick) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); availClose(true); return; }
+  if (e.key !== 'Tab') return;
+  const f = [...$('xavail').querySelectorAll('button')].filter((x) => !x.disabled); const i = f.indexOf(document.activeElement);
+  if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+}
+function availScrim(e) { if (e.target === $('xavail')) availClose(true); }
+function availOpen(cat, from) {
+  const a = categoryAvailability(state.draft, cat.id);
+  const n = (draftSource(state.draft).items || []).filter((r) => r && r.display && r.display.variantOf == null && String(r.display.cat) === String(cat.id)).length;
+  availPick = { cat, from, n, pickup: a.pickup_only === true, weekend: a.weekend_only === true, line: null };
+  $('xavail').classList.add('show'); sheetOpened('xavail', () => availClose(false));
+  document.addEventListener('keydown', availKey, true); $('xavail').addEventListener('click', availScrim);
+  availPaint('av:pickup');
+}
+function availClose(refocus) {
+  sheetClosed('xavail');
+  const p = availPick; availPick = null;
+  $('xavail').classList.remove('show'); $('xavail').querySelector('.modal').replaceChildren();
+  document.removeEventListener('keydown', availKey, true); $('xavail').removeEventListener('click', availScrim);
+  if (refocus && p && p.from && p.from.isConnected) p.from.focus();
+}
+function availPaint(focusK) {
+  const p = availPick;
+  if (!p) return;
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const name = categoryName(String(p.cat.id));
+  const modal = $('xavail').querySelector('.modal');
+  const mh = mk('div', 'mh'); const t = mk('div', 'mt', `Disponibilidad de ${name}`); t.id = 'xav-t';
+  mh.append(t, mk('div', 'ms', `Categoría \u00b7 ${nProd(p.n)}`));
+  const mb = mk('div', 'mb mk-form');
+  const row = (field, label, hint, k) => {
+    const box = mk('div', 'availbox'); const l = mk('div', 'albl'); l.append(mk('b', null, label), mk('span', null, hint));
+    const on = p[field] === true;
+    const tg = document.createElement('button'); tg.type = 'button'; tg.className = on ? 'tog' : 'tog off'; tg.dataset.k = k;
+    tg.setAttribute('role', 'switch'); tg.setAttribute('aria-checked', String(on)); tg.setAttribute('aria-label', label);
+    tg.append(document.createElement('i'));
+    tg.addEventListener('click', bound(() => { p[field] = !p[field]; p.line = null; availPaint(k); }));
+    box.append(l, tg); mb.append(box);
+  };
+  row('pickup', 'Solo para recoger', 'No se ofrece a domicilio.', 'av:pickup');
+  row('weekend', 'Solo fines de semana', 'Se vende viernes, sábado y domingo.', 'av:weekend');
+  mb.append(mk('p', 'mk-sub', p.n === 1 ? `Aplica a 1 producto de ${name}, y a los que agregues después.` : `Aplica a los ${p.n} productos de ${name}, y a los que agregues después.`));
+  if (p.line) { const l = mk('div', 'ferr mk-ferr', p.line); l.setAttribute('role', 'alert'); mb.append(l); }
+  const mf = mk('div', 'mf');
+  const cancel = mk('button', 'btn ghost', 'Cancelar'); cancel.type = 'button'; cancel.dataset.k = 'av:cancel';
+  cancel.addEventListener('click', bound(() => availClose(true)));
+  const save = mk('button', 'btn accent', 'Guardar'); save.type = 'button'; save.dataset.k = 'av:save';
+  save.addEventListener('click', bound(availSave));
+  mf.append(cancel, save);
+  modal.replaceChildren(mh, mb, mf);
+  const f = focusK && modal.querySelector(`[data-k="${focusK}"]`); if (f) f.focus();
+}
+function availSave() {
+  const p = availPick;
+  if (!p) return;
+  const r = setCategoryAvailability(state.draft, p.cat.id, { pickup_only: p.pickup, weekend_only: p.weekend }, S4ON());
+  if (!r.ok) { p.line = AVAIL_LINE; availPaint('av:save'); return; }
+  availClose(false);
+  repaintFromDraft();
+  const m = $('detail').querySelector('.dhead button.mk-hmore'); if (m) m.focus();
 }
 // S4-A / S4-B — «Nueva subcategoría» (#xsubcat, X3's sheet pattern). The FIRST subsection of an ungrouped section takes every dish (rows
 // checked and locked: the portal can never send a partial first subsection); a further one takes the dishes the merchant marks. Typing
@@ -2078,7 +2177,7 @@ function paint() {
   } : null;
   const staged = stagedNow().find((c) => String(c.id) === String(state.selectedCat));
   renderDetail($('detail'), staged ? { category: { id: staged.id, name: staged.name }, items: [] } : state.groups.find((g) => g.category.id === state.selectedCat), state.extras, {
-    s4: detailS4(staged),
+    s4: detailS4(staged, rename),
     // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box
     firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),
     rename,

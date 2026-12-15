@@ -249,8 +249,8 @@
    "bytes": 20184
   },
   "index.html": {
-   "sha256": "5c7ab2588b5a72c1c54e8f9fe02038598e1535db1f1d83021d8187ce1ba3fcec",
-   "bytes": 15821
+   "sha256": "449e9a0674c1b7b80a3d07af43efaceecb99d66962229da023fa7195fe67f964",
+   "bytes": 16046
   },
   "netlify.toml": {
    "sha256": "1a852a4a95da7cac86778781cba8d08e67745fd6e36019ce172ecb2b48a8a1b6",
@@ -281,8 +281,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "5e23a0a3753d450a36785e3b3b734421ff8c7297a8e352a746276207e8641ef8",
-   "bytes": 342139
+   "sha256": "a7a03e69421aa4d5a6a11964867ad029025488198d5694cafa98a63551ea9791",
+   "bytes": 343411
   }
  },
  "diff_aid": {
@@ -5973,6 +5973,12 @@
    ],
    [
     "",
+    ".modal.mk-avail .mk-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".modblock.mk-inv",
     "border-color",
     "var(--red)"
@@ -9810,6 +9816,12 @@
     ".rs .rs-tog.rs-togon",
     "background",
     "var(--green)"
+   ],
+   [
+    "",
+    ".rtext .tag.mk-ctag,.dhead .tag.mk-ctag",
+    "color",
+    "var(--sky-text)"
    ],
    [
     "",

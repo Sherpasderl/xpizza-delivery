@@ -901,6 +901,23 @@
   .prow.mk-srow .pval{white-space:normal;text-align:right;flex:0 1 auto;max-width:100%;line-height:1.5}
   .prow.mk-srow .pval .arr{white-space:nowrap}
   .prow.mk-srow.mk-crow .pmain{flex:1 1 96px}   /* B12b frame 6: a category-level row */
+  /* B12b frame 4a — «Más acciones» on the category header (the row's .mk-more; its menu is the row menu's .mk-pop layer) */
+  .dhead .dright{order:2}
+  .dhead .mk-hmore{order:3;margin:0 -8px 0 -4px;width:30px;height:34px}
+  /* B12b frame 4b — the sheet: two .availbox rows with the base's .tog */
+  .modal.mk-avail{max-width:460px}
+  .modal.mk-avail .mb.mk-form{gap:10px}
+  .modal.mk-avail .availbox{gap:16px}
+  .modal.mk-avail .albl{min-width:0}
+  .modal.mk-avail .albl span{display:block;margin-top:2px;line-height:1.4}
+  .modal.mk-avail .mk-sub{margin:6px 2px 0;font-size:12.5px;color:var(--mute);line-height:1.5;text-wrap:balance}
+  /* B12b frame 5 — a quiet pastel tag per active setting (the base .tag = sky, owner 11-12; no amber) */
+  .mk-ctags{display:flex;flex-wrap:wrap;gap:5px}
+  .rtext .mk-ctags{margin-top:6px}
+  .rtext .tag.mk-ctag,.dhead .tag.mk-ctag{margin:0;font-size:11px;line-height:1.5;padding:1px 7px;color:var(--sky-text);vertical-align:0}
+  .dhead .mk-dname{display:flex;flex-direction:column;gap:7px;min-width:0}
+  .dhead .mk-dline{display:flex;align-items:center;gap:12px}
+  @media(max-width:560px){.dhead .mk-hmore{order:0;margin-left:auto}.modal.mk-avail .mt{text-wrap:balance}.modal.mk-avail .mf .btn{flex:1;justify-content:center}}
   .prow .pval .mk-reach{display:block;font-size:12px;font-weight:400;color:var(--mute2)}   /* B12b frame 6: a category row's reach, its own quiet line */
   @media(max-width:560px){.prow.mk-srow .pval .mk-reach{flex-basis:100%;text-align:left}}
   .prow .pval .now.plain{font-weight:650;font-size:13.5px}

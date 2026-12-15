@@ -10,6 +10,10 @@ export const B12B_FOLD = {
    ""
   ],
   [
+   "import { categoryAvailability, setCategoryAvailability } from './editor.js';\n",
+   ""
+  ],
+  [
    "    const fmb = firstMenuBlock(state.firstMenuRead, state.draft ? draftSource(state.draft) : null);   // B12b frame 2\n    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty() || fmb.blocked;\n    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : (fmb.blocked ? fmb.title : '')));\n",
    "    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty();\n    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : ''));\n"
   ],
@@ -18,8 +22,28 @@ export const B12B_FOLD = {
    ""
   ],
   [
-   "    // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box\n    firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),\n",
+   "    tagsOf: catTagsOf,   // B12b frame 5\n",
    ""
+  ],
+  [
+   "function detailS4(staged, rename = null) {\n",
+   "function detailS4(staged) {\n"
+  ],
+  [
+   "    // B12b frames 4a / 5: «Más acciones» (rename + «Disponibilidad») and the availability tags\n    more: bound((from) => headMenuOpen(cat, from, rename)), tags: catTagsOf(cat.id),\n",
+   ""
+  ],
+  [
+   "  menuShow(key, from, pop, first);\n}\n// the menu layer's placement + its listeners — shared by a row's «Más acciones» and (B12b frame 4a) the category header's\nfunction menuShow(key, from, pop, first) {\n",
+   ""
+  ],
+  [
+   "}\n// B12b frame 5 — a category's availability as its tags (the draft's own reading: a live id in the lists, a staged entry's flag)\nconst AVAIL_TAGS = [['pickup_only', 'Solo para recoger'], ['weekend_only', 'Fin de semana']];\nfunction catTagsOf(id) {\n  if (state.sections !== true || !state.draft) return [];\n  const a = categoryAvailability(state.draft, id);\n  return AVAIL_TAGS.filter(([f]) => a[f] === true).map(([, l]) => l);\n}\n// B12b frame 4a — the category header's «Más acciones»: «Cambiar nombre» (the approved rename, its rules unchanged: absent where the\n// rename is, unavailable while another change is pending) and «Disponibilidad». The row menu's layer (menuShow).\nfunction headMenuOpen(cat, from, rename) {\n  const key = `cat::${cat.id}`;\n  if (rowMenu) { const same = rowMenu.key === key; menuClose(false); if (same) return; }\n  const pop = document.createElement('div'); pop.className = 'mk-pop'; pop.setAttribute('role', 'menu');\n  const item = (text, on, disabled) => {\n    const b = document.createElement('button'); b.type = 'button'; b.className = 'mk-popi'; b.setAttribute('role', 'menuitem'); b.textContent = text;\n    if (disabled) b.disabled = true; else b.addEventListener('click', bound(() => { menuClose(false); on(); }));\n    pop.append(b); return b;\n  };\n  let first = null;\n  // read at OPEN time: a price typed since the last paint holds the rename too (the header is not repainted under the caret)\n  if (rename) { const r = item('Cambiar nombre', () => rename.onStart(), rename.mode === 'blocked' || (!renamesPending() && othersPending())); if (!r.disabled) first = r; }\n  const av = item('Disponibilidad', () => availOpen(cat, from), false);\n  menuShow(key, from, pop, first || av);\n}\n// B12b frame 4b — «Disponibilidad de {categoría}» (#xavail, the S4-A sheet pattern): two switches for the whole category; nothing is\n// written until «Guardar», which goes through setCategoryAvailability (all or nothing, the sections switch)\nlet availPick = null;\nconst AVAIL_LINE = 'No pudimos aplicar el cambio. Recargá la página.';\nfunction availKey(e) {\n  if (!availPick) return;\n  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); availClose(true); return; }\n  if (e.key !== 'Tab') return;\n  const f = [...$('xavail').querySelectorAll('button')].filter((x) => !x.disabled); const i = f.indexOf(document.activeElement);\n  if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }\n}\nfunction availScrim(e) { if (e.target === $('xavail')) availClose(true); }\nfunction availOpen(cat, from) {\n  const a = categoryAvailability(state.draft, cat.id);\n  const n = (draftSource(state.draft).items || []).filter((r) => r && r.display && r.display.variantOf == null && String(r.display.cat) === String(cat.id)).length;\n  availPick = { cat, from, n, pickup: a.pickup_only === true, weekend: a.weekend_only === true, line: null };\n  $('xavail').classList.add('show'); sheetOpened('xavail', () => availClose(false));\n  document.addEventListener('keydown', availKey, true); $('xavail').addEventListener('click', availScrim);\n  availPaint('av:pickup');\n}\nfunction availClose(refocus) {\n  sheetClosed('xavail');\n  const p = availPick; availPick = null;\n  $('xavail').classList.remove('show'); $('xavail').querySelector('.modal').replaceChildren();\n  document.removeEventListener('keydown', availKey, true); $('xavail').removeEventListener('click', availScrim);\n  if (refocus && p && p.from && p.from.isConnected) p.from.focus();\n}\nfunction availPaint(focusK) {\n  const p = availPick;\n  if (!p) return;\n  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };\n  const name = categoryName(String(p.cat.id));\n  const modal = $('xavail').querySelector('.modal');\n  const mh = mk('div', 'mh'); const t = mk('div', 'mt', `Disponibilidad de ${name}`); t.id = 'xav-t';\n  mh.append(t, mk('div', 'ms', `Categoría \\u00b7 ${nProd(p.n)}`));\n  const mb = mk('div', 'mb mk-form');\n  const row = (field, label, hint, k) => {\n    const box = mk('div', 'availbox'); const l = mk('div', 'albl'); l.append(mk('b', null, label), mk('span', null, hint));\n    const on = p[field] === true;\n    const tg = document.createElement('button'); tg.type = 'button'; tg.className = on ? 'tog' : 'tog off'; tg.dataset.k = k;\n    tg.setAttribute('role', 'switch'); tg.setAttribute('aria-checked', String(on)); tg.setAttribute('aria-label', label);\n    tg.append(document.createElement('i'));\n    tg.addEventListener('click', bound(() => { p[field] = !p[field]; p.line = null; availPaint(k); }));\n    box.append(l, tg); mb.append(box);\n  };\n  row('pickup', 'Solo para recoger', 'No se ofrece a domicilio.', 'av:pickup');\n  row('weekend', 'Solo fines de semana', 'Se vende viernes, sábado y domingo.', 'av:weekend');\n  mb.append(mk('p', 'mk-sub', p.n === 1 ? `Aplica a 1 producto de ${name}, y a los que agregues después.` : `Aplica a los ${p.n} productos de ${name}, y a los que agregues después.`));\n  if (p.line) { const l = mk('div', 'ferr mk-ferr', p.line); l.setAttribute('role', 'alert'); mb.append(l); }\n  const mf = mk('div', 'mf');\n  const cancel = mk('button', 'btn ghost', 'Cancelar'); cancel.type = 'button'; cancel.dataset.k = 'av:cancel';\n  cancel.addEventListener('click', bound(() => availClose(true)));\n  const save = mk('button', 'btn accent', 'Guardar'); save.type = 'button'; save.dataset.k = 'av:save';\n  save.addEventListener('click', bound(availSave));\n  mf.append(cancel, save);\n  modal.replaceChildren(mh, mb, mf);\n  const f = focusK && modal.querySelector(`[data-k=\"${focusK}\"]`); if (f) f.focus();\n}\nfunction availSave() {\n  const p = availPick;\n  if (!p) return;\n  const r = setCategoryAvailability(state.draft, p.cat.id, { pickup_only: p.pickup, weekend_only: p.weekend }, S4ON());\n  if (!r.ok) { p.line = AVAIL_LINE; availPaint('av:save'); return; }\n  availClose(false);\n  repaintFromDraft();\n  const m = $('detail').querySelector('.dhead button.mk-hmore'); if (m) m.focus();\n",
+   ""
+  ],
+  [
+   "    s4: detailS4(staged, rename),\n    // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box\n    firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),\n",
+   "    s4: detailS4(staged),\n"
   ]
  ],
  "editor.js": [
@@ -52,7 +76,19 @@ export const B12B_FOLD = {
  ],
  "render.js": [
   [
+   "// B12b frame 4a — «Más acciones»'s vertical three dots, the same drawing as a row's «Más acciones»\nfunction kebab() {\n  const NS = 'http://www.w3.org/2000/svg';\n  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');\n  for (const cy of [5, 12, 19]) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', String(cy)); c.setAttribute('r', '2'); svg.append(c); }\n  return svg;\n}\n// B12b frame 5 — the category's availability tags (sky pastel, owner 11-12: no amber), shared by the rail and the header\nfunction catTags(labels) {\n  const w = el('div', 'mk-ctags');\n  for (const l of labels) w.append(el('span', 'tag mk-ftag mk-ctag', l));\n  return w;\n}\n",
+   ""
+  ],
+  [
+   "    // B12b frame 5: a quiet pastel tag per active availability setting (the caller's labels; none ⇒ nothing drawn)\n    const tg = s4 && typeof s4.tagsOf === 'function' ? s4.tagsOf(id) : [];\n    if (tg.length) t.append(catTags(tg));\n",
+   ""
+  ],
+  [
    "    // B12b frame 1 — a FIRST menu with no category yet: the approved empty state; its one button is the caller's (the rail's own\n    // new-category box). Anything else (read-only, a published menu, an old server): today's line, unchanged.\n    const fm = editable && opts.firstMenu && typeof opts.firstMenu.onCreate === 'function' ? opts.firstMenu : null;\n    if (fm) {\n      const e = el('div', 'empty mk-empty mk-first');\n      e.append(el('b', null, 'Tu menú está vacío'), el('span', null, 'Empezá creando una categoría, por ejemplo Bebidas o Platos fuertes. Después le agregás productos.'));\n      const acts = el('div', 'mk-emptyacts');\n      const go = el('button', 'btn accent'); go.type = 'button';\n      go.append(svgIcon('M12 5v14M5 12h14'), document.createTextNode('Crear la primera categoría'));\n      go.addEventListener('click', () => fm.onCreate(go));\n      acts.append(go); e.append(acts); detailEl.append(e);\n      return;\n    }\n",
+   ""
+  ],
+  [
+   "  else if (s4 && typeof s4.more === 'function') {\n    // B12b frames 4a / 5 (sections ON): the title (+ «Nueva»), the availability tags under it, and «Más acciones» — the approved rename\n    // («Cambiar nombre») and «Disponibilidad» live in its menu (the caller's), so no «Cambiar nombre» button beside the title\n    const title = el('div', 'dtitle', group.category.name);\n    const tags = Array.isArray(s4.tags) ? s4.tags : [];\n    if (tags.length) {\n      const nm = el('div', 'mk-dname'); const line = el('div', 'mk-dline'); line.append(title);\n      if (s4.isNew) line.append(el('span', 'tag new mk-htag', 'Nueva'));\n      nm.append(line, catTags(tags)); head.append(nm);\n    } else {\n      head.append(title);\n      if (s4.isNew) head.append(el('span', 'tag new mk-htag', 'Nueva'));\n    }\n    const mb = el('button', 'mk-more mk-hmore'); mb.type = 'button';\n    mb.setAttribute('aria-label', `Más acciones: ${group.category.name}`); mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false');\n    mb.append(kebab());\n    mb.addEventListener('click', () => s4.more(mb));\n    head.append(mb);\n  }\n",
    ""
   ]
  ],
