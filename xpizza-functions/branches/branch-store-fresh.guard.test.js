@@ -13,13 +13,13 @@ const assert = require('assert');
 const { readFileSync } = require('fs');
 const { join } = require('path');
 
-const WRITES = [/\btxn\(db,/, /\bremoveOwned\(db,/, /\bremoveIfSame\(db,/, /\bCLAIMS\.claimId\(/, /\bCLAIMS\.releaseClaim\(/, /\.transaction\(/, /\.set\(/, /\.update\(/, /\.remove\(/, /\.push\(\)/];
+const WRITES = [/\btxn\(db,/, /\bremoveOwned\(db,/, /\bremoveIfSame\(db,/, /\bCLAIMS\.claimId\(/, /\bCLAIMS\.releaseClaim\(/, /\bCLAIMS\.retireClaim\(/, /\.transaction\(/, /\.set\(/, /\.update\(/, /\.remove\(/, /\.push\(\)/];
 const FRESH = /^\s*if \(!\(await (fresh\(db, op, callId, clk(, [^()]*(\{[^()]*\})?[^()]*)?\)|guard\(\))\)\) return\b/;
 const GUARD_DEF = 'const guard = () => fresh(db, op, callId, clk);';
 // every awaited callee inside STEPS — the lock's own fenced transactions, readers, the writers above, and the steps' closures
 const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'activationReadiness', 'renamed'];
 const LOCK = ['fresh', 'guard', 'fail', 'finish'];
-const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'db.ref'];
+const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref'];
 const CLOSURES = ['claim', 'undoCreate', 'refuse'];
 // B5: the pricing admission (admitOnce, defined above STEPS) is the one helper a step awaits that writes outside STEPS; its own
 // body is held to the same rule below (ADMIT-ONCE-FRESH), so naming it here hides nothing
