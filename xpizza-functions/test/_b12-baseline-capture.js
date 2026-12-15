@@ -22,14 +22,16 @@ const fs = require('fs');
 const nodeCrypto = require('crypto');
 
 const SWITCHES = [
-  ['base', {}],
-  ['choice-edit', { choiceEdit: true }],
+  // B12b: every state STATES the sections switch (the shipped constant is ON since B12b; the baseline's first two and last states
+  // were captured with it off, and stay comparable only while they say so)
+  ['base', { sections: false }],
+  ['choice-edit', { choiceEdit: true, sections: false }],
   ['sections', { sections: true }],
   ['choice-edit+sections', { choiceEdit: true, sections: true }],
   // Codex #860: the frozen-extra case the plan requires. An extra is RENAMED through the real save (its pricing key kept, recorded by
   // the server in frozen_extra_keys), published, then the menu is edited and published again. Recording a rename is switched
   // (catalog/extra-identity.js mintExtras, with the «Extras» page), so this state turns both on; its third field says so.
-  ['extras-rename', { extrasCatalog: true }, { mintExtras: true, renameExtra: true }],
+  ['extras-rename', { extrasCatalog: true, sections: false }, { mintExtras: true, renameExtra: true }],
 ];
 // the added product goes into the MIDDLE declared category of the restaurant's own source (a data rule; no restaurant is named)
 const midCat = (s) => { const c = s.structure.categories; return c[Math.floor(c.length / 2)].id; };

@@ -144,7 +144,7 @@ const itemOf = (s, key) => s.items.find((i) => i.key === key);
       assert.strictEqual(out[k].body.extrasCatalog, false, 'S2OFF-READ extrasCatalog:false is present (S2-core: the Extras-page switch, fail-closed)');
       assert.strictEqual(out[k].body.choiceEdit, false, 'S2OFF-READ choiceEdit:false is present (S3 B1: the choice-edit switch, fail-closed)');
       assert.strictEqual(out[k].body.productRemoval, true, 'S2OFF-READ productRemoval:true is present («Quitar del menú» switched ON 11-19; its fields are pinned by remove-product-server)');
-      assert.strictEqual(out[k].body.sections, false, 'S2OFF-READ sections:false is present (S4 R2.4: the sections switch, fail-closed)');
+      assert.strictEqual(out[k].body.sections, true, 'S2OFF-READ sections is present and states the shipped switch (S4 R2.4; ON since B12b)');
       const { textEditEnabled: _t, extrasAuthoring: _a, extrasCatalog: _x, choiceEdit: _ce, sections: _sec, deletionBase: _b, deletionClaim: _c, productRemoval: _pr, liveOrder: _lo, pendingRemovals: _pe, rewardKeys: _rk, ...rest } = out[k].body;   // eslint-disable-line no-unused-vars
       assert.deepStrictEqual(_c, { ids: [] }, 'S2OFF-READ deletionClaim is the normalized empty claim');
       assert.deepStrictEqual({ status: out[k].status, body: rest }, g[k], 'S2OFF-READ the editor read is the base\'s, plus ONLY textEditEnabled:false, S1 extrasAuthoring:false, extrasCatalog:false, S3 B1 choiceEdit:false, S4 sections:false, the S2 deletion fields and the «Quitar del menú» ON fields (productRemoval / liveOrder / pendingRemovals / rewardKeys)');

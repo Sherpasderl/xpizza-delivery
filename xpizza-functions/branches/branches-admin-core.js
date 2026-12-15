@@ -60,7 +60,7 @@ function locationInput(o) {
   return input;
 }
 
-async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, callId, log }) {
+async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, callId, log, fs = null }) {
   if (opts.error) { log(`branches-admin: ${opts.error}\n${USAGE}`); return 2; }
   if (!op || !id) { log(USAGE); return 2; }
   const read = (p) => B.readNode(rtdb, p);
@@ -181,11 +181,13 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
 
   if (op === 'activate-brand') {
     const open = opts.open || [];
-    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true });
+    // B12b: «menú publicado» is the SAME answer on every path — the publication's verdict (branches/readiness-readers.js), as the portal reads it
+    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};
+    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers });
     if (!check.ok) { log(refusedLine(check)); return 1; }
     log(show(`activate-brand ${id}`, apply, { state: 'on', open }));
     if (!apply) { log('(dry run — every readiness check passed; nothing written; add --apply)'); return 0; }
-    const r = await S.activateBrand(rtdb, { brandId: id, open, now });
+    const r = await S.activateBrand(rtdb, { brandId: id, open, now, readers });
     if (!r.ok) { log(refusedLine(r)); return 1; }
     log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}`);
     return publishAfter(rtdb, id, now, log);

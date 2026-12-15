@@ -202,7 +202,7 @@ process.on('exit', (c) => { if (c === 0 && !finished) { console.error('FATAL: re
       'the 4 order writers price the snapshot lines from the SAME resolved pricingTables (payouts S8b-L)');
     /* B5 commit B: the shadow and its two hand-overs are gone. Each order handler now hands the weekend verdict the handler's ONE resolved
        table set (the policy of the tables that priced the request, when this request's gate read knows nothing). Enumerated and pinned. */
-    assert.strictEqual((SRC.match(/const weekendBad = weekendOnlyViolation\(body\.items, restaurantId, fMs, weekendKeys, pricingTables\);/g) || []).length, 2,
+    assert.strictEqual((SRC.match(/const weekendBad = weekendRefusal\(body\.items, restaurantId, fMs, weekendKeys, pricingTables, RL\.redeemedKeys\(body, restaurantId\)\);/g) || []).length, 2,   // B12b: + the redeemed dish
       'BOTH order handlers hand the weekend verdict the SAME resolved pricingTables (B5 commit B)');
     assert.ok(!/pricing-shadow/.test(SRC), 'the pricing shadow is retired (B5 commit B)');
     assert.strictEqual((SRC.match(/tables: pricingTables/g) || []).length, 15,

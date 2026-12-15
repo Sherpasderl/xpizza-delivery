@@ -516,6 +516,7 @@
   "catalog/reserved-keys.js#opaqueNameProblems": "catalog",
   "catalog/reserved-keys.js#renameConflicts": "catalog",
   "catalog/resolve-lines.js#labelGap": "intake",
+  "catalog/resolve-lines.js#redeemedKeys": "intake",
   "catalog/resolve-lines.js#resolveLines": "intake",
   "catalog/resolve-lines.js#rewardLines": "intake",
   "catalog/identity-backfill.js#liveKeys": "catalog",

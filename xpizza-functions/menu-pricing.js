@@ -133,14 +133,34 @@ const withPair = (tables, pair) => { if (!PAIR_META.validPair(pair && pair.key_m
    is restricted, so it proceeds. No fallback keyed on a restaurant.
    ⇒ { refused: 'menu_updating' } | { violation: <name | key> } | { violation: null } */
 function weekendOnlyViolation(items, restaurantId, fulfillmentMs, known, tables) {
-  if (!Array.isArray(items)) return { violation: null };
+  const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, null);
+  return v.refused ? { refused: v.refused } : { violation: v.item };
+}
+/* The ONE verdict (B12b server r3 §2.4). `redeemed` = the pricing keys of the dish(es) the reward calculator consumes
+   (catalog/resolve-lines redeemedKeys), judged exactly like a cart dish; null / [] when nothing is redeemed.
+   ⇒ { refused } | { item: null } | { item: <today's `item`: the cart line's name | key; a redeemed dish's catalog name | key>, key } */
+function weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed) {
+  const reward = Array.isArray(redeemed) ? redeemed.filter((k) => typeof k === 'string' && k) : [];
+  if (!Array.isArray(items) && !reward.length) return { item: null };
   const weekend = WEEKEND_DAYS.has(hnDayFromMs(fulfillmentMs));
   const policy = known instanceof Set ? { known: true, keys: known } : WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy);
-  if (!policy) return weekend ? { violation: null } : { refused: 'menu_updating' };
-  if (policy.keys.size === 0 || weekend) return { violation: null };
+  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };
+  if (policy.keys.size === 0 || weekend) return { item: null };
   const keyMode = keyModeOfTables(tables);
-  const hit = items.find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));
-  return { violation: hit ? ((typeof hit.name === 'string' && hit.name) ? hit.name : itemPricingKey(hit, restaurantId, keyMode)) : null };
+  const hit = (Array.isArray(items) ? items : []).find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));
+  if (hit) { const key = itemPricingKey(hit, restaurantId, keyMode); return { item: (typeof hit.name === 'string' && hit.name) ? hit.name : key, key }; }
+  const rk = reward.find((k) => policy.keys.has(k));
+  return rk === undefined ? { item: null } : { item: catalogNameOf(tables, rk), key: rk };
+}
+// the dish's name AS THE CATALOG STATES IT (the served labels), never a client-sent string; the key when the catalog gives none
+const catalogNameOf = (tables, key) => { const l = (labelsOfTables(tables) || {})[key]; return (typeof l === 'string' && l) ? l : key; };
+/* The order handlers' weekend answer, the same for every restaurant: the verdict over the cart AND the redeemed dish, with the one
+   customer sentence. ⇒ { refused: 'menu_updating' } | { violation: null } | { violation: <item>, message } */
+function weekendRefusal(items, restaurantId, fulfillmentMs, known, tables, redeemed) {
+  const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed);
+  if (v.refused) return { refused: v.refused };
+  if (v.item == null) return { violation: null };
+  return { violation: v.item, message: `${catalogNameOf(tables, v.key)} solo se vende viernes, sábado y domingo.` };
 }
 
 const effectiveKeyMode = (keyMode) => { if (keyMode === 'id' || keyMode === 'name') return keyMode; throw new Error(keyMode == null ? 'key_mode_missing' : `key_mode_invalid: ${typeof keyMode === 'string' ? keyMode.slice(0, 20) : typeof keyMode}`); }; const availIdentityField = (keyMode) => effectiveKeyMode(keyMode); function itemPricingKey(item, restaurantId, keyMode) {   // PLAN-avail-identity r1: the ONE availability-identity rule, also served in the public menu
@@ -327,5 +347,5 @@ function summaryLines(items, restaurantId, redemption, tables) {
 module.exports = { PRICING_KEY_STAMP, availIdentityField, effectiveKeyMode, TABLES_KEY_MODE, keyModeOfTables, attachTablesKeyMode, TABLES_PRICING_META, pricingMetaOfTables, attachTablesPricingMeta, pairOfTables, withPair, TABLES_LABELS, labelsOfTables, attachTablesLabels,
   MENU_BY_RESTAURANT, EXTRA_PRICES, EXTRAS_BY_RESTAURANT, computeServerTotal, itemPricingKey, extraPricingKey, summaryLines,
   resolvePriceTables,   // 1b-1b: the shared PIN-B-asserting table resolver, reused across the redemption graph
-  hnDayFromMs, weekendOnlyViolation,
+  hnDayFromMs, weekendOnlyViolation, weekendRefusal,
 };

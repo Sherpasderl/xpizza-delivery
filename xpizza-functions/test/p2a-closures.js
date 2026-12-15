@@ -37,6 +37,7 @@ const EXPECTED = {
     'catalog/extras-exposure.js',
     'catalog/extras-projection.js',
     'catalog/pending-summary.js',
+    'catalog/pricing-carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/restaurant-registry.js',
@@ -110,6 +111,7 @@ const EXPECTED = {
     'catalog/extras-projection.js',
     'catalog/mirror-keys.js',
     'catalog/pending-summary.js',
+    'catalog/pricing-carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/snapshot-fallback.js',
@@ -198,6 +200,7 @@ const EXPECTED = {
     'catalog/extras-projection.js',
     'catalog/extras-rollback.js',
     'catalog/extras-validate.js',
+    'catalog/first-menu.js',   // B12b: the authoring state (no active pointer ⇒ the empty active); requires catalog-firestore + source-store, both already here
     'catalog/form-menu-source.js',
     'catalog/frozen-extra-keys.js',
     'catalog/frozen-keys.js',
@@ -313,6 +316,7 @@ const EXPECTED = {
     'catalog/extras-projection.js',
     'catalog/extras-rollback.js',
     'catalog/extras-validate.js',
+    'catalog/first-menu.js',   // B12b: the authoring state (no active pointer ⇒ the empty active); requires catalog-firestore + source-store, both already here
     'catalog/form-menu-source.js',
     'catalog/frozen-extra-keys.js',
     'catalog/frozen-keys.js',

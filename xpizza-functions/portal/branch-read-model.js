@@ -29,9 +29,9 @@ const locationOf = (id) => ({
   zone_radius_km: Number.isFinite(id.delivery_radius_km) ? id.delivery_radius_km : null,
 });
 
-async function readinessOfRow(db, rid, brandId, brand, identity) {
+async function readinessOfRow(db, rid, brandId, brand, identity, fs = null) {
   try {
-    const facts = await S.readinessFacts(db, rid, brandId, brand, S.unrevoked(await val(db, `restaurants/${rid}/handhelds`)), portalReaders(db, brandId));
+    const facts = await S.readinessFacts(db, rid, brandId, brand, S.unrevoked(await val(db, `restaurants/${rid}/handhelds`)), portalReaders(db, brandId, fs));
     const plan = P.planSetActive({ identity, active: true, facts: { ...facts, brandId }, now: 0, expectedVersion: identity.version });
     if (plan.ok) return { unmet: [] };
     if (plan.error !== 'not_ready') return null;
@@ -50,7 +50,7 @@ function restaurantPart(r) {
   return gaps.length ? { unmet, identity_gaps: gaps } : { unmet };
 }
 
-async function extendE1(db, ctx, { brands, branches, admin = false }) {
+async function extendE1(db, ctx, { brands, branches, admin = false, fs = null }) {
   const brandRecs = new Map();
   const brandRec = async (b) => { if (!brandRecs.has(b)) brandRecs.set(b, await val(db, `brands/${b}`)); return brandRecs.get(b); };
   for (const row of branches) {
@@ -67,7 +67,7 @@ async function extendE1(db, ctx, { brands, branches, admin = false }) {
     // readiness in FULL is the ACTIVATION affordance: a platform admin's only (B7 r3 — create / open / close are Sherpa-admin
     // only). A merchant's own never-opened STAGED row gets the restaurant part alone; an opened branch gives a merchant none.
     if (!legacy && (admin === true ? row.lifecycle !== 'active' : row.state === 'staged')) {
-      const r = await readinessOfRow(db, row.rid, row.brand_id, brand, identity);
+      const r = await readinessOfRow(db, row.rid, row.brand_id, brand, identity, fs);
       if (r) row.readiness = admin === true ? r : restaurantPart(r);
     }
   }

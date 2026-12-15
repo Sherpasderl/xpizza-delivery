@@ -116,11 +116,13 @@ function servedUpperBound(args) { const p = servedParts(args); return p.core + p
 
 // rid, source (the draft as it will be stored), draft / active: the built RECORDS { items, extras, structure }. Returns the measurements
 // (null when the switch is off); throws AddProductError structure_caps / structure_bytes { field }.
-function enforce({ rid, source, draft, active, extrasCatalog, limits = LIMITS, photos = undefined }) {
+// `firstMenu` (B12b, first-menu.js): the two per-PUBLICATION operation budgets are off while the catalog has no active version; every
+// absolute cap and the byte budgets below are not.
+function enforce({ rid, source, draft, active, extrasCatalog, limits = LIMITS, photos = undefined, firstMenu = false }) {
   // S4 (R3.4): the sections count runs BEFORE the extras-OFF exit, so both call sites cover it; alone it has the whole cap
   let sectionsOn = false; try { sectionsOn = require('./platform-structure').structureCapabilities().sections === true; } catch (_) { sectionsOn = false; }
   const s4 = sectionsOn ? enforceSections({ draft, active, limits }) : null;
-  if (s4 && !extrasCatalog && s4.ops > s4.cap) refuse('structure_caps', 'ops', `at most ${s4.cap} section changes in one publish (${s4.ops}) — publish part of them first`);
+  if (!firstMenu && s4 && !extrasCatalog && s4.ops > s4.cap) refuse('structure_caps', 'ops', `at most ${s4.cap} section changes in one publish (${s4.ops}) — publish part of them first`);
   if (!extrasCatalog) return null;
   const st = draft.structure || {};
   // T21 (§1.3 DERIVED-CLAIM-EXACT): under the switch compareToActive CLAIMS the two maps (they move with every attach / detach), so the
@@ -137,7 +139,7 @@ function enforce({ rid, source, draft, active, extrasCatalog, limits = LIMITS, p
   if ((draft.extras || []).length > LIMITS.extras) refuse('structure_caps', 'extras', `at most ${LIMITS.extras} options (${draft.extras.length})`);
   const ops = opsOf(draft, active) + (s4 ? s4.ops : 0);   // S4 R3.4: one draft, one budget
   const cap = (limits && limits.ops) || LIMITS.ops;
-  if (ops > cap) refuse('structure_caps', 'ops', `at most ${cap} Extras${s4 ? ' and section' : ''} changes in one publish (${ops}) — publish part of them first`);
+  if (!firstMenu && ops > cap) refuse('structure_caps', 'ops', `at most ${cap} Extras${s4 ? ' and section' : ''} changes in one publish (${ops}) — publish part of them first`);
   const sourceBytes = bytes(source);
   if (sourceBytes > limits.sourceBytes) refuse('structure_bytes', 'source', `the menu would be ${Math.ceil(sourceBytes / 1024)} KiB (at most ${limits.sourceBytes / 1024})`);
   const elig = require('./extras-eligibility-store').buildEligibilityDoc({ items: draft.items, extras: draft.extras, structure: st });

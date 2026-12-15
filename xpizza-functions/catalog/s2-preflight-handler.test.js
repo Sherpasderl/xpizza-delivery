@@ -12,6 +12,10 @@ require.cache[require.resolve('./item-text-edit')] = { id: require.resolve('./it
 const MINT = { enabled: false, next: null };   // S1c: the one-time minting switch, swapped like the text switch; `next` forces the token
 require.cache[require.resolve('./mint-opaque')] = { id: require.resolve('./mint-opaque'), filename: require.resolve('./mint-opaque'), loaded: true,
   exports: { ...require('./mint-opaque'), mintCapabilities: () => ({ enabled: MINT.enabled }), mintKey: () => (MINT.next ? MINT.next() : require('crypto').randomBytes(6).toString('hex').replace(/[^a-z2-7]/g, 'a').padEnd(12, 'a').slice(0, 12).replace(/^/, 'i_')) } };
+// B12b: the shipped sections switch is ON. The cells that pin the switch-OFF behaviour STATE it off through this record (the handlers
+// read the capability live at each call); everything else runs on the shipped switch.
+const SECTIONS = { off: false };
+{ const p = require.resolve('./platform-structure'); const real = require(p); require.cache[p].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), ...(SECTIONS.off ? { sections: false } : {}) }) }; }
 const { editCatalogCore } = require('./edit-catalog-handler');
 const { validateSource } = require('./source-store');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
@@ -152,7 +156,10 @@ const want = (r, status, b, label) => { assert.strictEqual(r.status, status, `${
     const s1 = clone(LM); const d = itemOf(s1, 'dimsum_01') || s1.items.find((i) => i.display.cat === 'dim_sum'); d.display.cat = 'bebidas'; delete d.display.subcat;
     want(await save(stub('la_musa', LM), 'la_musa', s1), 400, { error: 'subcat_invalid', key: d.key, field: 'subcat' }, 'S2H-SUBCAT a move into a subsectioned section needs a subsection');
     const s2 = clone(LM); const crudo = s2.items.filter((i) => i.display.cat === 'crudo'); for (const it of crudo) it.display.cat = 'rice';
-    want(await save(stub('la_musa', LM), 'la_musa', s2), 400, { error: 'section_emptied', key: crudo[0].key, field: 'cat' }, 'S2H-SECTION-EMPTIED');
+    // B12b: the shipped switch is ON — the same refusal, attributed to the SECTION (edit-preflight.js s4Problems: a declared category is
+    // never empty); with the switch STATED off it is attributed to the dish that moved, as before
+    want(await save(stub('la_musa', LM), 'la_musa', s2), 400, { error: 'section_emptied', key: 'crudo', field: 'cat' }, 'S2H-SECTION-EMPTIED (shipped switch, sections ON): the section');
+    SECTIONS.off = true; try { want(await save(stub('la_musa', LM), 'la_musa', clone(s2)), 400, { error: 'section_emptied', key: crudo[0].key, field: 'cat' }, 'S2H-SECTION-EMPTIED (sections STATED off): the dish'); } finally { SECTIONS.off = false; }
     const s3 = clone(LM); const sodas = s3.items.filter((i) => i.display.subcat === 'Sodas'); for (const it of sodas) it.display.subcat = 'Cervezas';
     want(await save(stub('la_musa', LM), 'la_musa', s3), 400, { error: 'subsection_emptied', key: sodas[0].key, field: 'subcat' }, 'S2H-SUB-EMPTIED-SAME within the section → the Subcategoría field');
     const s4 = clone(LM); const sodas4 = s4.items.filter((i) => i.display.subcat === 'Sodas'); for (const it of sodas4) { it.display.cat = 'rice'; delete it.display.subcat; }

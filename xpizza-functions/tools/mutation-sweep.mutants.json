@@ -322,7 +322,7 @@
   "slice": "task7",
   "label": "the candidate validator accepts anything",
   "file": "catalog/candidate-validate.js",
-  "from": "    validateSource(candidate, restaurantId);",
+  "from": "    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefined);",
   "to": "    void validateSource;"
  },
  {
@@ -56908,8 +56908,8 @@
   "slice": "b5-pricing-pair",
   "label": "an unknown weekend policy lets a weekday order through",
   "file": "menu-pricing.js",
-  "from": "  if (!policy) return weekend ? { violation: null } : { refused: 'menu_updating' };",
-  "to": "  if (!policy) return { violation: null };",
+  "from": "  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };",
+  "to": "  if (!policy) return { item: null };",
   "command": [
    "node",
    "catalog/resolve-lines-readers.test.js"
@@ -58285,6 +58285,472 @@
   ],
   "kills_with": [
    "NX-FIRST-GROUP"
+  ]
+ },
+ {
+  "id": "b12b2-01",
+  "slice": "b12b-2",
+  "label": "the redeemed dish is not judged",
+  "file": "menu-pricing.js",
+  "from": "  const rk = reward.find((k) => policy.keys.has(k));",
+  "to": "  const rk = undefined;",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED"
+  ]
+ },
+ {
+  "id": "b12b2-02",
+  "slice": "b12b-2",
+  "label": "the sentence takes the client's line name",
+  "file": "menu-pricing.js",
+  "from": "`${catalogNameOf(tables, v.key)} solo se vende",
+  "to": "`${v.item} solo se vende",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-03",
+  "slice": "b12b-2",
+  "label": "the sentence shows the key although the catalog names the dish",
+  "file": "menu-pricing.js",
+  "from": "return (typeof l === 'string' && l) ? l : key; };",
+  "to": "return key; };",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-04",
+  "slice": "b12b-2",
+  "label": "a redeemed dish is refused on a weekend too",
+  "file": "menu-pricing.js",
+  "from": "  if (policy.keys.size === 0 || weekend) return { item: null };",
+  "to": "  if (policy.keys.size === 0 || (weekend && !reward.length)) return { item: null };",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-CART-WEEKEND"
+  ]
+ },
+ {
+  "id": "b12b2-05",
+  "slice": "b12b-2",
+  "label": "the redeemed identities ignore the restaurant's reward model",
+  "file": "catalog/resolve-lines.js",
+  "from": "rewardLines(isObj(body) ? body.redeem : null, rid)) {",
+  "to": "rewardLines(isObj(body) ? body.redeem : null, undefined)) {",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED-IGNORED"
+  ]
+ },
+ {
+  "id": "b12b2-06",
+  "slice": "b12b-2",
+  "label": "the redeemed identity prefers the legacy field over the resolved key",
+  "file": "catalog/resolve-lines.js",
+  "from": "const k = typeof line[PRICING_KEY_STAMP] === 'string' && line[PRICING_KEY_STAMP] ? line[PRICING_KEY_STAMP] : line[f];",
+  "to": "const k = undefined;",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-REDEEMED-MODEL"
+  ]
+ },
+ {
+  "id": "b12b2-07",
+  "slice": "b12b-2",
+  "label": "the cash handler does not hand over the redeemed dish",
+  "file": "index.js",
+  "from": "    /* extras:end cash */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));",
+  "to": "    /* extras:end cash */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, []);",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED"
+  ]
+ },
+ {
+  "id": "b12b2-08",
+  "slice": "b12b-2",
+  "label": "the card handler does not hand over the redeemed dish",
+  "file": "index.js",
+  "from": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));",
+  "to": "    /* extras:end card */\n    const weekendKeys = intakeGates.weekend;\n    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, []);",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED"
+  ]
+ },
+ {
+  "id": "b12b2-09",
+  "slice": "b12b-2",
+  "label": "a product-named weekend sentence returns to a handler",
+  "file": "index.js",
+  "from": "    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: weekendBad.message });",
+  "to": "    if (weekendGate.refuse && weekendBad.violation) {\n      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,\n        message: 'Las pizzas de 18\" solo se venden viernes, sábado y domingo.' });",
+  "command": [
+   "node",
+   "catalog/weekend-refusal.test.js"
+  ],
+  "kills_with": [
+   "WR-WIRED-MESSAGE"
+  ]
+ },
+ {
+  "id": "b12b2-10",
+  "slice": "b12b-2",
+  "label": "the card weekend check refuses an existing attempt again (the pre-fix behaviour)",
+  "file": "index.js",
+  "from": "    if (weekendGate.refuse && weekendBad.violation) {",
+  "to": "    if (weekendBad.violation) {",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-REUSE"
+  ]
+ },
+ {
+  "id": "b12b2-11",
+  "slice": "b12b-2",
+  "label": "an honoured existing attempt no longer arms the guard against a fresh issuance",
+  "file": "index.js",
+  "from": "    if (weekendGate.arm) menuArmed = true;\n",
+  "to": "",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-DRIFT"
+  ]
+ },
+ {
+  "id": "b12b2-12",
+  "slice": "b12b-2",
+  "label": "the card weekend check never refuses a new admission",
+  "file": "index.js",
+  "from": "    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);",
+  "to": "    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, { willIssueFreshUrl: false });",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-FRESH"
+  ]
+ },
+ {
+  "id": "b12b3-01",
+  "slice": "b12b-3",
+  "label": "a catalog with no active version is not treated as a first menu",
+  "file": "catalog/first-menu.js",
+  "from": "extraRecords: [], firstMenu: true };",
+  "to": "extraRecords: [], firstMenu: false };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-SAVE-STAGED"
+  ]
+ },
+ {
+  "id": "b12b3-02",
+  "slice": "b12b-3",
+  "label": "the read says a first menu with no product can be published",
+  "file": "catalog/portal-reads.js",
+  "from": "Array.isArray(source.items) && source.items.length > 0 ? { can_publish: true }",
+  "to": "Array.isArray(source.items) && source.items.length >= 0 ? { can_publish: true }",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READ-FLAGS"
+  ]
+ },
+ {
+  "id": "b12b3-03",
+  "slice": "b12b-3",
+  "label": "a published catalog's read carries the authoring fields",
+  "file": "catalog/portal-reads.js",
+  "from": "    ...(activeVersionId == null ? { first_publication: true,",
+  "to": "    ...(true ? { first_publication: true,",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-READ",
+   "FM-READ-LIVE"
+  ]
+ },
+ {
+  "id": "b12b3-04",
+  "slice": "b12b-3",
+  "label": "a first menu with no product is published",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "  if (firstMenu && !(Array.isArray(draft.items) && draft.items.length > 0)) return reply(409, { error: 'publish_blocked', reason: 'no_products' });",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-PUBLISH-EMPTY"
+  ]
+ },
+ {
+  "id": "b12b3-05",
+  "slice": "b12b-3",
+  "label": "every publication answers as a first publication",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "let first = {}; if (firstMenu) { first = { first_publication: true };",
+  "to": "let first = {}; if (true) { first = { first_publication: true };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-PUBLISH"
+  ]
+ },
+ {
+  "id": "b12b3-06",
+  "slice": "b12b-3",
+  "label": "a held lease is a 500 again",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "    if (/^publish_locked\\b/.test(detail)) return { status: 409, body: { error: 'publish_in_progress', retryable: true }, headers: { 'Retry-After': '2' } };",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-CONTENTION"
+  ]
+ },
+ {
+  "id": "b12b3-07",
+  "slice": "b12b-3",
+  "label": "the contention answer carries no Retry-After",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "body: { error: 'publish_in_progress', retryable: true }, headers: { 'Retry-After': '2' } };",
+  "to": "body: { error: 'publish_in_progress', retryable: true } };",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-CONTENTION"
+  ]
+ },
+ {
+  "id": "b12b3-08",
+  "slice": "b12b-3",
+  "label": "the addition budget applies to a first menu (allocator)",
+  "file": "catalog/add-product.js",
+  "from": "  if (!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "to": "  if (fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-BUDGET-OFF"
+  ]
+ },
+ {
+  "id": "b12b3-09",
+  "slice": "b12b-3",
+  "label": "the addition budget is off for a live menu (allocator)",
+  "file": "catalog/add-product.js",
+  "from": "  if (!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "to": "  if (!true && fresh.length + allocated.length > MAX_ADDITIONS) {",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-AFTER-BUDGET-ALLOC"
+  ]
+ },
+ {
+  "id": "b12b3-10",
+  "slice": "b12b-3",
+  "label": "the authoring save is not fenced on the pointer",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "        if (ptr.exists) throw fenced();\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-FENCE"
+  ]
+ },
+ {
+  "id": "b12b3-11",
+  "slice": "b12b-3",
+  "label": "readiness says published with no active version",
+  "file": "branches/readiness-readers.js",
+  "from": "  if (activeVersionId == null) return false;",
+  "to": "  if (activeVersionId == null) return true;",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-BEFORE"
+  ]
+ },
+ {
+  "id": "b12b3-12",
+  "slice": "b12b-3",
+  "label": "the first publication does not say whether the restaurant serves",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "first.active = (await addProduct.isServing(loc)) === true;",
+  "to": "void (await addProduct.isServing(loc));",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-PUBLISH-BODY"
+  ]
+ },
+ {
+  "id": "b12b3-13",
+  "slice": "b12b-3",
+  "label": "the save-time validator does not get the first-menu context",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "    validateSource(candidate, rid, { firstMenu });",
+  "to": "    validateSource(candidate, rid);",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-SAVE-STAGED"
+  ]
+ },
+ {
+  "id": "b12b3-14",
+  "slice": "b12b-3",
+  "label": "the command-line activation keeps the old menu default",
+  "file": "branches/branches-admin-core.js",
+  "from": "    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};",
+  "to": "    const readers = {};",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-CLI"
+  ]
+ },
+ {
+  "id": "b12b4-01",
+  "slice": "b12b-4",
+  "label": "with the switch ON every diff gains a sections block (the flip changes an ordinary edit's answer)",
+  "file": "catalog/review-diff.js",
+  "from": "  if (!sections || !s4OpPresent(args.live, args.draftBuilt)) return out;",
+  "to": "  if (!sections) return out;",
+  "command": [
+   "node",
+   "catalog/s4-switch-equivalence.test.js"
+  ],
+  "kills_with": [
+   "EQ-2"
+  ]
+ },
+ {
+  "id": "b12b3-15",
+  "slice": "b12b-3",
+  "label": "the readiness reader looks for the realtime mirror somewhere else (a published restaurant reads not published)",
+  "file": "branches/readiness-readers.js",
+  "from": "  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);",
+  "to": "  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshots/${catalogId}`).once('value')]);",
+  "command": [
+   "node",
+   "catalog/first-menu.test.js"
+  ],
+  "kills_with": [
+   "FM-READINESS-FOUNDERS"
+  ]
+ },
+ {
+  "id": "b12b3-16",
+  "slice": "b12b-3",
+  "label": "the readiness preflight passes with a kitchen list that has no publication",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };",
+  "to": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: versionNoPair.length === 0 };",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "PF-READY-MENU"
+  ]
+ },
+ {
+  "id": "b12b3-17",
+  "slice": "b12b-3",
+  "label": "the readiness preflight passes with an active version that lacks a full pair",
+  "file": "tools/pricing-pair-preflight.js",
+  "from": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 && versionNoPair.length === 0 };",
+  "to": "      failing: [...new Set([...menuNoPublication, ...versionNoPair])], pass: menuNoPublication.length === 0 };",
+  "command": [
+   "node",
+   "tools/pricing-pair-preflight.test.js"
+  ],
+  "kills_with": [
+   "PF-READY-PAIR"
   ]
  }
 ]

@@ -13,7 +13,7 @@ const cp = require('child_process');
 const B = require('./b12-module-inverse');
 const FN = path.join(__dirname, '..');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const disk = (f) => fs.readFileSync(path.join(FN, f), 'utf8');
+const disk = (f) => require('./b12b-module-inverse').peelB12b(f, fs.readFileSync(path.join(FN, f), 'utf8'));   // the file as THIS layer left it: the newer layer (B12b) is peeled off the raw read first
 const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.ok(B.FILES.length >= 10 && B.HUNKS.length >= 25, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);
@@ -59,7 +59,7 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B12 hu
   assert.ok(seen.b12 >= 1 && seen.g7a + seen.b5 >= 1, `premise: files owned by this layer alone (${seen.b12}) and shared with an older layer (${seen.g7a} + ${seen.b5})`);
   const users = cp.execFileSync('git', ['grep', '-l', '-E', 'require\\([^)]*b12-module-inverse', '--', '.'], { cwd: FN, encoding: 'utf8' }).split('\n').filter(Boolean).filter((f) => !/\.json$/.test(f)).sort();
   // the two layer guards read it too: this one, and G7a's, which needs each file «as G7a left it» (the raw read minus THIS layer) to prove its own hunks
-  assert.deepStrictEqual(users, ['tools/b12-inverse.guard.test.js', 'tools/g7a-inverse.guard.test.js', 'tools/g7a-module-inverse.js'], '🔴 B12-INV-HOOK: one hook: the layer is REQUIRED by peelG7a only (plus the two layer guards, which pin it)');
+  assert.deepStrictEqual(users, ['tools/b12-inverse.guard.test.js', 'tools/b12b-inverse.guard.test.js', 'tools/g7a-inverse.guard.test.js', 'tools/g7a-module-inverse.js'], '🔴 B12-INV-HOOK: one hook: the layer is REQUIRED by peelG7a only (plus the two layer guards, which pin it)');
   ok(`the one hook: peelG7a peels this layer first (${seen.b12} files of its own, ${seen.g7a} shared with G7a, ${seen.b5} with B5); no other caller`);
 }
 console.log(`\nb12-inverse.guard: OK (${n})`);

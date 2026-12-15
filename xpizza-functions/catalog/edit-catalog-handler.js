@@ -82,11 +82,11 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
      later publish. (Declared permitted difference: this read used to follow the write.) */
   let liveRes;
   try {
-    liveRes = await readActiveBuilt(rid);
+    liveRes = await require('./first-menu').liveOrFirstMenu(db, rid, readActiveBuilt);   // B12b: no active pointer ⇒ the EMPTY active (the authoring state)
   } catch (e) {
     return reply(503, { error: 'live_version_unavailable', retryable: true });
   }
-  const live = liveRes.built;
+  const live = liveRes.built; const firstMenu = liveRes.firstMenu === true;   // B12b: the trusted authoring context — from the pointer read, never from the body
   const baseActiveVersionId = liveRes.versionId;
   const activeKeys = new Set((live.items || []).map((it) => it && it.key));
   const isAddition = (it) => !(it && typeof it === 'object' && typeof it.key === 'string' && activeKeys.has(it.key)
@@ -134,7 +134,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
         .map((n) => (keyMode === 'name' ? n : AP.slugify(n)))
         .filter(Boolean);
       const taken = prospective.length ? await addProduct.registryKeysTaken(rid, prospective, keyMode) : new Set();
-      const res = AP.allocateAdditions({ incoming: candidate, stored, activeItems: live.items, keyMode,
+      const res = AP.allocateAdditions({ incoming: candidate, stored, activeItems: live.items, keyMode, firstMenu,
         hwm: Number.isInteger(hwmVal) ? hwmVal : null, registryHasKey: (k) => taken.has(k),
         // the validator's own sinks: item fields by FIELD_SINKS.item; a group's label / prompt by FIELD_SINKS.variant (body)
         fieldProblem: (f, v) => checkValue(v, Object.prototype.hasOwnProperty.call(FIELD_SINKS.item, f) ? FIELD_SINKS.item[f] : FIELD_SINKS.variant.label),
@@ -179,7 +179,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   // it names the offending field. A draft that fails it is never stored, so a broken draft cannot sit
   // in the store waiting for someone to publish it.
   try {
-    validateSource(candidate, rid);
+    validateSource(candidate, rid, { firstMenu });
   } catch (e) {
     return reply(400, { error: 'invalid_source', detail: String((e && e.message) || e).slice(0, 400) });
   }
@@ -187,7 +187,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   let draftBuilt, draftExtraRecords;
   try {
     const { inputs, built } = buildSourceCandidate(rid, candidate);
-    assertBuiltValid(rid, built, `${rid} (save)`);   // codex build r1 #4: publish's candidate validation, before the CAS write
+    assertBuiltValid(rid, built, `${rid} (save)`, { firstMenu });   // codex build r1 #4: publish's candidate validation, before the CAS write
     draftBuilt = { ...built, extras: inputs.extras };
     draftExtraRecords = built.extras;
   } catch (e) {
@@ -375,9 +375,9 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
       draftAuthored: Object.keys(next.structure || {}),
       renderedCategories: rendererContract(rid, next).renderedCategories,
       deletedIds: next.deleted_ids && Array.isArray(next.deleted_ids.ids) ? next.deleted_ids.ids : [],
-      authoring: groupCapabilities().authoring,
+      authoring: groupCapabilities().authoring, firstMenu,
       extrasAuthoring: extrasCapabilities().authoring, textEdit, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras (the narrow deny_extras / extras_policy exception) · S2-core: the Extras-page claims
-    }); require('./structure-budget').enforce({ rid, source: next, draft: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure }, active: { items: live.items, extras: liveRes.extraRecords, structure: live.structure }, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, photos: photoMap });   // S2-core §4: caps + byte budgets, before the write
+    }); require('./structure-budget').enforce({ firstMenu, rid, source: next, draft: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure }, active: { items: live.items, extras: liveRes.extraRecords, structure: live.structure }, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, photos: photoMap });   // S2-core §4: caps + byte budgets, before the write
   } catch (e) {
     if (e instanceof AP.AddProductError) {
       if (e.key && !e.ref && Object.prototype.hasOwnProperty.call(refOfKey, e.key)) e.ref = refOfKey[e.key];
@@ -407,7 +407,32 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   let writeTime;
   try {
     let res;
-    if (hwmPlan) {
+    if (firstMenu) {
+      /* B12b (PLAN-5f-B12b-server r3 §2.2, P2-3) — THE AUTHORING SAVE IS FENCED ON THE POINTER'S ABSENCE, IN ITS OWN COMMIT. This draft was
+         judged against an EMPTY active; that judgment holds only while nothing is published. One transaction reads the active pointer,
+         the draft and the high-water mark and writes only if there is still no pointer and both are the revisions read above —
+         otherwise nothing is written and the answer is the stale-edit refusal below (the merchant reloads; the draft is then judged
+         against the now-live version). */
+      const fenced = () => Object.assign(new Error('FAILED_PRECONDITION: the first-menu save lost its fence'), { code: 9 });
+      const rev = (t) => (typeof t === 'string' ? t : encodeUpdateTime(t));
+      await db.runTransaction(async (tx) => {
+        const ptr = await tx.get(require('./catalog-firestore').activePointerRef(db, rid));
+        const cur = await tx.get(ref);
+        const hw = hwmPlan ? await tx.get(hwmPlan.ref) : null;
+        if (ptr.exists) throw fenced();
+        if (!cur.exists || rev(cur.updateTime) !== rev(base)) throw fenced();
+        if (hwmPlan) {
+          if (hw.exists !== hwmPlan.snap.exists || (hw.exists && rev(hw.updateTime) !== rev(hwmPlan.snap.updateTime))) throw fenced();
+          if (hw.exists) tx.update(hwmPlan.ref, { value: hwmPlan.value }); else tx.create(hwmPlan.ref, { value: hwmPlan.value });
+        }
+        tx.update(ref, payload);
+      });
+      // a transaction returns no write time: the revision is read back, and it is THIS save's only if the document still holds exactly
+      // what was written — otherwise a later save already replaced it and theirs stands
+      const after = await ref.get();
+      if (!after.exists || sha256(after.data()) !== sha256(payload)) throw fenced();
+      res = { writeTime: after.updateTime };
+    } else if (hwmPlan) {
       /* The draft and the high-water mark commit TOGETHER, each conditional: the draft on the revision the
          merchant loaded, the mark on the version read above (or create-only when it has never existed). A
          concurrent save loses on one of the two preconditions, never half-commits. */

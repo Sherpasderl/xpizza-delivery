@@ -108,6 +108,7 @@ exports.publishEdited = onRequest(
         alarm: (kind, detail) => paymentAlert(getDatabase(), kind, detail),
         addProduct: addProductIoForEdit(), photos: photoPublishIoForEdit(),   // 1D add-product A; DISH PHOTOS A2 step 10: the photo publish
       }, req.body || {}, req);
+      if (out.headers) res.set(out.headers);   // B12b: Retry-After on 409 publish_in_progress
       return res.status(out.status).json(out.body);
     } catch (e) {
       console.error('publishEdited', e && e.message);

@@ -190,7 +190,7 @@ async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), lo
   // ORCHESTRATION O1b T8: the ADDITIVE slice-1b read model (portal/branch-read-model.js) — every field above is unchanged
   // delivery pricing G1 + B7 r3: display-only (the admin endpoints enforce on their own); a failed read → not an admin
   const platformAdmin = await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false);
-  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin })); } catch (e) {
+  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin, fs })); } catch (e) {
     log.warn('portal_ops_unavailable', JSON.stringify({ fn: 'getMyBranches', error: String((e && e.message) || e).slice(0, 160) }));
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
