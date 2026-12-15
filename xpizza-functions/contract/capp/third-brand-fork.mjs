@@ -29,7 +29,13 @@ const ROOT = join(FN, '..');
 export const SOURCE_DIR = 'xpizza-orders';
 export const FORK_DIR = 'node_modules/.capp-third/r3-orders';   // git-ignored (node_modules), relative to the repo root
 
-function seededMint(fn) {
+// WARM-UP (5f, 12-15): the Firestore double hands set / create to the installed SDK's own validation (B12, Codex #860), and the
+// first such write in a process BUILDS the SDK client, which draws random bytes. Inside the fixed stream below that draw would
+// shift every id the first catalog mints (the plan etag then moves on the first brand only). So the client is built HERE, on a
+// throwaway store, before the stream is installed: the seeded publish then draws exactly the plan's sequence, first or not.
+const warmStore = () => require(join(FN, 'catalog/firestore-fake')).makeDb().collection('capp-warm').doc('up').set({ a: 1 });
+async function seededMint(fn) {
+  await warmStore();
   const real = crypto.randomBytes;
   let ctr = 0;
   crypto.randomBytes = (n) => {
