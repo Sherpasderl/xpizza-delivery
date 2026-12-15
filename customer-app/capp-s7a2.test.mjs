@@ -2615,7 +2615,7 @@ function servedCtx(rid, { drop = [] } = {}) {
   return { availability: 'available', attached: true, usableAsIdentity: true,
     objects: m.dishes.filter((d) => d.dish_id && !drop.includes(MPRC.itemPricingKey(d, rid))).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid), canonicalId: String(d.dish_id) })) };
 }
-function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {}, down = null } = {}) {
+function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {}, down = null, mol = MOL } = {}) {   // mol: the 3a my-orders.js this server runs (default: the V-3 pin)
   const calls = [], rx = { inflight: 0, max: 0 };
   const handler = (u, i = {}) => {
     if (down && down.on) { calls.push({ url: String(u), down: true }); return Promise.reject(new TypeError('Failed to fetch')); }   // V-3: the transport fails (never a made-up body)
@@ -2636,7 +2636,7 @@ function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rga
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || url.searchParams.has('limit') || url.searchParams.has('cursor')) return out(400, { ok: false, reason: 'bad_request' });
       const entry = (db[uid] || {})[id], order = orders[id];
       // C-3r v2: a receipt PRODUCED by 3a's real handler (fixtures/c3r-v2) is served verbatim for its own order id (still owner-gated)
-      const res = !entry || typeof entry !== 'object' || !order || typeof order !== 'object' || order.customer_uid !== uid ? out(404, { ok: false, reason: 'not_found' }) : receipts[id] ? out(receipts[id].status, JSON.parse(JSON.stringify(receipts[id].body))) : out(200, { ok: true, receipt: projectReceipt(id, entry, order) });
+      const res = !entry || typeof entry !== 'object' || !order || typeof order !== 'object' || order.customer_uid !== uid ? out(404, { ok: false, reason: 'not_found' }) : receipts[id] ? out(receipts[id].status, JSON.parse(JSON.stringify(receipts[id].body))) : out(200, { ok: true, receipt: mol.projectReceipt(id, entry, order) });
       if (rdelay) { rx.inflight++; rx.max = Math.max(rx.max, rx.inflight); return new Promise((ok) => VC.setTimeout(() => { rx.inflight--; ok(res); }, rdelay)); }   // a SLOW server: the prefetch cells count concurrency (on the cell's virtual clock — step 9: every shell cell has one)
       const g = typeof rgate === 'function' ? rgate(id) : rgate;   // a function ⇒ one gate per call (the overlapping-read cells)
       return g ? g.then(() => res) : res;
@@ -2648,7 +2648,7 @@ function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rga
     // the rate limiter (always allowed)
     const r = { status: null, body: null };
     const resx = { set() { return resx; }, status(c) { r.status = c; return resx; }, json(b) { r.body = JSON.parse(JSON.stringify(b)); return resx; } };
-    const { getMyOrders } = MOL.makeMyOrders({ getDatabase: () => fakeRtdb({ user_orders: db, orders }), getAuth: () => ({ verifyIdToken: async () => ({ uid, customer: true }) }),
+    const { getMyOrders } = mol.makeMyOrders({ getDatabase: () => fakeRtdb({ user_orders: db, orders }), getAuth: () => ({ verifyIdToken: async () => ({ uid, customer: true }) }),
       checkRateLimit: async () => ({ allowed: true }), resolveContext: async (rid) => contextFor(rid) });
     const res = getMyOrders({ method: 'GET', query: Object.fromEntries(url.searchParams), body: {}, get: (h) => (String(h).toLowerCase() === 'x-firebase-id-token' ? tok : undefined) }, resx).then(() => out(r.status, r.body));
     return gate ? gate.then(() => res) : res;   // a DELAYED answer (the identity-switch cells)
@@ -3139,6 +3139,73 @@ test('Receipt: a FAILED read on a miss fills the row\'s own tail in place (items
     await openPastReceipt(S, 'XP-R6'); assert.ok(S.q('[data-rc-tail]'), 'premise: held'); release(); await flush(); await flush(); await flush();
     assert.equal(S.q('[data-rc-tail]'), null, '🔴 RC-12: released on a refusal');
     assert.deepEqual(rrows(S), ['1× Carnivora', 'Total L 688'], '🔴 RC-12: the row\'s own tail'); assert.ok(S.q('[data-act="order-again"]'));
+  } finally { S.w.close(); }
+});
+// CANCEL-CASH COLD (owner 12-14 17:55: a cancelled CASH order shows no refund sentence). A past receipt's HEAD is drawn from the list
+// row before the receipt lands and only the tail is refilled, so the tender must already be on the row: 3a's `tender_method`
+// ('cash' | 'card' | null; FINAL 970f72b3f, ruling B: resolved ONLY for a cancelled row, null on every other row and on a failed read).
+// Real pieces: the orders from the real placement (createOrder's builder; the online pending writer + confirm), the rows from 3a's REAL
+// getMyOrders list handler AT THAT REF, the receipts from its projectReceipt; the receipt read is HELD (a cold open).
+const TM_REF = '970f72b3f077ec2d751206340f9b6b2724fdf93d';
+const MOL_TM = refLoader(ROOT, TM_REF).require('xpizza-functions/my-orders.js');
+const REFUND = 'Si pagaste por adelantado, te contactaremos sobre el reembolso';
+test('CANCEL-CASH COLD: on a COLD open (the receipt read held) a cancelled CASH order shows no refund sentence and no empty row on FIRST paint; a cancelled card (online / on delivery) and an unknown tender keep the line; nothing changes when the receipt lands; the row whitelist keeps only cash | card', async () => {
+  const A = require('./capp-signup-api.js'), db = {}, orders = {}, day = 86400e3;
+  placeReal(db, orders, 'u_ana', 'XP-TC', { status: 'cancelled', pay: 'cash', ts: T0 - 1 * day });            // the case
+  placeReal(db, orders, 'u_ana', 'XP-TK', { status: 'cancelled', pay: 'online', ts: T0 - 2 * day });          // a charged card (online)
+  placeReal(db, orders, 'u_ana', 'XP-TD', { status: 'cancelled', pay: 'card_delivery', ts: T0 - 3 * day });   // card on delivery
+  placeReal(db, orders, 'u_ana', 'XP-TN', { status: 'cancelled', pay: 'cash', ts: T0 - 4 * day }); delete orders['XP-TN'].payment_method;   // legacy: no stored tender ⇒ unknown
+  assert.deepEqual(['XP-TC', 'XP-TK', 'XP-TD', 'XP-TN'].map((id) => orders[id].payment_method), ['cash', 'online', 'card_delivery', undefined], 'premise: the tender the real writers stored');
+  let release; const rgate = new Promise((r) => { release = r; });
+  const { S, mo } = await pedidosBoot(db, { orders, rgate, mol: MOL_TM });
+  try {
+    // the rows AS SERVED by 3a's real list handler, then through the client's whitelist
+    const j = await (await mo.handler('https://fn.test/getMyOrders?context=platform&limit=20', { method: 'GET', headers: { 'x-firebase-id-token': TOK('u_ana') } })).json();
+    const served = Object.fromEntries(j.past.map((x) => [x.order_id, x.tender_method]));
+    assert.deepEqual(served, { 'XP-TC': 'cash', 'XP-TK': 'card', 'XP-TD': 'card', 'XP-TN': null }, 'premise: 3a\'s handler resolved the tender of each cancelled row');
+    const kept = Object.fromEntries(j.past.map(A.rowOf).map((x) => [x.order_id, 'tender_method' in x ? x.tender_method : null]));
+    assert.deepEqual(kept, served, '🔴 CANCEL-COLD-ROW: rowOf keeps the row\'s tender (cash | card), absent for unknown');
+    const one = j.past.find((x) => x.order_id === 'XP-TC');
+    for (const junk of ['CASH', 'online', 'constructor', '4242', '', 5, true, {}, ['cash'], null, undefined]) assert.ok(!('tender_method' in A.rowOf({ ...one, tender_method: junk })), `🔴 CANCEL-COLD-ROW: a tender of ${JSON.stringify(junk)} never survives the whitelist`);
+    const head = () => ({ title: S.q('.mk-title') ? txt(S.q('.mk-title')) : null, line: S.q('.statusrow .ssub') ? S.q('.statusrow .ssub').textContent : null, row: !!S.q('.statusrow'), held: !!S.q('[data-rc-tail]') });
+    // COLD: each receipt opened while its read is held — the head is the row's
+    await openPastReceipt(S, 'XP-TC');
+    assert.deepEqual(head(), { title: 'Pedido cancelado', line: null, row: false, held: true }, '🔴 CANCEL-COLD-CASH: no refund sentence and no empty status row on first paint (the read still held)');
+    for (const id of ['XP-TK', 'XP-TD', 'XP-TN']) {
+      await openPastReceipt(S, id);
+      assert.deepEqual(head(), { title: 'Pedido cancelado', line: REFUND, row: true, held: true }, `🔴 CANCEL-COLD-KEEP: ${id} (${served[id] || 'unknown'}) keeps the glued refund line on first paint`);
+    }
+    // the receipt lands: the head is not redrawn, so nothing pops in or out
+    await openPastReceipt(S, 'XP-TC');
+    const sheet = S.q('.mk-sheet'), before = [...sheet.children].filter((n) => !n.hasAttribute('data-rc-tail')).map((n) => [n, n.textContent]);
+    release(); await flush(); await flush(); await flush();
+    assert.equal(S.q('[data-rc-tail]'), null, 'premise: the receipt landed');
+    assert.equal(S.q('.mk-sheet'), sheet, '🔴 CANCEL-COLD-CASH: the sheet is kept when the receipt lands');
+    for (const [n, t] of before) assert.ok(n.isConnected && n.textContent === t, `🔴 CANCEL-COLD-CASH: ${n.className} unchanged by the fill`);
+    assert.deepEqual(head(), { title: 'Pedido cancelado', line: null, row: false, held: false }, '🔴 CANCEL-COLD-CASH: still no refund sentence once the receipt is in');
+    // WARM (the receipt known): the receipt's own tender decides, and it agrees with the row
+    for (const id of ['XP-TK', 'XP-TD', 'XP-TN']) { await openPastReceipt(S, id); await flush(); assert.deepEqual(head(), { title: 'Pedido cancelado', line: REFUND, row: true, held: false }, `🔴 CANCEL-WARM-KEEP: ${id} keeps the line with its receipt`); }
+    await openPastReceipt(S, 'XP-TC'); await flush();
+    assert.deepEqual(head(), { title: 'Pedido cancelado', line: null, row: false, held: false }, '🔴 CANCEL-WARM-CASH: no refund sentence with its receipt');
+  } finally { S.w.close(); }
+});
+// the row carries NO tender (a server before 3a's tender_method — the V-3 pin's handler — or a failed tender read): unknown keeps the
+// refund line on the cold head (owner 12-14: null keeps the line); once the receipt is known, ITS tender decides on the next open
+test('CANCEL-CASH COLD, a row with no tender: the cold head keeps the refund line (unknown); with the receipt known, the receipt\'s own tender decides — cash ⇒ no sentence', async () => {
+  const db = {}, orders = {};
+  placeReal(db, orders, 'u_ana', 'XP-TU', { status: 'cancelled', pay: 'cash', ts: T0 - 86400e3 });
+  let release; const rgate = new Promise((r) => { release = r; });
+  const { S, mo } = await pedidosBoot(db, { orders, rgate });   // the default list handler: the V-3 pin, whose rows have no tender_method
+  try {
+    const j = await (await mo.handler('https://fn.test/getMyOrders?context=platform&limit=20', { method: 'GET', headers: { 'x-firebase-id-token': TOK('u_ana') } })).json();
+    assert.ok(j.past.length === 1 && !('tender_method' in j.past[0]), 'premise: this server\'s row carries no tender');
+    const head = () => ({ line: S.q('.statusrow .ssub') ? S.q('.statusrow .ssub').textContent : null, held: !!S.q('[data-rc-tail]') });
+    await openPastReceipt(S, 'XP-TU');
+    assert.deepEqual(head(), { line: REFUND, held: true }, '🔴 CANCEL-COLD-UNKNOWN: no tender on the row ⇒ the refund line stays on first paint');
+    release(); await flush(); await flush(); await flush();
+    assert.equal(S.q('[data-rc-tail]'), null, 'premise: the receipt landed (cash)');
+    await openPastReceipt(S, 'XP-TU'); await flush();
+    assert.deepEqual(head(), { line: null, held: false }, '🔴 CANCEL-WARM-RECEIPT: with the receipt known, its cash tender decides — no refund sentence');
   } finally { S.w.close(); }
 });
 test('Receipt PREFETCH (advisor 11-01, 3a): after «Pedidos» paints, at idle, the first ≤ 5 past rows\' receipts — ONE at a time; a prefetched receipt opens complete at once (no hold, no second read); the 6th+ are never read ahead', async () => {

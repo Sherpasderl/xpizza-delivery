@@ -334,7 +334,9 @@
       ...(Number.isInteger(x.display_number) && x.display_number > 0 ? { display_number: x.display_number } : {}),   // advisor 11-01: 3a adds it to the whitelist
       // C-2 rider name (3a (5) 5c): the rider's FIRST name, snapshotted at delivery — the server's normFirstName already holds it to one
       // first name (≤ 24, letters first); the client keeps only a bounded string and renders it escaped. Absent / anything else ⇒ dropped
-      ...(typeof x.driver_first_name === 'string' && x.driver_first_name.trim() && x.driver_first_name.length <= 24 ? { driver_first_name: x.driver_first_name.trim() } : {}) };
+      ...(typeof x.driver_first_name === 'string' && x.driver_first_name.trim() && x.driver_first_name.length <= 24 ? { driver_first_name: x.driver_first_name.trim() } : {}),
+      // the row's tender (owner 12-14 cash-cancel rule; 3a resolves it ONLY for a cancelled row): 'cash' | 'card', anything else ⇒ absent (unknown)
+      ...(x.tender_method === 'cash' || x.tender_method === 'card' ? { tender_method: x.tender_method } : {}) };
   }
   // the contract's receipt (NOTE-getMyOrders-receipt §3), field by field: lines only when EVERY line is well-formed (else null ⇒ the
   // items_text lines), totals = the present integer keys only (never 0-filled), the tender as cash / card with no digits, the address
