@@ -236,3 +236,24 @@ test('LOC-SAND: the sand trio is a theme token (light + all three dark forms, th
   assert.deepEqual([L.get('--warn'), L.get('--warn-bg')], ['#8A5A00', '#FFF1D6'], 'the --warn tokens are untouched (their sweep comes later)');
   assert.deepEqual([declsOf(dark.forced).get('--warn'), declsOf(dark.forced).get('--warn-bg')], ['#F2BE4B', '#3A2B06'], 'dark --warn untouched');
 });
+// LATE-SAND (owner 2026-11-12 / 11-18: no amber or mustard, a caution is sand): the arrival late notice «Va un poco tarde» (frame 6)
+// was drawn on --warn-bg (amber cream in light, mustard in dark). It takes the sand fill plus the sand hairline, like .locrow and
+// .sandline; the text stays --ink and the box (radius, padding, type, margin) is unchanged, so nothing moves.
+const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+test('LATE-SAND: the late notice is sand (fill + hairline), never --warn; ONE rule; the box is unchanged; --ink on the sand fill is AA in light and in all three dark forms', () => {
+  const top = rulesOf(CSS).filter((r) => r.selector);
+  const late = top.filter((r) => /(^|[^\w-])\.late(?![\w-])/.test(r.selector));
+  assert.deepEqual(late.map((r) => r.selector), ['.late', '.late b'], '🔴 LATE-SAND: ONE rule set, no screen-scoped override');
+  assert.ok(!/warn/.test(late[0].body), '🔴 LATE-SAND: no --warn token on the late notice (amber / mustard)');
+  assert.deepEqual(Object.fromEntries(declsOf(late[0].body)), { background: 'var(--sand-bg)', color: 'var(--ink)', 'box-shadow': 'inset 0 0 0 1px var(--sand-line)',
+    'border-radius': '12px', padding: '10px 12px', 'font-size': '14px', 'margin-top': '12px' }, '🔴 LATE-SAND: sand fill + the sand hairline; text, radius, padding, type and margin unchanged');
+  assert.deepEqual(Object.fromEntries(declsOf(late[1].body)), { 'font-weight': '600' }, 'the bold lead is untouched');
+  const L = declsOf(top.filter((r) => r.selector === '.app')[0].body);
+  assert.ok(ratio(L.get('--ink'), L.get('--sand-bg')) >= 4.5, '🔴 LATE-SAND: light --ink on --sand-bg is AA');
+  const dark = pairsOf(CSS).pairs.get('');
+  for (const f of ['forced', 'attr', 'media']) {
+    const D = declsOf(dark[f]);
+    assert.ok(ratio(D.get('--ink'), D.get('--sand-bg')) >= 4.5, `🔴 LATE-SAND: dark --ink on --sand-bg is AA (${f} form)`);
+  }
+});
