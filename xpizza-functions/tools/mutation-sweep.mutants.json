@@ -59009,16 +59009,16 @@
  {
   "id": "b13s4-07",
   "slice": "b13-s4",
-  "label": "a create refused with nothing left keeps its receipt and its committed proof",
+  "label": "a definitively refused create DELETES its receipt (the body goes with the proof)",
   "file": "admin/owner-writes.js",
-  "from": "    if (NO_RESIDUE[code]) {",
-  "to": "    if (false && NO_RESIDUE[code]) {",
+  "from": "        const next = { ...cur, audit_keys: { ...cur.audit_keys, [key]: 'void' } }; delete next.proof_key;",
+  "to": "        const next = { audit_keys: { ...cur.audit_keys, [key]: 'void' } };",
   "command": [
    "node",
    "admin/admin-create.test.js"
   ],
   "kills_with": [
-   "AC-RACE"
+   "AC-RACE: the receipt STAYS"
   ]
  },
  {
@@ -59205,16 +59205,16 @@
  {
   "id": "b13s4-20",
   "slice": "b13-s4",
-  "label": "only the attempt that wrote the receipt may withdraw it",
+  "label": "the forward step is missing: a create whose brand has grown is refused instead of finished",
   "file": "admin/owner-writes.js",
-  "from": "    if (NO_RESIDUE[code]) {",
-  "to": "    if (fresh && NO_RESIDUE[code]) {",
+  "from": "    if (code === 'brand_exists') rid = await ownBrandRid(db, brandId, opId);",
+  "to": "    if (false) rid = await ownBrandRid(db, brandId, opId);",
   "command": [
    "node",
    "admin/admin-create.test.js"
   ],
   "kills_with": [
-   "AC-WITHDRAW"
+   "AC-FORWARD: the retry finishes forward"
   ]
  },
  {
@@ -59305,6 +59305,52 @@
   ],
   "kills_with": [
    "IC-TAKEOVER-SUPERSEDED-AFTER-DELETE"
+  ]
+ },
+ {
+  "id": "b13s4-27",
+  "slice": "b13-s4",
+  "label": "a second proof is stamped: the attempt that writes the result stamps its own although the creator's is live",
+  "file": "admin/owner-writes.js",
+  "from": "    if (typeof cur.proof_key === 'string') return { ...cur, result: { rid } };",
+  "to": "    if (false) return { ...cur, result: { rid } };",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-FORWARD: the receipt keeps exactly ONE live proof",
+   "AC-RESUME"
+  ]
+ },
+ {
+  "id": "b13s4-28",
+  "slice": "b13-s4",
+  "label": "a refused attempt voids its proof although the op already has a result (a committed create audited refused)",
+  "file": "admin/owner-writes.js",
+  "from": "        if (!(mine(cur) && cur.result === undefined && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;",
+  "to": "        if (!(mine(cur) && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-ONE-PROOF: a receipt with a result keeps its proof"
+  ]
+ },
+ {
+  "id": "b13s4-29",
+  "slice": "b13-s4",
+  "label": "a refused attempt keeps its proof: a create that created nothing is audited committed",
+  "file": "admin/owner-writes.js",
+  "from": "    if (rid === null && DEFINITIVE[code]) {",
+  "to": "    if (false && rid === null && DEFINITIVE[code]) {",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RACE: the refused attempt is audited refused"
   ]
  }
 ]

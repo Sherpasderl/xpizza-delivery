@@ -14,7 +14,9 @@
 //     → 200 { ok, brand_id, rid, draft_token, invite: { invite_id, invite_rev } | null, outcome }
 //       400 bad_name | bad_phone | bad_hours | bad_prep | bad_email  (+ errors: every code)
 //       409 name_taken | op_conflict (the same op_id with another request) | allocation_lost { retryable } (the id went to another
-//           brand meanwhile: nothing is left, a retry allocates the next) | writes_disabled | brand_busy { interrupted } | …
+//           brand meanwhile) | writes_disabled | brand_busy { interrupted } | …
+//           After name_taken / allocation_lost from the brand step the op id is SPENT (its receipt stays): `retryable: true`
+//           means «retry as a NEW op_id» — the same op_id keeps answering the refusal, another request under it is op_conflict.
 //       503 audit_voided, retryable · 503 unavailable
 //     The brand id is ALLOCATED from the name (branches/rid-alloc.js brandIdCandidates: the slug, then _2 … _999) by the wrapper's
 //     read-only prepare step — the first candidate no brand or branch holds; a retry of the same op keeps the id its receipt names.
@@ -28,10 +30,11 @@
 //   outcome = 'committed' — a create publishes nothing (a draft-only brand has no public projection; adminMaterialize publishes).
 //
 // AUDIT. Create: the proof is written by the transaction that creates the receipt — the op's FIRST durable write, on
-// admin_ops/{op_id} (it may not exist yet: fence_absent). From there the op is only ever resumed forward. The one exception is a
-// refusal that leaves nothing behind (the name or the id was taken between the checks and the brand's own transaction): the
-// receipt is withdrawn and this attempt's proof replaced by its void in ONE transaction, so the attempt is refused wherever it is
-// settled. Resend / sent-mark: the proof is stamped by the roster transaction itself, with the invite revision before and after.
+// admin_ops/{op_id} (it may not exist yet: fence_absent). The receipt is NEVER deleted: from there the op only moves forward, or
+// keeps answering its refusal. At most ONE proof on a receipt is live (`proof_key`): an attempt that is definitively refused
+// replaces its own proof by its void (body kept), and the attempt that writes the result stamps its own when none is live — both
+// transactions on the receipt, so exactly one wins. Resend / sent-mark: the proof is stamped by the roster transaction itself,
+// with the invite revision before and after.
 // No name, email, phone or invite id enters an outbox row, a proof, a record or a log line.
 const crypto = require('crypto');
 const S = require('../branches/branch-store');
@@ -85,8 +88,9 @@ async function prepareCreate(ctx, args) {
 }
 
 const inputErrors = (a) => [...(S.validBrandName(a.name) ? [] : ['bad_name']), ...P.draftErrors({ ...a.first, brand_id: a.brandId }).map((c) => (c === 'bad_name' ? 'bad_branch_name' : c)), ...I.ownerInputErrors(a.owner)];
-// the refusals of the brand step that leave NOTHING of this op behind (branch-store's «definitive refusal»), and their admin codes
-const NO_RESIDUE = { brand_name_taken: 'name_taken', id_taken: 'allocation_lost', brand_exists: 'allocation_lost', claims_not_seeded: 'claims_not_seeded', rid_exhausted: 'rid_exhausted', brand_invalid: 'brand_invalid' };
+// the DEFINITIVE refusals of the brand step (branch-store's «definitive refusal»: nothing of this attempt is left), and their admin
+// codes. After one the op id is SPENT: the receipt stays, and `retryable: true` means «send it again as a NEW op».
+const DEFINITIVE = { brand_name_taken: 'name_taken', id_taken: 'allocation_lost', brand_exists: 'allocation_lost', claims_not_seeded: 'claims_not_seeded', rid_exhausted: 'rid_exhausted', brand_invalid: 'brand_invalid' };
 
 // what the reply needs, read at reply time: the draft's token (null once materialized) and the CURRENT owner invite (null once accepted)
 async function replyParts(db, brandId, rid) {
@@ -95,6 +99,19 @@ async function replyParts(db, brandId, rid) {
   const owned = isObj(roster) && isObj(roster.owners) && Object.keys(roster.owners).length > 0;
   return { draft_token: isObj(draft) ? P.draftToken(draft) : null,
     invite: !owned && oi && R.INVITE_ID_RE.test(String(oi.current)) && Number.isSafeInteger(oi.seq) ? { invite_id: oi.current, invite_rev: oi.seq } : null };
+}
+
+// THE FORWARD STEP (Codex #906, advisor 12-15). The brand step answers `brand_exists` for a create whose brand has GROWN since
+// (a second location, an opened brand): its own replay only recognises the brand it left — one staged draft. That op is not
+// refused: when THIS op holds the brand's id claim, its op-id mapping names a rid, and that rid is this brand's branch (still this
+// op's draft, or materialized), the brand step is DONE — the create finishes forward from there. → the rid, or null
+async function ownBrandRid(db, brandId, opId) {
+  if (!(await CLAIMS.ownsClaim(db, brandId, { kind: 'brand', brand_id: brandId, op_id: opId }))) return null;
+  const rid = await val(db, `branch_op_ids/${brandId}/${opId}/rid`);
+  if (typeof rid !== 'string' || !RID_RE.test(rid)) return null;
+  const [identity, draft] = [await val(db, `restaurants/${rid}/identity`), await val(db, `restaurants/${rid}/draft`)];
+  if (isObj(identity)) return identity.brand_id === brandId ? rid : null;
+  return isObj(draft) && draft.op_id === opId && draft.brand_id === brandId ? rid : null;
 }
 
 async function createCore(ctx, a) {
@@ -109,49 +126,52 @@ async function createCore(ctx, a) {
   // a NEW op: the name against the actual brands, before anything is written (the brand's own transaction decides again)
   if (!replay) { const all = await val(db, 'brands'); if (S.brandNameTaken(isObj(all) ? all : {}, brandId, a.name)) return refuse(409, 'name_taken'); }
 
-  // ── the receipt: the op's FIRST durable write, carrying this attempt's proof (create-once, payload-bound)
+  // ── the receipt: the op's FIRST durable write, carrying this attempt's proof (create-once, payload-bound). It is NEVER deleted
+  // (Codex #906, advisor 12-15): from here the op only moves forward, or keeps answering its refusal. `proof_key` names the ONE
+  // attempt whose proof on this receipt is live — at most one, ever (see the two transactions below).
   let seen = null;
   await db.ref(receiptPath(opId)).transaction((cur) => {
     if (hasBody(cur)) { seen = cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId ? 'replay' : 'op_conflict'; return undefined; }
     if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }
     seen = 'created';
-    return proof.stamp({ ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() }, cur, { prior_rev: null, new_rev: 1 });
+    return proof.stamp({ ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), proof_key: key }, cur, { prior_rev: null, new_rev: 1 });
   });
   if (seen === 'audit_voided') return VOIDED();
   if (seen === 'op_conflict') return refuse(409, 'op_conflict');
   if (seen !== 'created' && seen !== 'replay') { const e = new Error('receipt'); e.code = 'unavailable'; throw e; }
   const fresh = seen === 'created';
-  // this attempt committed exactly when ITS proof is on the receipt; an attempt that resumed another's op is recorded `replayed`
-  const verdict = () => (fresh ? { committed: true, priorRev: null, newRev: 1 } : { committed: false, code: 'replayed' });
+  const mine = (cur) => hasBody(cur) && cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId;
+  // this attempt committed exactly when ITS proof is live on the receipt; an attempt that resumed another's op is recorded `replayed`
+  const verdict = (node) => (AUDIT.proved(node, key) ? { committed: true, priorRev: null, newRev: 1 } : { committed: false, code: 'replayed' });
   // Nothing is published here: a brand whose only branch is a draft has no public projection (brands/brand-store.js planPublish
   // refuses it, and the owner CLI publishes after a materialize, never after a create). adminMaterialize publishes the first one.
-  const done = async (rid) => ({ status: 200, body: { ok: true, brand_id: brandId, rid, ...(await replyParts(db, brandId, rid)), outcome: 'committed' }, audit: verdict() });
+  const done = async (rid, node) => ({ status: 200, body: { ok: true, brand_id: brandId, rid, ...(await replyParts(db, brandId, rid)), outcome: 'committed' }, audit: verdict(node) });
   const rec = fresh ? null : await val(db, receiptPath(opId));
-  if (rec && isObj(rec.result) && typeof rec.result.rid === 'string') return done(rec.result.rid);   // finished before: nothing is re-run
+  if (rec && isObj(rec.result) && typeof rec.result.rid === 'string') return done(rec.result.rid, rec);   // finished before: nothing is re-run
 
   // ── the brand, born OFF with its first draft branch (resumes by its own op-id mapping)
   const r = await S.createBrandWithDraft(db, { brandId, brandName: a.name, input: a.first, opId, callerUid: ctx.uid, now: ctx.now() });
+  let rid = r.ok === true ? r.rid : null;
   if (r.ok !== true) {
     if (r.error === 'lease_lost') { const e = new Error('lease_lost'); e.code = 'lease_lost'; throw e; }   // another worker holds the op: an outage here; a retry resumes
     const code = typeof r.error === 'string' && CODE_RE.test(r.error) ? r.error : 'refused';
-    if (NO_RESIDUE[code]) {
-      // nothing of this op exists: withdraw the receipt and turn every attempt's proof on it into its void, in ONE transaction.
-      // NOT only for the attempt that wrote the receipt (Codex #903 P2): a withdrawal that was interrupted leaves the receipt
-      // naming an id this op does not own, and the retry — which did not write it — must finish the withdrawal, or every retry
-      // would be refused on that id forever. The brand step's answer is the fact either way: nothing of this op is there.
-      let withdrawn = false;
-      await db.ref(receiptPath(opId)).transaction((cur) => {
-        withdrawn = false;
-        if (!(hasBody(cur) && cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId && cur.result === undefined)) return cur === null ? null : undefined;
-        withdrawn = true;
-        const keys = isObj(cur.audit_keys) ? cur.audit_keys : {};
-        return { audit_keys: { ...Object.fromEntries(Object.keys(keys).map((k) => [k, 'void'])), ...(fresh ? { [key]: 'void' } : {}) } };
+    if (code === 'brand_exists') rid = await ownBrandRid(db, brandId, opId);   // the forward step: this op's brand, grown since
+    if (rid === null && DEFINITIVE[code]) {
+      // A definitive refusal: the receipt STAYS (the op id is spent — the screen starts a new op), and this attempt's proof on it
+      // is replaced by its void, so the attempt is audited refused wherever it is settled. ONE transaction on the receipt, only
+      // while the op has no result: an attempt of this op that completes meanwhile writes its result in a transaction on this same
+      // node, so exactly one of the two wins — a result first ⇒ the proof stays (the create IS committed); the void first ⇒ the
+      // completing attempt finds no live proof and stamps its own.
+      const v = await db.ref(receiptPath(opId)).transaction((cur) => {
+        if (!(mine(cur) && cur.result === undefined && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;
+        const next = { ...cur, audit_keys: { ...cur.audit_keys, [key]: 'void' } }; delete next.proof_key;
+        return next;
       });
-      if (withdrawn) return { ...refuse(409, NO_RESIDUE[code], code === 'id_taken' || code === 'brand_exists' ? { retryable: true } : {}), ...(fresh ? {} : { audit: { committed: false, code: NO_RESIDUE[code] } }) };
+      const after = v.snapshot.val();
+      return { ...refuse(409, DEFINITIVE[code], code === 'id_taken' || code === 'brand_exists' ? { retryable: true } : {}), audit: AUDIT.proved(after, key) ? verdict(after) : { committed: false, code: DEFINITIVE[code] } };
     }
-    return { ...refuse(409, code, code === 'brand_busy' ? { interrupted: r.interrupted === true } : {}), audit: fresh ? verdict() : { committed: false, code } };   // stopped after its first write: committed, resumable
+    if (rid === null) return { ...refuse(409, code, code === 'brand_busy' ? { interrupted: r.interrupted === true } : {}), audit: fresh ? verdict(await val(db, receiptPath(opId))) : { committed: false, code } };   // stopped after its first write: committed, resumable
   }
-  const rid = r.rid;
   // ── the empty catalog, under the id this op claimed (already there ⇒ this op's own earlier run: the claim is exclusive)
   await createBrandCatalog(fs, brandId);
   // ── the owner invite: THE current one at revision 1 (already registered ⇒ this op's own earlier run, or a later resend)
@@ -160,9 +180,20 @@ async function createCore(ctx, a) {
     const inv = await I.createOwnerInvite({ db, now: ctx.now, randomToken: ctx.randomToken || defaultToken }, { brandId, email: a.owner.email, name: a.owner.name, expectedSeq: 0 });
     if (inv.ok !== true && inv.code !== 'stale' && inv.code !== 'roster_not_empty') { const e = new Error('owner_invite'); e.code = typeof inv.code === 'string' && CODE_RE.test(inv.code) ? inv.code : 'unavailable'; throw e; }   // an outage: a retry resumes here
   }
-  // ── the result: from here a retry answers without re-running a step
-  await db.ref(receiptPath(opId)).transaction((cur) => (hasBody(cur) && cur.kind === KIND && cur.payload_hash === hash && cur.result === undefined ? { ...cur, result: { rid } } : (cur === null ? null : undefined)));
-  return done(rid);
+  // ── the result: from here a retry answers without re-running a step. A result is only ever written under a LIVE proof: the
+  // creator's (still on the receipt), or — when that one was voided by its own refusal — this attempt's, stamped here. An attempt
+  // the sweep voided cannot stamp: it writes nothing and answers audit_voided (the retry is a new attempt).
+  let voidedHere = false;
+  const w = await db.ref(receiptPath(opId)).transaction((cur) => {
+    voidedHere = false;
+    if (!mine(cur)) return cur === null ? null : undefined;
+    if (cur.result !== undefined) return undefined;
+    if (typeof cur.proof_key === 'string') return { ...cur, result: { rid } };
+    if (proof.state(cur) === 'void') { voidedHere = true; return undefined; }
+    return proof.stamp({ ...cur, result: { rid }, proof_key: key }, cur, { prior_rev: null, new_rev: 1 });
+  });
+  if (voidedHere) return VOIDED();
+  return done(rid, w.snapshot.val());
 }
 
 // ── adminResendOwnerInvite / adminMarkOwnerInviteSent ─────────────────────────────────────────────────────────────────────────
