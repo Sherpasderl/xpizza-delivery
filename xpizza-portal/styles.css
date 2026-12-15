@@ -917,7 +917,16 @@
   .rtext .tag.mk-ctag,.dhead .tag.mk-ctag{margin:0;font-size:11px;line-height:1.5;padding:1px 7px;vertical-align:0}   /* the base .tag's sky colour */
   .dhead .mk-dname{display:flex;flex-direction:column;gap:7px;min-width:0}
   .dhead .mk-dline{display:flex;align-items:center;gap:12px}
-  @media(max-width:560px){.dhead .mk-hmore{order:0;margin-left:auto}.modal.mk-avail .mt{text-wrap:balance}.modal.mk-avail .mf .btn{flex:1;justify-content:center}}
+  @media(max-width:560px){.dhead .mk-hmore{order:0;margin-left:auto}.modal.mk-avail .mt{text-wrap:balance}.modal.mk-avail .mf .btn{flex:1;justify-content:center}
+    /* B12b phone (mockup frame 7 · 5): the title line with «Más acciones» at its end, the tags under it, then the two actions on their own rows */
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)){flex-wrap:wrap;row-gap:12px}
+    #detail .dhead:has(.mk-hmore) .mk-dname{flex:1 1 0}
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)) .dright{order:3;flex:1 1 100%;margin-left:0;flex-wrap:wrap}
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)) .dright .btn{white-space:nowrap}}
+  /* SBS 12-15 (16b): a chip never touches the words beside it — «Nueva» after a category's name in the rail, the kind chip before a review row's value */
+  .rtext b>.tag{margin-left:7px;vertical-align:1px}
+  .prow.mk-srow .pval .bchip{margin-right:8px}
+  .receipt p{text-wrap:balance}   /* the published sentence never ends on a lone word (390: «…en la / app.») */
   .prow .pval .mk-reach{display:block;font-size:12px;font-weight:400;color:var(--mute2)}   /* B12b frame 6: a category row's reach, its own quiet line */
   @media(max-width:560px){.prow.mk-srow .pval .mk-reach{flex-basis:100%;text-align:left}}
   .prow .pval .now.plain{font-weight:650;font-size:13.5px}

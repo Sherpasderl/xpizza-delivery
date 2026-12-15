@@ -544,8 +544,11 @@ function repaintFromDraft() {
     .filter((g) => g.items.length || (categoriesOf().some((c) => c && String(c.id) === g.category.id)));
   // the extras ARRAY, not a {key: price} map — the rows need their display records to show a name
   state.extras = Array.isArray(src.extras) ? src.extras : [];
-  if (!state.groups.some((g) => g.category.id === state.selectedCat)) {
-    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || null;
+  // B12b: a STAGED (still empty) category is a place too — kept when selected, and the page opens on the first one when nothing else exists
+  // (a reload of a first menu with one saved category), never on the no-catalog line
+  const stagedIds = stagedNow().map((c) => String(c.id));
+  if (!state.groups.some((g) => g.category.id === state.selectedCat) && !stagedIds.includes(String(state.selectedCat))) {
+    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || stagedIds[0] || null;
   }
   paint();
   refreshBar();
@@ -2145,8 +2148,8 @@ function dropSection(staged, from) {
     onGo: bound(() => {
       const r = dropStagedCategory(state.draft, staged.id, S4ON());
       if (!r.ok) return;
-      const first = state.groups[0];
-      state.selectedCat = first ? first.category.id : null;
+      const first = state.groups[0]; const left = stagedNow()[0];
+      state.selectedCat = first ? first.category.id : (left ? String(left.id) : null);
       refreshBar(); paint();
     }),
     buttons: [{ label: 'Cancelar', mods: ['ghost'], act: 'cancel', focus: true }, { label: s4Copy('dropCat'), mods: ['ghost', 'mk-quiet-danger'], act: 'go' }] });

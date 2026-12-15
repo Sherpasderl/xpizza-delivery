@@ -84,6 +84,9 @@ test('[B12B] 4b → 5 — both on + «Guardar»: the id joins both lists; the sh
   assert.ok((p.src().structure.weekend_only_cats || []).includes(id), '🔴 weekend_only_cats');
   assert.deepEqual(tagsIn(railItem(p, 'Bebidas')), ['Solo para recoger', 'Fin de semana'], '🔴 frame 5: the rail');
   assert.deepEqual(tagsIn(detail(p).querySelector('.dhead')), ['Solo para recoger', 'Fin de semana'], '🔴 frame 5: the header');
+  // frame 5's bar: the saved settings are ONE unpublished change of ONE category, with «Descartar» (an uncounted change could be reloaded away)
+  assert.equal(p.d.getElementById('rbtxt').textContent, '1 cambio sin publicar · 1 categoría', '🔴 frame 5: the bar counts the category');
+  assert.equal(p.d.getElementById('discard').classList.contains('hidden'), false, '🔴 frame 5: «Descartar» is offered');
   more(p).click(); await settle(5); menuItem(p, 'Disponibilidad').click(); await settle(5);
   assert.equal(sw(p, 'Solo fines de semana').getAttribute('aria-checked'), 'true', 'the sheet reads the draft');
   sw(p, 'Solo para recoger').click(); sw(p, 'Solo fines de semana').click(); sBtn(p, 'Guardar').click(); await settle(10);
@@ -91,6 +94,7 @@ test('[B12B] 4b → 5 — both on + «Guardar»: the id joins both lists; the sh
   assert.ok(!(st.pickup_only_cats || []).includes(id) && !(st.weekend_only_cats || []).includes(id), 'both off');
   for (const k of ['pickup_only_cats', 'weekend_only_cats']) assert.ok(!Array.isArray(st[k]) || st[k].length > 0, `${k}: absent or non-empty, never []`);
   assert.deepEqual(tagsIn(railItem(p, 'Bebidas')), [], 'no tag');
+  assert.equal(p.d.getElementById('rbtxt').textContent, 'Revisá si hay algo sin publicar', 'back to what was loaded: nothing counted');
 });
 
 test('[B12B] 4b — «Cancelar» (and Esc) write nothing; focus returns to «Más acciones»', async () => {

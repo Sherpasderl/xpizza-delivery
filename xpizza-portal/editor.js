@@ -1292,6 +1292,13 @@ export function pendingSections(draft) {
     else if (was.name !== c.name) out.push({ kind: 'category', id: String(c.id), change: 'name' });
   }
   for (const c of sa) if (!sb.some((x) => String(x.id) === String(c.id)) && !ib.includes(String(c.id))) out.push({ kind: 'category', id: String(c.id), change: 'drop' });
+  // B12b (mockup frame 5, «1 cambio sin publicar · 1 categoría»): a category whose «Disponibilidad» differs from what was loaded is ONE
+  // category change — unless it is already counted above (a new / staged / renamed-staged one says it once)
+  const availOf = (st, id) => { const s = stagedOf(st).find((c) => c && String(c.id) === id); return AVAIL_FLAGS.map(([flag, list]) => (s ? s[flag] === true : listOf(st, list).includes(id))).join(); };
+  for (const id of [...ib, ...sb.map((c) => String(c.id))]) {
+    if (out.some((x) => x.kind === 'category' && x.id === id)) continue;
+    if (availOf(draft.orig, id) !== availOf(draft.state, id)) out.push({ kind: 'category', id, change: 'availability' });
+  }
   const subsOf = (c) => (c && Array.isArray(c.subcats) ? c.subcats.map(String) : []);
   const sameSet = (x, y) => x.length === y.length && x.every((v) => y.includes(v));
   for (const c of cb) {

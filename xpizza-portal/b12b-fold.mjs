@@ -18,6 +18,10 @@ export const B12B_FOLD = {
    "    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty();\n    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : ''));\n"
   ],
   [
+   "  // B12b: a STAGED (still empty) category is a place too — kept when selected, and the page opens on the first one when nothing else exists\n  // (a reload of a first menu with one saved category), never on the no-catalog line\n  const stagedIds = stagedNow().map((c) => String(c.id));\n  if (!state.groups.some((g) => g.category.id === state.selectedCat) && !stagedIds.includes(String(state.selectedCat))) {\n    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || stagedIds[0] || null;\n",
+   "  if (!state.groups.some((g) => g.category.id === state.selectedCat)) {\n    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || null;\n"
+  ],
+  [
    "  // B12b (5f r3 §2.2): a never-published catalog's read — kept only when the server says so; null = today's path (fail closed to it)\n  state.firstMenuRead = data && data.first_publication === true ? { first_publication: true, can_publish: data.can_publish === true, publish_blocked: typeof data.publish_blocked === 'string' ? data.publish_blocked : null } : null;\n",
    ""
   ],
@@ -42,6 +46,10 @@ export const B12B_FOLD = {
    ""
   ],
   [
+   "      const first = state.groups[0]; const left = stagedNow()[0];\n      state.selectedCat = first ? first.category.id : (left ? String(left.id) : null);\n",
+   "      const first = state.groups[0];\n      state.selectedCat = first ? first.category.id : null;\n"
+  ],
+  [
    "    s4: detailS4(staged, rename),\n    // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box\n    firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),\n",
    "    s4: detailS4(staged),\n"
   ]
@@ -58,6 +66,10 @@ export const B12B_FOLD = {
   [
    "  const entry = stored ? { id: stored.id, name: c.name, after: stored.after } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };\n  for (const [flag, list] of AVAIL_FLAGS) if (listOf(st, list).includes(String(cat))) { entry[flag] = true; setListed(st, list, String(cat), false); }   // B12b: back to staged intent\n",
    "  const entry = stored ? { ...clone(stored), name: c.name } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };\n"
+  ],
+  [
+   "  // B12b (mockup frame 5, «1 cambio sin publicar · 1 categoría»): a category whose «Disponibilidad» differs from what was loaded is ONE\n  // category change — unless it is already counted above (a new / staged / renamed-staged one says it once)\n  const availOf = (st, id) => { const s = stagedOf(st).find((c) => c && String(c.id) === id); return AVAIL_FLAGS.map(([flag, list]) => (s ? s[flag] === true : listOf(st, list).includes(id))).join(); };\n  for (const id of [...ib, ...sb.map((c) => String(c.id))]) {\n    if (out.some((x) => x.kind === 'category' && x.id === id)) continue;\n    if (availOf(draft.orig, id) !== availOf(draft.state, id)) out.push({ kind: 'category', id, change: 'availability' });\n  }\n",
+   ""
   ]
  ],
  "extras-logic.js": [

@@ -46,6 +46,18 @@ test('[B12B PROVISIONAL] frame 2 — the first category, still empty: S4-C on sc
   assert.equal(rev(p).title, 'Agregá al menos un producto para publicar', '🔴 frame 2\'s reason, from publish_blocked');
 });
 
+// SBS 12-15: the SAME state after a reload (the staged category came back saved, nothing is selected yet): the page opens on it — never the
+// «Este local todavía no tiene menú» line, which belongs to a restaurant with no catalog
+test('[B12B] frame 2 after a reload — a saved staged category and no other: the page opens ON it (S4-C), not on the «no tiene menú» line', async () => {
+  const src = bootstrapSource(); src.structure.staged_categories = [{ id: 'bebidas', name: 'Bebidas', after: null }];
+  const p = await page({ read: () => editable({ sections: true, source: src, activeVersionId: null, first_publication: true, can_publish: false, publish_blocked: 'no_products' }) });
+  await p.signIn();
+  assert.equal(detail(p).querySelector('.mk-first'), null, 'not the first-menu state: a category exists');
+  assert.equal((detail(p).querySelector('.dhead .dtitle') || {}).textContent, 'Bebidas', '🔴 the staged category is on screen');
+  assert.doesNotMatch(detail(p).textContent, /todavía no tiene menú/, '🔴 never the no-catalog line');
+  assert.equal(rev(p).disabled, true, 'still blocked: no product');
+});
+
 test('[B12B] a published menu (no first_publication): no first-menu state and no block — today\'s page', async () => {
   const p = await page({ read: () => editable({ sections: true }) });
   await p.signIn();
