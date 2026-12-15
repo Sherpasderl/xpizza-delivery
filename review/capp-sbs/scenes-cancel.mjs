@@ -31,7 +31,7 @@ function cancelExtra({ cold = 0 } = {}) {
       const oid = u.searchParams.get('order_id');
       if (ADDED[oid]) {   // the delivered template's receipt, re-keyed: a cancelled CARD / CASH order (cold ⇒ a SLOW read, the head is the row's)
         const t = new URL(u.href); t.searchParams.set('order_id', TPL); const r = inner(req, t), a = ADDED[oid];
-        const res = { ...r, body: { ...r.body, receipt: { ...r.body.receipt, order_id: oid, display_number: a.display_number, status: 'cancelled', tender: { method: a.tender } } } };
+        const res = { ...r, body: { ...r.body, receipt: { ...r.body.receipt, order_id: oid, display_number: a.display_number, ts: sbsNow() - a.ago * 3600e3, status: 'cancelled', tender: { method: a.tender } } } };   // ts = its row's (one order, one placed time: cold and landed heads agree)
         return cold ? { ...res, delay: cold } : res;
       }
       if (!oid) {   // the list: Ana's past rows + the cancelled one (newest first)
