@@ -9,6 +9,162 @@
 const BASE = 'f7494f222';
 const HUNKS = Object.freeze([
  {
+  "file": "access/invites.js",
+  "now": "// ── THE OWNER INVITE (G6 S4 / B13: PLAN-5f-G6-B13-admin-cores r0 D-4, r1 §1, §2, §7) ───────────────────────────────────────────\n// member_invites/{id} = { kind: 'owner', brandId, name, email, invited_by: 'sherpa_admin', created_at, expires_at, state } — no rids.\n// A new brand has no owner to invite one, so these two are called ONLY by the Sherpa-admin cores (admin/owner-writes.js), which\n// are platform-admin admitted; they take no request context and no merchant function reaches them. The roster pointer\n// brand_members/{b}/owner_invite is the authority on which invite is current; `invite_rev` is its integer revision.\nconst PLATFORM = Object.freeze({ kind: 'platform' });\nconst SHERPA = 'sherpa_admin';\n// the input mistakes of an owner { name, email }, as codes (the admin create answers them before anything is attempted)\nconst ownerInputErrors = (o) => { const e = []; const to = normEmail(o && o.email); if (!EMAIL_RE.test(to) || to.length > 254) e.push('bad_email'); if (!normName(o && o.name)) e.push('bad_name'); return e; };\n// deps.proof (optional): the admin attempt's audit participant, stamped by the roster transaction that registers the invite\nasync function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {\n  const { db, now = () => Date.now(), randomToken, proof = null } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  const to = normEmail(email);\n  if (!EMAIL_RE.test(to) || to.length > 254) return fail('bad_email');\n  const who = normName(name);\n  if (!who) return fail('bad_name');\n  try {\n    const rec = await val(db, `brands/${brandId}`);\n    if (!rec || !F1.validateBrand(brandId, rec).ok) return fail('brand_invalid');\n    const id = randomToken();\n    if (!INVITE_ID_RE.test(id)) return fail('unavailable');\n    const at = now();\n    const inv = { kind: 'owner', brandId, name: who, email: to, invited_by: SHERPA, created_at: at, expires_at: at + TTL_MS, state: 'open' };\n    const prev = await val(db, `brand_members/${brandId}/owner_invite/current`);\n    await db.ref(`member_invites/${id}`).set(inv);\n    const cur = await mutateRoster({ db, now, proof }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });\n    if (!cur.ok) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }   // never a live link the roster does not point at\n    if (typeof prev === 'string' && prev !== id && INVITE_ID_RE.test(prev)) { try { await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded'); } catch (_) { /* the pointer is authoritative */ } }\n    return { ok: true, inviteId: id, invite_rev: expectedSeq + 1, expires_at: inv.expires_at, email: to };\n  } catch (_) { return fail('unavailable'); }\n}\n// RESEND: the same person under a NEW link at the revision the admin screen read; the old link stops granting (the pointer moves).\n// The reply carries the email and name for THAT response only (the admin's portal sends the email itself).\nasync function resendOwnerInvite(deps, { brandId, expectedSeq }) {\n  const { db } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  let roster; let inv = null;\n  try {\n    if (!isObj(await val(db, `brands/${brandId}`))) return fail('not_found');\n    roster = await val(db, `brand_members/${brandId}`);\n    const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n    if (isObj(roster) && isObj(roster.owners) && Object.keys(roster.owners).length) return fail('already_accepted');\n    if (!oi || !INVITE_ID_RE.test(String(oi.current))) return fail('not_found');\n    if (oi.seq !== expectedSeq) return fail('stale');\n    inv = await val(db, `member_invites/${oi.current}`);\n  } catch (_) { return fail('unavailable'); }\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return fail('not_found');\n  if (inv.state === 'consumed' || inv.state === 'consuming') return fail(`not_reissuable:${inv.state}`);\n  const r = await createOwnerInvite(deps, { brandId, email: inv.email, name: inv.name, expectedSeq });\n  return r.ok ? { ...r, name: normName(inv.name) } : (r.code === 'roster_not_empty' ? fail('already_accepted') : r);\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/invites.js",
+  "now": "=== 'owner') {   // G6 S4: the SAME verified-email binding above; the grant, the current-invite check and the marker are one roster transaction\n      const who = normName(inv.name);\n      if (inv.invited_by !== SHERPA || !F1.isBrandId(inv.brandId) || !who) { await setState(db, inviteId, ['consuming'], 'cancelled'); return fail('invalid'); }\n      const g = await mutateRoster({ db, now, log }, inv.brandId, PLATFORM, { type: 'grant_owner_by_invite', uid, inviteId, profile: { name: who, email: inv.email } });\n      if (!g.ok) {\n        if (g.code === 'superseded') { await setState(db, inviteId, ['consuming'], 'superseded'); return fail('superseded'); }\n        if (g.code === 'roster_not_empty' || g.code === 'brand_invalid') { await setState(db, inviteId, ['consuming'], 'cancelled'); return fail(g.code); }   // the brand has its owner / is gone: the invite dies\n        return fail(g.code);   // unavailable etc.: left consuming → a later retry recovers via the marker\n      }\n      await setState(db, inviteId, ['consuming'], 'consumed');\n      return { ok: true, outcome: g.outcome === 'already_applied' ? 'consumed' : 'granted' };\n    }\n    if (inv.kind ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/invites.js",
+  "now": "const ownerKind = isObj(inv) && inv.kind === 'owner' && inv.invited_by === SHERPA && F1.isBrandId(inv.brandId);\n  if (!ownerKind && (!isObj(inv) || inv.kind !== 'manager' || !F1.isBrandId(inv.brandId) || !Array.isArray(inv.rids)",
+  "was": "if (!isObj(inv) || inv.kind !== 'manager' || !F1.isBrandId(inv.brandId) || !Array.isArray(inv.rids",
+  "times": 1
+ },
+ {
+  "file": "access/invites.js",
+  "now": "if (ownerKind) {   // «Sos el dueño de {marca}»: the name from the BRAND record (never from the invite); no email, no inviter, no branches\n    try {\n      const n = await val(db, `brands/${inv.brandId}/name`);\n      return { ok: true, kind: 'owner', state, brand_name: typeof n === 'string' && n.trim() ? n.trim() : null };\n    } catch (_) { return fail('unavailable'); }\n  }\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/invites.js",
+  "now": "createOwnerInvite, resendOwnerInvite, ownerInputErrors, normEmail, PLATFORM, ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "// G6 S4 / B13 (PLAN-5f-G6-B13-admin-cores r1 §1, §7) — THE OWNER INVITE. A new brand has no owner yet, so these three ops run ONLY for\n// the server-built actor { kind: 'platform' } (the Sherpa-admin create / resend / sent-mark cores and the invite-acceptance core\n// construct it; no request field and no merchant endpoint can), and that actor runs nothing else:\n//   register_owner_invite  { inviteId, emailKey, expectedSeq }  a roster with ZERO owners only; becomes THE current owner invite\n//   mark_owner_invite_sent { inviteId, sent, expectedSeq }      whether the admin's portal got the email out\n//   grant_owner_by_invite  { uid, inviteId, profile }           the grant, the current-invite check and the applied marker: ONE transaction\n// owner_invite = { current, email_key, seq, sent?: { ok, at } } — `seq` is the invite REVISION the admin screens carry: an integer\n// that moves with every registration, sent mark and acceptance, and holds no secret (the invite id never leaves this node).\nconst PLATFORM_OPS = Object.freeze(['register_owner_invite', 'mark_owner_invite_sent', 'grant_owner_by_invite']);\nconst OPS = Object.freeze(['bootstrap_owner', 'transfer_owner', 'set_owner_profile', 'grant_manager', 'revoke_manager', 'set_manager_perms', 'update_manager', 'set_invite_current', 'clear_invite_current', ...PLATFORM_OPS",
+  "was": "const OPS = Object.freeze(['bootstrap_owner', 'transfer_owner', 'set_owner_profile', 'grant_manager', 'revoke_manager', 'set_manager_perms', 'update_manager', 'set_invite_current', 'clear_invite_current'",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "op.type === 'register_owner_invite' || op.type === 'mark_owner_invite_sent') {\n    if (!INVITE_ID_RE.test(String(op.inviteId)) || !Number.isSafeInteger(op.expectedSeq) || op.expectedSeq < 0) return fail('bad_invite');\n    if (op.type === 'register_owner_invite' ? !EMAIL_KEY_RE.test(String(op.emailKey)) : typeof op.sent !== 'boolean') return fail('bad_invite');\n  } else if (!isUid(op.uid)) return fail('bad_uid');\n  if (op.type === 'grant_owner_by_invite' && !INVITE_ID_RE.test(String(op.inviteId))) return fail('bad_invite",
+  "was": "!isUid(op.uid)) return fail('bad_uid",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": " || op.type === 'grant_owner_by_invite')) return fail('bad_profile');\n  if (op.profile !== undefined && !isProfile(op.profile)) return fail('bad_profile');\n  if ((op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profile' || op.type === 'grant_owner_by_invit",
+  "was": ")) return fail('bad_profile');\n  if (op.profile !== undefined && !isProfile(op.profile)) return fail('bad_profile');\n  if ((op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'set_owner_profil",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "const platformOp = PLATFORM_OPS.includes(op.type);\n  if (actor.kind !== 'owner' && actor.kind !== 'cli' && actor.kind !== 'platform') return { code: 'forbidden' };\n  if ((actor.kind === 'platform') !== platformOp) return { code: 'forbidden' };   // the platform actor runs the owner-invite ops, and ONLY they run for it",
+  "was": "if (actor.kind !== 'owner' && actor.kind !== 'cli') return { code: 'forbidden' };",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "kind === 'platform' ? 'platform' : actor.uid;\n  const oi = isObj(r.owner_invite) ? { ...r.owner_invite } : null;   // the owner invite: { current, email_key, seq, sent? }\n  const seq = oi && Number.isSafeInteger(oi.seq) ? oi.seq : 0",
+  "was": "uid",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "case 'register_owner_invite': {\n      if (Object.keys(owners).length) return { code: 'roster_not_empty' };   // an owned brand takes no owner invite, ever\n      if (oi && oi.current === op.inviteId && oi.email_key === op.emailKey) return { outcome: 'noop' };   // the same registration again\n      if (seq !== op.expectedSeq) return { code: 'stale' };\n      r.owner_invite = { current: op.inviteId, email_key: op.emailKey, seq: seq + 1 }; changed = true; break;   // a sent mark belongs to the invite it was made for: gone\n    }\n    case 'mark_owner_invite_sent': {\n      if (Object.keys(owners).length) return { code: 'roster_not_empty' };\n      if (!oi || oi.current !== op.inviteId) return { code: 'superseded' };\n      if (seq !== op.expectedSeq) return { code: 'stale' };\n      r.owner_invite = { ...oi, seq: seq + 1, sent: { ok: op.sent, at: now } }; changed = true; break;\n    }\n    case 'grant_owner_by_invite': {\n      const applied = isObj(r.invite_applied) ? r.invite_applied[op.inviteId] : null;\n      if (isObj(applied) && applied.uid === op.uid && isObj(owners[op.uid])) return { outcome: 'already_applied' };   // a replay of THIS grant\n      if (Object.keys(owners).length) return { code: 'roster_not_empty' };   // one owner, and never a second through an invite\n      if (!oi || oi.current !== op.inviteId) return { code: 'superseded' };   // only the CURRENT owner invite grants\n      owners[op.uid] = { granted_at: now, granted_by: by }; profiles[op.uid] = { name: op.profile.name, email: op.profile.email };\n      r.invite_applied = isObj(r.invite_applied) ? r.invite_applied : {};\n      r.invite_applied[op.inviteId] = { uid: op.uid, at: now };   // the application marker: the SAME transaction as the grant (kept forever)\n      const { sent: _sent, ...rest } = oi; r.owner_invite = { ...rest, seq: seq + 1 };\n      changed = true; break;\n    }\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "// exactly ONE owner, always — except the two owner-invite steps that precede the first owner, on a roster that has none\n  const preOwner = (op.type === 'register_owner_invite' || op.type === 'mark_owner_invite_sent') && Object.keys(owners).length === 0;\n  if (!preOwner && Object.keys(owners).length !== 1) return { code: 'owner_count' };\n  if (Object.keys(owners).length) r.owners = owners; else delete r.",
+  "was": "if (Object.keys(owners).length !== 1) return { code: 'owner_count' };   // exactly ONE owner, always\n  r.owners = ",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "owner' || op.type === 'grant_owner_by_invite'",
+  "was": "owner'",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "// deps.proof (optional; a Sherpa-admin call's audit participant, admin/audit-proof.js proofFor): the attempt's proof is stamped on\n// the roster node in THIS transaction, with the owner-invite revision before and after; a void there ⇒ audit_voided, nothing written.\nasync function mutateRoster(deps, brandId, actor, op) {\n  const { db, now = () => Date.now(), log = () => {}, proof = null } = deps;\n  const seqOf = (node) => (isObj(node) && isObj(node.owner_invite) && Number.isSafeInteger(node.owner_invite.seq) ? node.owner_invite.seq : 0);\n  if (!actor || (actor.kind === 'owner' && !isUid(actor.uid)) || (actor.kind === 'cli' && !actor.operator) || !['owner', 'cli', 'platform'].includes(actor.kind",
+  "was": "async function mutateRoster(deps, brandId, actor, op) {\n  const { db, now = () => Date.now(), log = () => {} } = deps;\n  if (!actor || (actor.kind === 'owner' && !isUid(actor.uid)) || (actor.kind === 'cli' && !actor.operator",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "if (proof && proof.state(cur) === 'void') { res = { code: 'audit_voided' }; return cur === null ? null : undefined; }\n      res = applyOp(cur, actor, v.validatedAdds ? { ...op, _validatedAdds: v.validatedAdds } : op, at);\n      if (res.next && proof) res.next = proof.stamp(res.next, cur, { prior_rev: seqOf(cur), new_rev: seqOf(res.next) }",
+  "was": "res = applyOp(cur, actor, v.validatedAdds ? { ...op, _validatedAdds: v.validatedAdds } : op, at",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
+  "now": "PLATFORM_OPS, ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/brand-reads.js",
+  "now": "// G6 S4: the brand's owner invite, for «Reenviar invitación» — present only for a brand created with one (a founder has none).\n//   { name, email_masked, status: 'sent' | 'failed' | 'accepted', sent_at, accepted_at, invite_rev }\n// status: accepted once the roster has its owner; failed when the admin's portal reported its email did not go out; otherwise sent\n// (sent_at null until the portal reports it). The email is MASKED (first letter + domain); the invite id never leaves the server here.\nconst maskEmail = (e) => { const [u, d] = String(e).split('@'); return u && d ? `${u.slice(0, 1)}•••@${d}` : null; };\nasync function ownerInviteOf(db, brandId, roster) {\n  const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n  if (!oi || typeof oi.current !== 'string' || !/^[A-Za-z0-9_-]{22,64}$/.test(oi.current) || !Number.isSafeInteger(oi.seq)) return null;\n  const inv = await val(db, `member_invites/${oi.current}`);\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return null;\n  const applied = isObj(roster.invite_applied) && isObj(roster.invite_applied[oi.current]) ? roster.invite_applied[oi.current] : null;\n  const accepted = people(roster.owners).length > 0;\n  const sent = isObj(oi.sent) ? oi.sent : null;\n  return { name: text(inv.name), email_masked: typeof inv.email === 'string' ? maskEmail(inv.email) : null,\n    status: accepted ? 'accepted' : (sent && sent.ok === false ? 'failed' : 'sent'),\n    sent_at: !accepted && sent && sent.ok === true && Number.isFinite(sent.at) ? sent.at : null,\n    accepted_at: accepted && applied && Number.isFinite(applied.at) ? applied.at : null, invite_rev: oi.seq };\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/brand-reads.js",
+  "now": "const owner_invite = await ownerInviteOf(db, brandId, roster);\n  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {})",
+  "was": "return reply(200, { brand: f.head, branches",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": ", prepare? }.\n//   prepare(ctx, args) → args (G6 S4): a WRITER's read-only step between the body and the intent, for what the audit target needs\n//   and only the server can choose (adminCreateBrand: the brand id allocated from the name). It writes nothing; a throw ⇒ 503",
+  "was": " }",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": "const write0 = (spec) => spec.kind === 'write';\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": "if (spec.prepare !== undefined && !(write0(spec) && typeof spec.prepare === 'function')) throw new Error(`adminEndpoint: ${spec.name} — prepare is a writer's function`);\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": ", ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {})",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": "spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }\n        if (",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/functions.js",
+  "now": "OWNER = require('./owner-writes');\nconst ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/functions.js",
+  "now": "CreateBrand = admin(OWNER.ENDPOINTS.adminCreateBrand);   // G6 S4: a new brand + its owner invite\nexports.adminResendOwnerInvite = admin(OWNER.ENDPOINTS.adminResendOwnerInvite);\nexports.adminMarkOwnerInviteSent = admin(OWNER.ENDPOINTS.adminMarkOwnerInviteSent);\nexports.admin",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "brandNameTaken, ",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "branches/branches-admin-core.js",
   "now": ", fs = null",
   "was": "",
@@ -30,6 +186,18 @@ const HUNKS = Object.freeze([
   "file": "branches/readiness-readers.js",
   "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
   "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount",
+  "times": 1
+ },
+ {
+  "file": "branches/rid-alloc.js",
+  "now": "// G6 S4 / B13 (PLAN-5f-G6-B13-admin-cores r0 D-2): a NEW brand's id is allocated from its name — the same scheme as a branch rid:\n// the slug, then `slug_2` … `slug_999`. Every candidate satisfies both id grammars (never starts with `_`, never all digits, ≥ 2 chars).\nconst BRAND_SLUG_MAX = 30;\nfunction brandIdCandidates(brandName, count = SUFFIX_MAX) {\n  let stem = runs(fold(brandName)).slice(0, BRAND_SLUG_MAX).replace(/_+$/, '');\n  if (stem.length < 2 || /^\\d+$/.test(stem)) stem = stem ? `marca_${stem}` : 'marca';\n  const out = [stem];\n  for (let i = 2; out.length < Math.min(count, SUFFIX_MAX); i += 1) out.push(`${stem}_${i}`);\n  return out;\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/rid-alloc.js",
+  "now": "brandIdCandidates, ",
+  "was": "",
   "times": 1
  },
  {
@@ -441,6 +609,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "index.js",
+  "now": "exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent; ",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "menu-pricing.js",
   "now": "const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, null);\n  return v.refused ? { refused: v.refused } : { violation: v.item };\n}\n/* The ONE verdict (B12b server r3 §2.4). `redeemed` = the pricing keys of the dish(es) the reward calculator consumes\n   (catalog/resolve-lines redeemedKeys), judged exactly like a cart dish; null / [] when nothing is redeemed.\n   ⇒ { refused } | { item: null } | { item: <today's `item`: the cart line's name | key; a redeemed dish's catalog name | key>, key } */\nfunction weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed) {\n  const reward = Array.isArray(redeemed) ? redeemed.filter((k) => typeof k === 'string' && k) : [];\n  if (!Array.isArray(items) && !reward.length) return { item: null };\n  const weekend = WEEKEND_DAYS.has(hnDayFromMs(fulfillmentMs));\n  const policy = known instanceof Set ? { known: true, keys: known } : WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy);\n  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };\n  if (policy.keys.size === 0 || weekend) return { item: null };\n  const keyMode = keyModeOfTables(tables);\n  const hit = (Array.isArray(items) ? items : []).find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));\n  if (hit) { const key = itemPricingKey(hit, restaurantId, keyMode); return { item: (typeof hit.name === 'string' && hit.name) ? hit.name : key, key }; }\n  const rk = reward.find((k) => policy.keys.has(k));\n  return rk === undefined ? { item: null } : { item: catalogNameOf(tables, rk), key: rk };\n}\n// the dish's name AS THE CATALOG STATES IT (the served labels), never a client-sent string; the key when the catalog gives none\nconst catalogNameOf = (tables, key) => { const l = (labelsOfTables(tables) || {})[key]; return (typeof l === 'string' && l) ? l : key; };\n/* The order handlers' weekend answer, the same for every restaurant: the verdict over the cart AND the redeemed dish, with the one\n   customer sentence. ⇒ { refused: 'menu_updating' } | { violation: null } | { violation: <item>, message } */\nfunction weekendRefusal(items, restaurantId, fulfillmentMs, known, tables, redeemed) {\n  const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed);\n  if (v.refused) return { refused: v.refused };\n  if (v.item == null) return { violation: null };\n  return { violation: v.item, message: `${catalogNameOf(tables, v.key)} solo se vende viernes, sábado y domingo.`",
   "was": "if (!Array.isArray(items)) return { violation: null };\n  const weekend = WEEKEND_DAYS.has(hnDayFromMs(fulfillmentMs));\n  const policy = known instanceof Set ? { known: true, keys: known } : WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy);\n  if (!policy) return weekend ? { violation: null } : { refused: 'menu_updating' };\n  if (policy.keys.size === 0 || weekend) return { violation: null };\n  const keyMode = keyModeOfTables(tables);\n  const hit = items.find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));\n  return { violation: hit ? ((typeof hit.name === 'string' && hit.name) ? hit.name : itemPricingKey(hit, restaurantId, keyMode)) : null",
@@ -628,6 +802,54 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "owner-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": ",\n   \"admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|val\"",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val\",\n   \"admin/owner-writes.js|sentCore > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val\",\n   \"",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "CreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.admin",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "rkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMa",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "ResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.admin",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "ownerInviteOf > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|getBrandCore > admin/brand-reads.js|",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-writes.js|val\"\n  ],\n  \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"",
   "was": "",
   "times": 1
@@ -645,7 +867,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

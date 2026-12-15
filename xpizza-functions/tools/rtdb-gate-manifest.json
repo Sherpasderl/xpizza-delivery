@@ -97,6 +97,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/owner-writes.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "admin/rename-writes.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1346,7 +1350,10 @@
    "access/team-core.js|teamInvitePreview > access/invites.js|invitePreview > access/invites.js|val",
    "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|createInvite > access/invites.js|isOwner > access/invites.js|val",
    "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|createInvite > access/invites.js|val",
-   "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|val"
+   "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|val",
+   "admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/invites.js|val",
+   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/invites.js|val",
+   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|val"
   ],
   "access/kitchen-roster-core.js|runKitchenRoster": [
    "access/kitchen-roster-core.js|runKitchenRoster"
@@ -1391,6 +1398,9 @@
    "access/team-http-core.js|fn > catalog/publish-request.js|requestPublishCore > access/membership.js|resolveAccess > access/membership.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/membership.js|resolveAccess > access/membership.js|val",
+   "admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
+   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
+   "admin/owner-writes.js|sentCore > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioCancelCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
@@ -1461,13 +1471,16 @@
    "ratings/merchant-reviews.js|getMerchantReviews > ratings/merchant-reviews.js|merchantReviewsCore > access/membership.js|resolveAccess > access/membership.js|val"
   ],
   "access/platform-admin.js|admit": [
+   "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
@@ -1519,9 +1532,17 @@
    "admin/branch-writes.js|present > admin/branch-writes.js|val"
   ],
   "admin/brand-reads.js|val": [
+   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|ownerInviteOf > admin/brand-reads.js|val",
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
+  ],
+  "admin/owner-writes.js|val": [
+   "admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val",
+   "admin/owner-writes.js|createCore > admin/owner-writes.js|val",
+   "admin/owner-writes.js|invitePresent > admin/owner-writes.js|val",
+   "admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val",
+   "admin/owner-writes.js|sentCore > admin/owner-writes.js|val"
   ],
   "admin/rename-writes.js|val": [
    "admin/rename-writes.js|exists > admin/rename-writes.js|val",
