@@ -58912,5 +58912,249 @@
   "kills_with": [
    "DA-REORDER"
   ]
+ },
+ {
+  "id": "b13s4-01",
+  "slice": "b13-s4",
+  "label": "an owner or the CLI may run the platform-only owner-invite ops",
+  "file": "access/roster.js",
+  "from": "  if ((actor.kind === 'platform') !== platformOp) return { code: 'forbidden' };",
+  "to": "  if (actor.kind === 'platform' && !platformOp) return { code: 'forbidden' };",
+  "command": [
+   "node",
+   "--test",
+   "access/roster-owner-invite.test.js"
+  ],
+  "kills_with": [
+   "RO-PLATFORM"
+  ]
+ },
+ {
+  "id": "b13s4-02",
+  "slice": "b13-s4",
+  "label": "an owned brand accepts a new owner invite",
+  "file": "access/roster.js",
+  "from": "      if (Object.keys(owners).length) return { code: 'roster_not_empty' };   // an owned brand takes no owner invite, ever",
+  "to": "",
+  "command": [
+   "node",
+   "--test",
+   "access/roster-owner-invite.test.js"
+  ],
+  "kills_with": [
+   "RO-REGISTER"
+  ]
+ },
+ {
+  "id": "b13s4-03",
+  "slice": "b13-s4",
+  "label": "a superseded owner invite still grants ownership",
+  "file": "access/roster.js",
+  "from": "      if (!oi || oi.current !== op.inviteId) return { code: 'superseded' };   // only the CURRENT owner invite grants",
+  "to": "      if (!oi) return { code: 'superseded' };",
+  "command": [
+   "node",
+   "--test",
+   "access/roster-owner-invite.test.js"
+  ],
+  "kills_with": [
+   "RO-GRANT"
+  ]
+ },
+ {
+  "id": "b13s4-04",
+  "slice": "b13-s4",
+  "label": "a roster write whose audit attempt was voided still commits",
+  "file": "access/roster.js",
+  "from": "      if (proof && proof.state(cur) === 'void') {",
+  "to": "      if (false && proof && proof.state(cur) === 'void') {",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-VOID"
+  ]
+ },
+ {
+  "id": "b13s4-05",
+  "slice": "b13-s4",
+  "label": "a create whose audit attempt was voided still writes its receipt",
+  "file": "admin/owner-writes.js",
+  "from": "    if (proof.state(cur) === 'void') { seen = 'audit_voided';",
+  "to": "    if (false && proof.state(cur) === 'void') { seen = 'audit_voided';",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-VOID"
+  ]
+ },
+ {
+  "id": "b13s4-06",
+  "slice": "b13-s4",
+  "label": "an op id answers a DIFFERENT request as a replay",
+  "file": "admin/owner-writes.js",
+  "from": "seen = cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId ? 'replay' : 'op_conflict';",
+  "to": "seen = 'replay';",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-REPLAY"
+  ]
+ },
+ {
+  "id": "b13s4-07",
+  "slice": "b13-s4",
+  "label": "a create refused with nothing left keeps its receipt and its committed proof",
+  "file": "admin/owner-writes.js",
+  "from": "    if (fresh && NO_RESIDUE[code]) {",
+  "to": "    if (false && fresh && NO_RESIDUE[code]) {",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RACE"
+  ]
+ },
+ {
+  "id": "b13s4-08",
+  "slice": "b13-s4",
+  "label": "a taken name is found only after the receipt is written",
+  "file": "admin/owner-writes.js",
+  "from": "if (S.brandNameTaken(isObj(all) ? all : {}, brandId, a.name)) return refuse(409, 'name_taken');",
+  "to": "if (false && S.brandNameTaken(isObj(all) ? all : {}, brandId, a.name)) return refuse(409, 'name_taken');",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-ID"
+  ]
+ },
+ {
+  "id": "b13s4-09",
+  "slice": "b13-s4",
+  "label": "a retry allocates a new brand id instead of the one its receipt names",
+  "file": "admin/owner-writes.js",
+  "from": "  if (hasBody(rec) && typeof rec.brand_id === 'string' && isBrandId(rec.brand_id) && RID_RE.test(rec.brand_id)) return { ...args, brandId: rec.brand_id };",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-REPLAY",
+   "AC-RESUME"
+  ]
+ },
+ {
+  "id": "b13s4-10",
+  "slice": "b13-s4",
+  "label": "a create runs with the membership switch off",
+  "file": "admin/owner-writes.js",
+  "from": "  if (!(await writesEnabled(db))) return refuse(409, 'writes_disabled');   // the owner invite is a roster write: the same switch",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-INPUT"
+  ]
+ },
+ {
+  "id": "b13s4-11",
+  "slice": "b13-s4",
+  "label": "the reply still carries the invite id after the owner accepted",
+  "file": "admin/owner-writes.js",
+  "from": "invite: !owned && oi &&",
+  "to": "invite: oi &&",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-REPLAY"
+  ]
+ },
+ {
+  "id": "b13s4-12",
+  "slice": "b13-s4",
+  "label": "the receipt stores the owner email",
+  "file": "admin/owner-writes.js",
+  "from": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() }",
+  "to": "kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), owner_email: a.owner.email }",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-PII"
+  ]
+ },
+ {
+  "id": "b13s4-13",
+  "slice": "b13-s4",
+  "label": "the sent mark ignores the revision the admin read",
+  "file": "admin/owner-writes.js",
+  "from": "inviteId: current, sent, expectedSeq: rev });",
+  "to": "inviteId: current, sent, expectedSeq: await val(ctx.db, `brand_members/${brandId}/owner_invite/seq`) });",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-FLOW"
+  ]
+ },
+ {
+  "id": "b13s4-14",
+  "slice": "b13-s4",
+  "label": "a resend at a stale revision is not refused before a link is minted",
+  "file": "access/invites.js",
+  "from": "    if (oi.seq !== expectedSeq) return fail('stale');",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RESEND"
+  ]
+ },
+ {
+  "id": "b13s4-15",
+  "slice": "b13-s4",
+  "label": "adminGetBrand returns the full owner email",
+  "file": "admin/brand-reads.js",
+  "from": "email_masked: typeof inv.email === 'string' ? maskEmail(inv.email) : null",
+  "to": "email_masked: typeof inv.email === 'string' ? inv.email : null",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-READ"
+  ]
+ },
+ {
+  "id": "b13s4-16",
+  "slice": "b13-s4",
+  "label": "a failed send is shown as sent",
+  "file": "admin/brand-reads.js",
+  "from": "status: accepted ? 'accepted' : (sent && sent.ok === false ? 'failed' : 'sent')",
+  "to": "status: accepted ? 'accepted' : 'sent'",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-READ"
+  ]
  }
 ]

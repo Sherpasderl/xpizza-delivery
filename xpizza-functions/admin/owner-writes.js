@@ -105,8 +105,7 @@ async function createCore(ctx, a) {
   if (!(await writesEnabled(db))) return refuse(409, 'writes_disabled');   // the owner invite is a roster write: the same switch
   const hash = hashOf(a);
   const prior = await val(db, receiptPath(opId));
-  const replay = hasBody(prior);
-  if (replay && !(prior.kind === KIND && prior.payload_hash === hash && prior.brand_id === brandId)) return refuse(409, 'op_conflict');
+  const replay = hasBody(prior);   // whether it is THIS request's op is decided once, by the receipt transaction below
   // a NEW op: the name against the actual brands, before anything is written (the brand's own transaction decides again)
   if (!replay) { const all = await val(db, 'brands'); if (S.brandNameTaken(isObj(all) ? all : {}, brandId, a.name)) return refuse(409, 'name_taken'); }
 

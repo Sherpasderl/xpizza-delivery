@@ -145,6 +145,38 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual([(await val(`admin_audit/${AUDIT.monthOf(tR + 1)}/${kb}`)).outcome, (await val(`admin_audit/${AUDIT.monthOf(tR + 3)}/${kB}`)).outcome], ['committed', 'committed'], 'EMU-REN-AUDIT: both renames are recorded committed');
   ok('rename of a branch and of a brand on the real SDK: proof in the writer\'s transaction, replay, a taken brand name refused');
 
+  // ── G6 S4 on the real SDK: a new brand + its owner invite as ONE resumable op — the receipt and its proof created by a REAL
+  // transaction on an uncached node, the catalog by a REAL Firestore transaction, the invite's proof by the roster's own transaction ──
+  const OWN = require('../admin/owner-writes'); const INV = require('../access/invites'); const BCAT = require('../catalog/brand-catalog');
+  const OEP = Object.fromEntries(Object.values(OWN.ENDPOINTS).map((e) => [e.name, adminEndpoint(e)]));
+  let minted = 0; const randomToken = () => `emuinvite${String(++minted).padStart(4, '0')}AAAAAAAAAAAAAAA`;
+  const ocall = (name, body, at) => OEP[name]({ db, fs, verifyIdToken, now: () => at, newAuditKey, randomToken }, req(body));
+  await db.ref('platform_config/membership_writes_enabled').set(true);
+  const tC = tR + 100; const MAIL = 'duena@emu.hn';
+  const CBODY = { op_id: 'op-emu-create-01', name: 'Emu Nueva', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 }, owner: { name: 'Dueña Emu', email: MAIL } };
+  const cr = await ocall('adminCreateBrand', CBODY, tC); const kC = keys[keys.length - 1];
+  assert.deepStrictEqual([cr.status, cr.body.brand_id, cr.body.rid, cr.body.invite, cr.body.outcome], [200, 'emu_nueva', 'emu_nueva_centro', { invite_id: 'emuinvite0001AAAAAAAAAAAAAAA', invite_rev: 1 }, 'committed'], `EMU-CREATE: ${JSON.stringify(cr.body)}`);
+  const rcpt = await val('admin_ops/op-emu-create-01');
+  assert.deepStrictEqual([rcpt.kind, rcpt.brand_id, rcpt.result, rcpt.audit_keys[kC], Object.keys(rcpt).sort()], ['create_brand', 'emu_nueva', { rid: 'emu_nueva_centro' }, { new_rev: 1 }, ['at', 'audit_keys', 'brand_id', 'kind', 'payload_hash', 'result']], 'EMU-CREATE-RECEIPT: the receipt and its proof, as stored (a null prior revision is omitted; no name, email or invite id)');
+  assert.deepStrictEqual([(await val('brands/emu_nueva')).activation.state, (await val('brand_members/emu_nueva')).owner_invite.seq, (await BCAT.parentRefOf(fs, 'emu_nueva').get()).data().catalog, (await val(`admin_audit/${AUDIT.monthOf(tC)}/${kC}`)).outcome, await val('public/brands/emu_nueva')],
+    ['off', 1, { kind: 'brand', brand_id: 'emu_nueva' }, 'committed', null], 'EMU-CREATE: born OFF, the invite at revision 1, the catalog in Firestore, recorded committed, nothing published');
+  const cr2 = await ocall('adminCreateBrand', CBODY, tC + 1);
+  assert.deepStrictEqual([cr2.status, cr2.body, Object.keys(await val('member_invites')).filter((i) => i.startsWith('emuinvite')).length], [200, cr.body, 1], 'EMU-CREATE-REPLAY: the same op answers the same and mints nothing');
+  assert.deepStrictEqual((await ocall('adminCreateBrand', { ...CBODY, owner: { name: 'Dueña Emu', email: 'otra@emu.hn' } }, tC + 2)).body, { error: 'op_conflict' }, 'EMU-CREATE-CONFLICT');
+  assert.deepStrictEqual((await ocall('adminCreateBrand', { ...CBODY, op_id: 'op-emu-create-02', name: 'EMU nueva' }, tC + 3)).body, { error: 'name_taken' }, 'EMU-CREATE-NAME');
+  assert.strictEqual(await val('admin_ops/op-emu-create-02'), null, 'a refused name leaves no receipt');
+  const sm = await ocall('adminMarkOwnerInviteSent', { brand_id: 'emu_nueva', invite_rev: 1, ok: true }, tC + 4); const kS = keys[keys.length - 1];
+  assert.deepStrictEqual([sm.body, (await val('brand_members/emu_nueva/audit_keys'))[kS]], [{ ok: true, brand_id: 'emu_nueva', invite_rev: 2 }, { prior_rev: 1, new_rev: 2 }], 'EMU-SENT: the mark and its proof in the roster\'s real transaction');
+  const rs = await ocall('adminResendOwnerInvite', { brand_id: 'emu_nueva', invite_rev: 2 }, tC + 5);
+  assert.deepStrictEqual([rs.status, rs.body.invite, rs.body.owner], [200, { invite_id: 'emuinvite0002AAAAAAAAAAAAAAA', invite_rev: 3 }, { name: 'Dueña Emu', email: MAIL }], `EMU-RESEND: ${JSON.stringify(rs.body)}`);
+  assert.deepStrictEqual((await ocall('adminResendOwnerInvite', { brand_id: 'emu_nueva', invite_rev: 2 }, tC + 6)).body, { error: 'stale' }, 'EMU-RESEND-STALE');
+  const who = (uid) => ({ uid, token: { email: MAIL, email_verified: true } }); const ideps = { db, now: () => tC + 7 };
+  assert.deepStrictEqual([await INV.acceptInvite(ideps, who('emuOwnerA1'), cr.body.invite.invite_id), await INV.acceptInvite(ideps, who('emuOwnerA1'), rs.body.invite.invite_id), Object.keys(await val('brand_members/emu_nueva/owners')), await val('member_of/emuOwnerA1/brands/emu_nueva')],
+    [{ ok: false, code: 'superseded' }, { ok: true, outcome: 'granted' }, ['emuOwnerA1'], 'owner'], 'EMU-ACCEPT: the old link is dead; the current one makes the verified recipient the owner');
+  assert.deepStrictEqual([(await call('adminGetBrand', { brand_id: 'emu_nueva' }, tC + 8)).body.owner_invite, (await ocall('adminResendOwnerInvite', { brand_id: 'emu_nueva', invite_rev: 4 }, tC + 9)).body],
+    [{ name: 'Dueña Emu', email_masked: 'd•••@emu.hn', status: 'accepted', sent_at: null, accepted_at: tC + 7, invite_rev: 4 }, { error: 'already_accepted' }], 'EMU-READ: the detail shows it accepted; no resend after that');
+  ok('a new brand + its owner invite on the real SDK: receipt + proof, catalog, replay, conflict, name, sent mark, resend, acceptance');
+
   console.log(`\nadmin-writes (emulator): OK (${n})`);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
