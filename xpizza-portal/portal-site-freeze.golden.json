@@ -25,6 +25,7 @@
   "b12b-empty-ui.test.mjs",
   "b12b-empty.test.mjs",
   "b12b-extras.test.mjs",
+  "b12b-first-menu.test.mjs",
   "b12b-fold.mjs",
   "b12b-publish.test.mjs",
   "b12b-receipt.test.mjs",
