@@ -182,7 +182,7 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
       'after the receipt': (w) => { w.db.hooks['brand_ops/taqueria_sol'] = async () => { throw new Error('down'); }; },
       'after the brand': (w) => { w.fs.failNext = 1; },
       'after the catalog': (w) => { w.badToken = 1; },
-      'after the invite': (w) => { w.db.failAfter['brand_members/taqueria_sol'] = true; },
+      'after the invite': (w) => { w.db.hooks['brand_members/taqueria_sol'] = async () => { w.db.hooks['admin_ops/create-op-0001'] = async () => { throw new Error('down'); }; }; },   // the result write fails
     };
     for (const [label, arm] of Object.entries(steps)) {
       const w = await world(); arm(w);
@@ -197,7 +197,83 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
       assert.deepStrictEqual([b.body.brand_id, b.body.rid, b.body.invite && b.body.invite.invite_rev], ['taqueria_sol', 'taqueria_sol_centro', 1], `(${label}) the same brand and branch, the invite at revision 1`);
       assert.deepStrictEqual([Object.keys(w.db.get('brands')), Object.keys(w.db.get('member_invites')).length, (await catalogOf(w.fs, 'taqueria_sol')).source.state], [['taqueria_sol'], 1, 'bootstrap'], `🔴 AC-RESUME (${label}): one brand, one invite, one catalog`);
       assert.strictEqual(recordOf(w.db, w.lastKey()).outcome, 'refused:replayed', `(${label}) the resuming attempt is recorded as a replay`);
+      // Codex #903 P2: the invite the retry answers is a LIVE one — the owner accepts it (a roster write that committed and then
+      // reported an error registered the invite: it must not have been cancelled)
+      assert.strictEqual(w.db.get(`member_invites/${b.body.invite.invite_id}/state`), 'open', `🔴 AC-RESUME (${label}): the invite the reply names is open`);
+      assert.deepStrictEqual(await I.acceptInvite({ db: w.db, now: () => T + AUDIT.SWEEP_AFTER_MS + 3 }, acc('ownerR1', MAIL), b.body.invite.invite_id), { ok: true, outcome: 'granted' }, `🔴 AC-RESUME (${label}): the owner accepts the invite of the resumed create`);
+      assert.deepStrictEqual(Object.keys(w.db.get('brand_members/taqueria_sol/owners')), ['ownerR1'], `(${label}) the roster has the owner`);
     }
+  });
+
+  await cell('AC-RESUME (roster): a roster write that COMMITS and then reports a failure registered the invite — it is not cancelled, and the owner accepts it', async () => {
+    // Codex #903 P2: before the fix the registered invite was cancelled, and every replay answered that dead link
+    const w = await world(); w.db.failAfter['brand_members/taqueria_sol'] = true;
+    const [a] = await quiet(() => w.call('adminCreateBrand', BODY()));
+    assert.deepStrictEqual([a.status, a.body.invite], [200, { invite_id: 'invite0001AAAAAAAAAAAAAAAAAA', invite_rev: 1 }], `🔴 AC-RESUME (roster): the roster is read, the invite is the current one (${JSON.stringify(a.body)})`);
+    assert.deepStrictEqual([w.db.get('brand_members/taqueria_sol/owner_invite/current'), w.db.get('member_invites/invite0001AAAAAAAAAAAAAAAAAA/state'), Object.keys(w.db.get('member_invites')).length], ['invite0001AAAAAAAAAAAAAAAAAA', 'open', 1], '🔴 AC-RESUME (roster): the registered invite stays open — never cancelled');
+    const b = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([b.status, b.body.invite], [200, a.body.invite], 'a replay answers the same live invite');
+    assert.deepStrictEqual(await I.acceptInvite({ db: w.db, now: () => T }, acc('ownerR2', MAIL), a.body.invite.invite_id), { ok: true, outcome: 'granted' }, '🔴 AC-RESUME (roster): the owner accepts it');
+    assert.deepStrictEqual(Object.keys(w.db.get('brand_members/taqueria_sol/owners')), ['ownerR2']);
+    // the roster write did NOT land (a real refusal): the invite is cancelled, nothing points at it, the retry registers a new one
+    const w2 = await world(); w2.db.hooks['brand_members/taqueria_sol'] = async () => { await w2.db.ref('brand_members/taqueria_sol/owner_invite').set({ current: 'invite9999AAAAAAAAAAAAAAAAAA', seq: 4, email_key: 'x' }); };
+    const [c] = await quiet(() => w2.call('adminCreateBrand', BODY()));
+    assert.strictEqual(w2.db.get('member_invites/invite0001AAAAAAAAAAAAAAAAAA/state'), 'cancelled', `🔴 AC-RESUME (roster): an invite the roster does not point at is cancelled (${c.status} ${JSON.stringify(c.body)})`);
+    assert.strictEqual(w2.db.get('brand_members/taqueria_sol/owner_invite/current'), 'invite9999AAAAAAAAAAAAAAAAAA', 'the pointer is untouched');
+  });
+
+  await cell('AC-RETIRE: a brand id freed by deleting its first draft is RETIRED — a later create of that name gets a NEW id, never the leftovers', async () => {
+    const CLAIMS = require('../branches/id-claims');
+    const w = await world();
+    const a = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([a.status, a.body.brand_id, a.body.rid], [200, 'taqueria_sol', 'taqueria_sol_centro'], JSON.stringify(a.body));
+    const rosterA = clone(w.db.get('brand_members/taqueria_sol')); const catalogA = await catalogOf(w.fs, 'taqueria_sol');
+    assert.ok(rosterA && rosterA.owner_invite && catalogA.source, 'premise: A left a roster pointer and a catalog');
+    // the real draft delete (the path the merchant core and the CLI run): the brand goes with its only draft
+    const del = await S.deleteBranchDraft(w.db, { rid: a.body.rid, brandId: 'taqueria_sol', now: ++T, clock: () => T });
+    assert.deepStrictEqual(del, { ok: true }, JSON.stringify(del));
+    assert.strictEqual(w.db.get('brands/taqueria_sol'), null, 'premise: the brand is gone');
+    const retired = w.db.get('id_claims/taqueria_sol');
+    assert.deepStrictEqual([retired && retired.kind, retired && retired.brand_id, retired && retired.retired, retired && typeof retired.at, retired && 'op_id' in retired], ['brand', 'taqueria_sol', true, 'number', false], `🔴 AC-RETIRE: the brand id's claim is retired, owned by no op (${JSON.stringify(retired)})`);
+    assert.strictEqual(w.db.get('id_claims/taqueria_sol_centro'), null, 'the branch rid follows its existing rule: released with its draft');
+    // nobody can claim a retired id: not a new op, not the op that held it
+    for (const op of ['create-op-0001', 'op_new']) assert.deepStrictEqual(await CLAIMS.claimId(w.db, 'taqueria_sol', { kind: 'brand', brand_id: 'taqueria_sol', op_id: op }, { inc: 'x1', seeded: true }), { ok: false, error: 'id_taken' }, `🔴 AC-RETIRE: ${op} cannot claim the retired id`);
+    assert.strictEqual(await CLAIMS.releaseClaim(w.db, 'taqueria_sol', { kind: 'brand', brand_id: 'taqueria_sol', op_id: 'create-op-0001', inc: 'x1' }), false, 'a release never removes a retired claim');
+    assert.deepStrictEqual(w.db.get('id_claims/taqueria_sol'), retired, '🔴 AC-RETIRE: the retired claim is unchanged by claim and release attempts');
+    // the same NAME again, another owner: a NEW id, its own catalog and its own invite
+    const b = await w.call('adminCreateBrand', BODY({ op_id: 'create-op-0002', owner: { name: 'Dueño Dos', email: 'otro@taqueria.hn' } }));
+    assert.deepStrictEqual([b.status, b.body.brand_id], [200, 'taqueria_sol_2'], `🔴 AC-RETIRE: the same name gets a fresh id (${JSON.stringify(b.body)})`);
+    assert.notStrictEqual(b.body.invite.invite_id, a.body.invite.invite_id, '🔴 AC-RETIRE: B has its own invite');
+    assert.deepStrictEqual([w.db.get(`member_invites/${b.body.invite.invite_id}/email`), w.db.get(`member_invites/${b.body.invite.invite_id}/brandId`)], ['otro@taqueria.hn', 'taqueria_sol_2'], '🔴 AC-RETIRE: B\'s invite is for B\'s owner');
+    assert.deepStrictEqual(clone(w.db.get('brand_members/taqueria_sol')), rosterA, 'A\'s leftover roster node is untouched, and adopted by nobody');
+    assert.strictEqual((await catalogOf(w.fs, 'taqueria_sol_2')).source.state, 'bootstrap', 'B has its own empty catalog');
+    // A's invitee can never become an owner of anything
+    const deps = { db: w.db, now: () => T };
+    const old = await I.acceptInvite(deps, acc('ownerA1', MAIL), a.body.invite.invite_id);
+    assert.strictEqual(old.ok, false, `🔴 AC-RETIRE: the deleted brand's invite grants nothing (${JSON.stringify(old)})`);
+    assert.deepStrictEqual([w.db.get('brand_members/taqueria_sol/owners'), w.db.get('brand_members/taqueria_sol_2/owners')], [null, null], '🔴 AC-RETIRE: no owner anywhere from A\'s link');
+    assert.deepStrictEqual(await I.acceptInvite(deps, acc('ownerB1', 'otro@taqueria.hn'), b.body.invite.invite_id), { ok: true, outcome: 'granted' }, '🔴 AC-RETIRE: B\'s owner accepts B\'s invite');
+    // a replay of A's finished op creates nothing and adopts nothing
+    const replay = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([Object.keys(w.db.get('brands')), w.db.get('id_claims/taqueria_sol')], [['taqueria_sol_2'], retired], `🔴 AC-RETIRE: a replay of A's op re-creates nothing (${replay.status} ${JSON.stringify(replay.body)})`);
+  });
+
+  await cell('AC-WITHDRAW: a receipt withdrawal that was interrupted is finished by the retry — the op is never pinned to a rival\'s id', async () => {
+    const w = await world();
+    // a rival claims the allocated id after the wrapper chose it (as AC-RACE), and the withdrawal's own write then crashes
+    w.db.hooks['brand_ops/taqueria_sol'] = async () => { const c = await require('../branches/id-claims').claimId(w.db, 'taqueria_sol', { kind: 'brand', brand_id: 'taqueria_sol', op_id: 'op_other' }, { inc: 'other', seeded: true }); assert.ok(c.ok, JSON.stringify(c)); w.db.hooks['admin_ops/create-op-0001'] = async () => { throw new Error('down'); }; };
+    const [a] = await quiet(() => w.call('adminCreateBrand', BODY()));
+    assert.strictEqual(a.status, 503, `premise: the withdrawal was interrupted (${JSON.stringify(a.body)})`);
+    assert.deepStrictEqual([w.db.get('admin_ops/create-op-0001/kind'), w.db.get('admin_ops/create-op-0001/brand_id')], ['create_brand', 'taqueria_sol'], 'premise: the receipt still names the rival\'s id');
+    const b = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([b.status, b.body.error, b.body.retryable], [409, 'allocation_lost', true], `🔴 AC-WITHDRAW: the retry finishes the withdrawal (${JSON.stringify(b.body)})`);
+    assert.strictEqual(w.db.get('admin_ops/create-op-0001/kind'), null, '🔴 AC-WITHDRAW: the receipt body is withdrawn');
+    assert.deepStrictEqual([w.db.get('brands'), w.db.get('branch_op_ids'), w.db.get('member_invites')], [null, null, null], 'nothing of the op exists');
+    const c = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([c.status, c.body.brand_id], [200, 'taqueria_sol_2'], `🔴 AC-WITHDRAW: the next retry allocates a free id and creates (${JSON.stringify(c.body)})`);
+    // every attempt of the op that created nothing is audited refused, also after the sweep
+    await w.sweep(T + AUDIT.SWEEP_AFTER_MS + 1);
+    assert.deepStrictEqual(outcomes(w.db), ['committed', 'refused:allocation_lost', 'refused:not_committed'], `🔴 AC-WITHDRAW: the interrupted attempt (its proof voided by the withdrawal) and the one that withdrew are refused, the third committed (${JSON.stringify(outcomes(w.db))})`);
   });
 
   await cell('AC-RACE: the name or the id taken between the checks and the brand step ⇒ refused, NOTHING left, audited refused', async () => {

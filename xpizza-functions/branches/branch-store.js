@@ -532,10 +532,12 @@ const STEPS = {
     // G7a A0: the claims go with what was actually deleted — the rid's with the draft, a never-opened brand's with its record.
     // Each is released only as the EXACT value planned (its incarnation included): a resumed delete is a no-op, and a stale
     // delete never touches the claims of a draft created again since.
-    for (const [id, held] of [[rid, plan.rid_claim], [brandId, plan.closing ? plan.brand_claim : null]]) {
+    // The BRAND's id is never freed (B13 S4, Codex #903 P1): it is RETIRED on its claim, so no later brand can land on an id whose
+    // catalog, roster and invite outlive this delete (id-claims.js retireClaim). The rid's claim is released, as before.
+    for (const [id, held, retire] of [[rid, plan.rid_claim, false], [brandId, plan.closing ? plan.brand_claim : null, true]]) {
       if (!held) continue;
       if (!(await fresh(db, op, callId, clk))) return LOST;
-      await CLAIMS.releaseClaim(db, id, held);
+      if (retire) await CLAIMS.retireClaim(db, id, held, op.at); else await CLAIMS.releaseClaim(db, id, held);
     }
     return (await finish(db, op, callId)) ? { ok: true } : LOST;
   },

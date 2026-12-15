@@ -137,7 +137,18 @@ async function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {
     const prev = await val(db, `brand_members/${brandId}/owner_invite/current`);
     await db.ref(`member_invites/${id}`).set(inv);
     const cur = await mutateRoster({ db, now, proof }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });
-    if (!cur.ok) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }   // never a live link the roster does not point at
+    if (!cur.ok) {
+      // The roster transaction can COMMIT and still report a failure (Codex #903 P2): the answer alone does not say whether this
+      // invite is registered. The roster pointer is the authority, so it is READ before anything is cancelled: pointing at this
+      // invite ⇒ it IS the current one (registered: success); pointing elsewhere or at nothing ⇒ it never was (cancel it: never a
+      // live link the roster does not point at); unreadable ⇒ nothing is cancelled (an invite the roster does not point at grants
+      // nothing, and one it does point at must stay open) and the caller retries.
+      let at;
+      try { at = await val(db, `brand_members/${brandId}/owner_invite`); } catch (_) { return fail('unavailable'); }
+      if (!(isObj(at) && at.current === id)) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }
+      if (!Number.isSafeInteger(at.seq)) return fail('unavailable');
+      return { ok: true, inviteId: id, invite_rev: at.seq, expires_at: inv.expires_at, email: to };
+    }
     if (typeof prev === 'string' && prev !== id && INVITE_ID_RE.test(prev)) { try { await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded'); } catch (_) { /* the pointer is authoritative */ } }
     return { ok: true, inviteId: id, invite_rev: expectedSeq + 1, expires_at: inv.expires_at, email: to };
   } catch (_) { return fail('unavailable'); }

@@ -59156,5 +59156,95 @@
   "kills_with": [
    "AC-READ"
   ]
+ },
+ {
+  "id": "b13s4-17",
+  "slice": "b13-s4",
+  "label": "a brand id freed by a draft delete is released, not retired",
+  "file": "branches/branch-store.js",
+  "from": "      if (retire) await CLAIMS.retireClaim(db, id, held, op.at); else await CLAIMS.releaseClaim(db, id, held);",
+  "to": "      await CLAIMS.releaseClaim(db, id, held);",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RETIRE"
+  ]
+ },
+ {
+  "id": "b13s4-18",
+  "slice": "b13-s4",
+  "label": "a retired claim keeps its op, so that op still owns the id",
+  "file": "branches/id-claims.js",
+  "from": "    return { kind: 'brand', brand_id: cur.brand_id, retired: true, at };",
+  "to": "    return { ...cur, retired: true, at };",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RETIRE"
+  ]
+ },
+ {
+  "id": "b13s4-19",
+  "slice": "b13-s4",
+  "label": "an owner invite is cancelled on a reported failure without reading the roster",
+  "file": "access/invites.js",
+  "from": "      if (!(isObj(at) && at.current === id)) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }",
+  "to": "      if (true) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RESUME (roster)"
+  ]
+ },
+ {
+  "id": "b13s4-20",
+  "slice": "b13-s4",
+  "label": "only the attempt that wrote the receipt may withdraw it",
+  "file": "admin/owner-writes.js",
+  "from": "    if (NO_RESIDUE[code]) {",
+  "to": "    if (fresh && NO_RESIDUE[code]) {",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-WITHDRAW"
+  ]
+ },
+ {
+  "id": "b13s4-21",
+  "slice": "b13-s4",
+  "label": "the seed tool treats a retired id as a claim nothing owns",
+  "file": "tools/id-claims-seed-core.js",
+  "from": "  const covered = new Set([...want.keys(), ...Object.keys(C).filter((id) => isRetired(C[id]))]);",
+  "to": "  const covered = new Set([...want.keys()]);",
+  "command": [
+   "node",
+   "tools/id-claims-seed-core.test.js"
+  ],
+  "kills_with": [
+   "SEED-RETIRED"
+  ]
+ },
+ {
+  "id": "b13s4-22",
+  "slice": "b13-s4",
+  "label": "a registered invite whose roster write reported a failure is not answered as the current one",
+  "file": "access/invites.js",
+  "from": "      return { ok: true, inviteId: id, invite_rev: at.seq, expires_at: inv.expires_at, email: to };\n    }",
+  "to": "      return fail('unavailable');\n    }",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "kills_with": [
+   "AC-RESUME (roster)"
+  ]
  }
 ]

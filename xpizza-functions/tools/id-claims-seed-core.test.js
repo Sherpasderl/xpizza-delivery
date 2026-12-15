@@ -77,6 +77,14 @@ const planOf = (db, fsIds = []) => C.planSeed({ brands: db.get('brands'), restau
     const differs = fakeRtdb({ ...JSON.parse(JSON.stringify(db.get(''))), id_claims: { tb_alfa: { kind: 'location', brand_id: 'tb_otra', op_id: 'x' }, tb_ghost: { kind: 'brand', brand_id: 'tb_ghost', op_id: 'x' } } }, { strict: true });
     assert.deepStrictEqual(planOf(differs).conflicts, [{ id: 'tb_alfa', why: 'claim_differs' }, { id: 'tb_ghost', why: 'claim_without_owner' }], 'SEED-CONFLICT: a claim that differs / a claim nothing owns');
     assert.deepStrictEqual(planOf(db, [...FS, 'tb_huerfano']).uncovered, ['tb_huerfano'], 'SEED-UNCOVERED: a Firestore subtree (even under a missing parent) no brand or location accounts for');
+    // B13 S4 (Codex #903 P1): a RETIRED brand id has no owner on purpose — not a conflict, and what the deleted brand left in
+    // Firestore under it is accounted for by the retired claim; an id that is retired AND still wanted stays a loud conflict
+    const RET = { kind: 'brand', brand_id: 'tb_retirada', retired: true, at: 5 };
+    const retired = fakeRtdb({ ...JSON.parse(JSON.stringify(db.get(''))), id_claims: { tb_retirada: RET } }, { strict: true });
+    assert.deepStrictEqual([planOf(retired, [...FS, 'tb_retirada']).conflicts, planOf(retired, [...FS, 'tb_retirada']).uncovered], [[], []], '🔴 SEED-RETIRED: a retired id is neither a conflict nor an uncovered subtree');
+    assert.strictEqual(planOf(retired).claims.tb_retirada, undefined, '🔴 SEED-RETIRED: nothing is planned over a retired id');
+    const wanted = fakeRtdb({ ...JSON.parse(JSON.stringify(db.get(''))), id_claims: { tb_alfa: { kind: 'brand', brand_id: 'tb_alfa', retired: true, at: 5 } } }, { strict: true });
+    assert.deepStrictEqual(planOf(wanted).conflicts, [{ id: 'tb_alfa', why: 'claim_differs' }], '🔴 SEED-RETIRED: a retired id a live brand still holds is a conflict');
     for (const [w, fsIds] of [[two, []], [differs, []], [db, ['tb_huerfano']]]) {
       const copy = fakeRtdb(JSON.parse(JSON.stringify(w.get(''))), { strict: true });
       const r = await C.applySeed(copy, planOf(copy, fsIds), { now: () => ++T });

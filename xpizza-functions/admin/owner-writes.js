@@ -134,16 +134,20 @@ async function createCore(ctx, a) {
   if (r.ok !== true) {
     if (r.error === 'lease_lost') { const e = new Error('lease_lost'); e.code = 'lease_lost'; throw e; }   // another worker holds the op: an outage here; a retry resumes
     const code = typeof r.error === 'string' && CODE_RE.test(r.error) ? r.error : 'refused';
-    if (fresh && NO_RESIDUE[code]) {
-      // nothing of this op exists: withdraw the receipt and turn this attempt's proof into its void, in ONE transaction
+    if (NO_RESIDUE[code]) {
+      // nothing of this op exists: withdraw the receipt and turn every attempt's proof on it into its void, in ONE transaction.
+      // NOT only for the attempt that wrote the receipt (Codex #903 P2): a withdrawal that was interrupted leaves the receipt
+      // naming an id this op does not own, and the retry — which did not write it — must finish the withdrawal, or every retry
+      // would be refused on that id forever. The brand step's answer is the fact either way: nothing of this op is there.
       let withdrawn = false;
       await db.ref(receiptPath(opId)).transaction((cur) => {
         withdrawn = false;
-        if (!(hasBody(cur) && cur.kind === KIND && cur.payload_hash === hash && cur.result === undefined && AUDIT.proved(cur, key))) return cur === null ? null : undefined;
+        if (!(hasBody(cur) && cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId && cur.result === undefined)) return cur === null ? null : undefined;
         withdrawn = true;
-        return { audit_keys: { ...cur.audit_keys, [key]: 'void' } };
+        const keys = isObj(cur.audit_keys) ? cur.audit_keys : {};
+        return { audit_keys: { ...Object.fromEntries(Object.keys(keys).map((k) => [k, 'void'])), ...(fresh ? { [key]: 'void' } : {}) } };
       });
-      if (withdrawn) return refuse(409, NO_RESIDUE[code], code === 'id_taken' || code === 'brand_exists' ? { retryable: true } : {});
+      if (withdrawn) return { ...refuse(409, NO_RESIDUE[code], code === 'id_taken' || code === 'brand_exists' ? { retryable: true } : {}), ...(fresh ? {} : { audit: { committed: false, code: NO_RESIDUE[code] } }) };
     }
     return { ...refuse(409, code, code === 'brand_busy' ? { interrupted: r.interrupted === true } : {}), audit: fresh ? verdict() : { committed: false, code } };   // stopped after its first write: committed, resumable
   }
