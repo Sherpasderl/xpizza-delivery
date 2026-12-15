@@ -10,6 +10,10 @@
 //                issuance (503 menu_updating, Retry-After 2, no attempt); the client's retry is then a new admission ⇒ 400 weekend_only
 //   WE-UNKNOWN   a live Sunday checkout, retried on Monday while the classification read FAILS ⇒ 503 menu_updating, Retry-After 2 —
 //                UNKNOWN, never the weekend_only decline (Codex #889, rule 17); no second attempt; the next retry gets the SAME checkout
+//   WE-MISSING   a Sunday order whose referenced attempt record is GONE, retried on Monday ⇒ 503 menu_updating, Retry-After 2 — nothing is
+//                positively known about its checkout, so never the weekend_only decline (Codex #890); no attempt, no checkout
+//   WE-MYSTERY   a Sunday attempt in a state the server does not recognise ⇒ the same 503, the attempt untouched
+//   WE-MALFORMED a classification that is not one the classifier produces ({}) ⇒ the same 503; the next retry gets the SAME checkout
 //   WE-CASH      a Sunday cash order re-sent on Monday ⇒ the idempotent 200 (the replay answers before the weekend check)
 //   WE-PICKUP    the pickup-only rule is on the same footing: a pickup checkout being created, retried as DELIVERY ⇒ never
 //                pickup_only_item, no second attempt
@@ -33,8 +37,8 @@ stub('../whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, s
 let HOLD = null; const CHARGED = [];
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(q.pixelpayOrderId); if (HOLD) await HOLD; return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
 stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) }));
-let DRIFT = null; let CLASSIFY_DOWN = 0;   // CLASSIFY_DOWN: the classification read fails (the real function is not reached — a failed read answers nothing)
-stub('../pixelpay-hosted-charge', (r) => ({ ...r, classifyHostedAttempt: async (...a) => { if (CLASSIFY_DOWN > 0) { CLASSIFY_DOWN -= 1; throw new Error('classification read failed (test)'); } const c = await r.classifyHostedAttempt(...a); if (DRIFT) await DRIFT(a[1]); return c; } }));
+let DRIFT = null; let CLASSIFY_DOWN = 0; let MALFORMED = 0;   // MALFORMED: the classification answers an object the classifier never produces   // CLASSIFY_DOWN: the classification read fails (the real function is not reached — a failed read answers nothing)
+stub('../pixelpay-hosted-charge', (r) => ({ ...r, classifyHostedAttempt: async (...a) => { if (CLASSIFY_DOWN > 0) { CLASSIFY_DOWN -= 1; throw new Error('classification read failed (test)'); } const c = await r.classifyHostedAttempt(...a); if (MALFORMED > 0) { MALFORMED -= 1; return {}; } if (DRIFT) await DRIFT(a[1]); return c; } }));
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -97,7 +101,7 @@ const WEEKEND = (it) => ({ ok: false, error: 'weekend_only', item: it.key, messa
   // ── Sunday 23:50: the orders that Monday will retry ──
   setClock(SUN); assert.strictEqual(dayHN(), 0, 'premise: the clock says Sunday');
   const mk = async (oid, method = 'online', extra = {}) => { const b = bodyOf(oid, method, NY, phone(), extra); const r = await send(b); assert.strictEqual(r.status, 200, `setup ${oid}: ${r.text.slice(0, 200)}`); return { b, r }; };
-  const reuse = await mk('we_reuse'); const paid = await mk('we_paid'); const drift = await mk('we_drift'); const unknown = await mk('we_unknown'); const cash = await mk('we_cash', 'cash');
+  const reuse = await mk('we_reuse'); const paid = await mk('we_paid'); const drift = await mk('we_drift'); const unknown = await mk('we_unknown'); const missing = await mk('we_missing'); const mystery = await mk('we_mystery'); const malformed = await mk('we_malformed'); const cash = await mk('we_cash', 'cash');
   await rtdb.ref('orders/we_paid/payment_status').set('confirmed');
   // two checkouts still being created when Monday comes (their gateway calls are held open)
   let release; HOLD = new Promise((r) => { release = r; });
@@ -159,6 +163,33 @@ const WEEKEND = (it) => ({ ok: false, error: 'weekend_only', item: it.key, messa
     assert.deepStrictEqual([again.status, again.json && again.json.error || null, again.json && again.json.checkout_url], [200, null, unknown.r.json.checkout_url], `🔴 WE-UNKNOWN-RETRY: the retry, classified, is the live Sunday checkout — the SAME one (${again.text.slice(0, 200)})`);
     assert.deepStrictEqual([await attemptsOf('we_unknown'), CHARGED.length - c0], [before, 0], '🔴 WE-UNKNOWN-RETRY-ONE: still one attempt, one checkout');
     ok('a live Sunday checkout retried on Monday while the classification read fails: 503 menu_updating (retryable), then the same checkout');
+  }
+  {
+    // Codex #890: «fresh» that rests on NOTHING KNOWN is not a new admission. The pointer names an attempt whose record is gone.
+    const at = (await order('we_missing')).active_attempt_id; assert.ok(at, 'premise: we_missing references an attempt');
+    await rtdb.ref(`payment_attempts/${at}`).remove();
+    const c0 = CHARGED.length; const r = await send(missing.b);
+    assert.deepStrictEqual([r.status, r.json && r.json.error, r.retryAfter], [503, 'menu_updating', '2'], `🔴 WE-MISSING: a referenced attempt with no record is UNKNOWN — the retryable 503, never weekend_only (${r.text.slice(0, 200)})`);
+    assert.deepStrictEqual([(await order('we_missing')).active_attempt_id, await attemptsOf('we_missing'), CHARGED.length - c0], [at, [], 0], '🔴 WE-MISSING-NONE: the pointer untouched, no attempt, no checkout');
+    ok('a Sunday order whose attempt record is gone, retried on Monday: 503 menu_updating, nothing written');
+  }
+  {
+    const at = (await order('we_mystery')).active_attempt_id;
+    await rtdb.ref(`payment_attempts/${at}/hosted_state`).set('mystery');
+    const before = await attemptsOf('we_mystery'); const c0 = CHARGED.length; const r = await send(mystery.b);
+    assert.deepStrictEqual([r.status, r.json && r.json.error, r.retryAfter], [503, 'menu_updating', '2'], `🔴 WE-MYSTERY: an unrecognised attempt state is UNKNOWN — the retryable 503, never weekend_only (${r.text.slice(0, 200)})`);
+    assert.deepStrictEqual([await attemptsOf('we_mystery'), CHARGED.length - c0], [before, 0], '🔴 WE-MYSTERY-NONE: the attempt untouched, no checkout');
+    ok('a Sunday attempt in an unrecognised state, retried on Monday: 503 menu_updating, nothing written');
+  }
+  {
+    const before = await attemptsOf('we_malformed'); const c0 = CHARGED.length;
+    MALFORMED = 1; const r = await send(malformed.b);
+    assert.strictEqual(MALFORMED, 0, 'premise: the request reached the classification, and it answered {}');
+    assert.deepStrictEqual([r.status, r.json && r.json.error, r.retryAfter], [503, 'menu_updating', '2'], `🔴 WE-MALFORMED: a classification the classifier never produces is UNKNOWN — the retryable 503 (${r.text.slice(0, 200)})`);
+    assert.deepStrictEqual([await attemptsOf('we_malformed'), CHARGED.length - c0], [before, 0], '🔴 WE-MALFORMED-NONE: no second attempt, no second checkout');
+    const again = await send(malformed.b);
+    assert.deepStrictEqual([again.status, again.json && again.json.error || null, again.json && again.json.checkout_url], [200, null, malformed.r.json.checkout_url], `🔴 WE-MALFORMED-RETRY: the retry, classified, is the live Sunday checkout — the SAME one (${again.text.slice(0, 200)})`);
+    ok('a malformed classification: 503 menu_updating, then the same live checkout on the retry');
   }
   {
     const r = await send(cash.b);

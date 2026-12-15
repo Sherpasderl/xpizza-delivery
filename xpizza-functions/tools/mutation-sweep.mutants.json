@@ -58758,7 +58758,7 @@
   "slice": "b12b-2",
   "label": "a failed classification is answered as the weekend decline again (Codex #889 P1, the pre-fix line)",
   "file": "index.js",
-  "from": "    if (weekendGate.refuse && (weekendBad.refused || weekendGate.refuse !== 'weekend')) {",
+  "from": "    if ((weekendGate.refuse || weekendGate.arm) && ((weekendGate.refuse && weekendBad.refused) || require('./pixelpay-hosted-charge').admissionStanding(clsForMenu) === 'unknown')) {",
   "to": "    if (weekendGate.refuse && weekendBad.refused) {",
   "command": [
    "node",
@@ -58771,6 +58771,116 @@
   ],
   "kills_with": [
    "WE-UNKNOWN"
+  ]
+ },
+ {
+  "id": "b12b2-14",
+  "slice": "b12b-2",
+  "label": "the card weekend check declines on a classification that is fresh but not certain (Codex #890 P1)",
+  "file": "index.js",
+  "from": "admissionStanding(clsForMenu) === 'unknown')) {",
+  "to": "admissionStanding(clsForMenu) === 'unknown' && !clsForMenu)) {",
+  "command": [
+   "node",
+   "tools/emulator-run.js",
+   "--only",
+   "firestore,database",
+   "--project",
+   "demo-xpizza",
+   "node test/weekend-existing-attempt.emulator.test.js"
+  ],
+  "kills_with": [
+   "WE-MISSING"
+  ]
+ },
+ {
+  "id": "b12b2-15",
+  "slice": "b12b-2",
+  "label": "a referenced attempt with no record counts as a certain new admission",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  if (!att) return { willIssueFreshUrl: true };",
+  "to": "  if (!att) return certainFresh();",
+  "command": [
+   "node",
+   "weekend-standing.test.js"
+  ],
+  "kills_with": [
+   "WS-UNKNOWN"
+  ]
+ },
+ {
+  "id": "b12b2-16",
+  "slice": "b12b-2",
+  "label": "the standing trusts any object that says fresh",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  if (cls.willIssueFreshUrl === true) return FRESH_CERTAIN.has(cls) && cls.outcome === undefined ? 'fresh' : 'unknown';",
+  "to": "  if (cls.willIssueFreshUrl === true) return cls.outcome === undefined ? 'fresh' : 'unknown';",
+  "command": [
+   "node",
+   "weekend-standing.test.js"
+  ],
+  "kills_with": [
+   "WS-UNKNOWN"
+  ]
+ },
+ {
+  "id": "b12b2-17",
+  "slice": "b12b-2",
+  "label": "an unrecognised attempt state counts as a certain new admission",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  return { willIssueFreshUrl: true };                                // non-money terminal",
+  "to": "  return certainFresh();                                // non-money terminal",
+  "command": [
+   "node",
+   "weekend-standing.test.js"
+  ],
+  "kills_with": [
+   "WS-UNKNOWN"
+  ]
+ },
+ {
+  "id": "b12b2-18",
+  "slice": "b12b-2",
+  "label": "the standing accepts an outcome nobody defined as an existing attempt",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "EXISTING_OUTCOMES.includes(cls.outcome) ? 'existing'",
+  "to": "true ? 'existing'",
+  "command": [
+   "node",
+   "weekend-standing.test.js"
+  ],
+  "kills_with": [
+   "WS-FORGED"
+  ]
+ },
+ {
+  "id": "b12b2-19",
+  "slice": "b12b-2",
+  "label": "the standing is lost on the canonical copy",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "  if (FRESH_CERTAIN.has(r)) FRESH_CERTAIN.add(tagged);",
+  "to": "  if (false) FRESH_CERTAIN.add(tagged);",
+  "command": [
+   "node",
+   "catalog/d4b-bindings.test.js"
+  ],
+  "kills_with": [
+   "WS-CANONICAL"
+  ]
+ },
+ {
+  "id": "b12b2-20",
+  "slice": "b12b-2",
+  "label": "an expired checkout past its grace is no longer a certain new admission",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "if (exp && now > exp + ROTATE_GRACE_MS) return certainFresh();",
+  "to": "if (false) return certainFresh();",
+  "command": [
+   "node",
+   "weekend-standing.test.js"
+  ],
+  "kills_with": [
+   "WS-FRESH"
   ]
  },
  {

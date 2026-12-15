@@ -261,6 +261,20 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
 //
 // Returns { willIssueFreshUrl: boolean, outcome? }. Read errors propagate to the caller, which fails
 // OPEN (treats as "do not gate") — a DB hiccup must never block a sale.
+// Codex #890 P1 (advisor ruling 2026-12-15) — the POSITIVE answer behind a non-retryable decline. `willIssueFreshUrl: true` also covers
+// states where nothing is positively known (a referenced attempt whose record is missing, an unrecognised hosted_state): right for the
+// retryable gates, wrong for the card weekend check's 400. So the classifier REMEMBERS which of its own results are certainly a new
+// admission — no order · no attempt referenced · a 'created' attempt whose KNOWN expiry is past the callback grace — in a module-private
+// set keyed by the result object. Nothing is added to the result (every gate that reads it sees the same bytes), and nothing outside this
+// module can produce a member: a copy, a look-alike or {} is 'unknown'.
+const FRESH_CERTAIN = new WeakSet();
+const certainFresh = () => { const r = { willIssueFreshUrl: true }; FRESH_CERTAIN.add(r); return r; };
+const EXISTING_OUTCOMES = ['already_paid', 'closed', 'conflict', 'in_progress', 'reuse'];
+function admissionStanding(cls) {
+  if (!cls || typeof cls !== 'object') return 'unknown';
+  if (cls.willIssueFreshUrl === true) return FRESH_CERTAIN.has(cls) && cls.outcome === undefined ? 'fresh' : 'unknown';
+  return cls.willIssueFreshUrl === false && EXISTING_OUTCOMES.includes(cls.outcome) ? 'existing' : 'unknown';
+}
 async function classifyHostedAttempt(db, orderId, fingerprint, now, canonicalFp = null, a8Fp = null, incomingTip = 0) {
   const order = (await require('./lib/rtdb-gate').afterGets(db.ref(`orders/${orderId}`), (r) => r.once('value'))).val();
   const r0 = await classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp, incomingTip);
@@ -268,7 +282,10 @@ async function classifyHostedAttempt(db, orderId, fingerprint, now, canonicalFp 
   /* 1D D4-b §A.6: the order binding FORMAT this request is bound to, from the SAME snapshot. Reported ONLY when the
      record is tagged canonical, so every untagged result object is byte-identical to today's. */
   const f = formatOf(order, 'fp_format');
-  return (order && f.ok && f.format === FORMAT_CANONICAL) ? { ...r, bindingFormat: FORMAT_CANONICAL } : r;
+  if (!(order && f.ok && f.format === FORMAT_CANONICAL)) return r;
+  const tagged = { ...r, bindingFormat: FORMAT_CANONICAL };
+  if (FRESH_CERTAIN.has(r)) FRESH_CERTAIN.add(tagged);   // the standing travels with the copy
+  return tagged;
 }
 // PLAN-3a-order-owner r1b (advisor ruling (b)): does the order SNAPSHOT alone classify as a malformed binding tag? —
 // classifyFromOrder's own precedence (already_paid, then a changed tip, decide first; then paymentBindingConflict's first two
@@ -293,8 +310,8 @@ async function classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp 
     }
   }
 
-  if (!order) return { willIssueFreshUrl: true };                    // create
-  if (!order.active_attempt_id) return { willIssueFreshUrl: true };  // install (recovery, fresh URL)
+  if (!order) return certainFresh();                                 // create — certainly a new admission
+  if (!order.active_attempt_id) return certainFresh();               // install (recovery, fresh URL) — no attempt referenced: certainly new
 
   const att = (await require('./lib/rtdb-gate').afterGets(db.ref(`payment_attempts/${order.active_attempt_id}`), (r) => r.once('value'))).val();
   if (!att) return { willIssueFreshUrl: true };                      // recover (pointer set, record gone → fresh URL)
@@ -307,7 +324,8 @@ async function classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp 
       return { willIssueFreshUrl: false, outcome: 'reuse' };         // live checkout → existing URL, no new one
     }
     { const exp = Number(att.hosted_expires_at) || 0; if ((exp && exp <= now && now <= exp + ROTATE_GRACE_MS) || (!exp && att.hosted_checkout_url)) return { willIssueFreshUrl: false, outcome: 'in_progress' }; }   // B3 parity: the callback grace + an issued checkout with no known expiry
-    return { willIssueFreshUrl: true };                              // expired/urless created → rotate (fresh URL)
+    { const exp = Number(att.hosted_expires_at) || 0; if (exp && now > exp + ROTATE_GRACE_MS) return certainFresh(); }   // a KNOWN expiry past the grace: positively unpayable ⇒ certainly new
+    return { willIssueFreshUrl: true };                              // urless created → rotate (fresh URL); not certain (no known expiry / not expired)
   }
   if (['cancel_pending', 'cancelled', 'voided', 'refund_pending', 'manual_reconciliation'].includes(st)) {
     return { willIssueFreshUrl: false, outcome: 'closed' };
@@ -315,4 +333,4 @@ async function classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp 
   return { willIssueFreshUrl: true };                                // non-money terminal → rotate (fresh URL)
 }
 
-module.exports = { freshIssueRefusal, guestForeign, acquireHostedAttempt, classifyHostedAttempt, malformedBindingOf, genPollToken, HOSTED_TTL_MS, genAttemptId, orderFingerprint, centsToLempiras };
+module.exports = { freshIssueRefusal, guestForeign, acquireHostedAttempt, classifyHostedAttempt, admissionStanding, malformedBindingOf, genPollToken, HOSTED_TTL_MS, genAttemptId, orderFingerprint, centsToLempiras };
