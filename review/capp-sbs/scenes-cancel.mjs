@@ -5,15 +5,24 @@
 //     12 px rhythm runs straight from the segbar to the next block (an empty row added 12 px of gap plus its 2 px padding)
 // The cancelled row is ADDED in this file over the harness's member world (fixtures.mjs untouched): Ana's list gains one past row, and its
 // receipt is her delivered RATE01 receipt re-keyed (id, number, status) with a CARD tender — the shape memberExtra's RECEIPT writes.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { MEMBER_SEED, memberExtra, sbsNow } from './fixtures.mjs';
 import { homeReady } from './scenes-s2.mjs';
 import { tab } from './scenes.mjs';
 import { FIT, fit16b } from './scenes-owed2.mjs';
 
+// slot B 12-14: the member shell also reads her profile + favorites — the real addr fixture's empty book and memberExtra's empty favorites
+// (the fit360 scenes' answers), so no request goes unmapped
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PROFILE = JSON.parse(readFileSync(path.join(ROOT, 'customer-app/fixtures/addr/addr.json'), 'utf8')).scenarios.profile_empty;
+const json = (body, status = 200) => ({ status, body, type: 'application/json', headers: [] });
 const TPL = 'XPZ261102-RATE01', CXL = 'XPZ261101-CXL005', DONE = 'LMS261030-DONE02';
 function cancelExtra() {
-  const inner = memberExtra();
+  const inner = memberExtra({ favorites: 'read_empty' });
   return (req, u) => {
+    if (u.host.endsWith('cloudfunctions.net') && req.method === 'GET' && u.pathname.endsWith('/getMyProfile')) return json(PROFILE.body, PROFILE.status);
     if (u.host.endsWith('cloudfunctions.net') && u.pathname.endsWith('/getMyOrders') && req.method === 'GET') {
       const oid = u.searchParams.get('order_id');
       if (oid === CXL) {   // the delivered template's receipt, re-keyed: a cancelled CARD order
