@@ -878,7 +878,8 @@ const STEPS = {
     const resumedBeforeEffect = isObj(plan) && plan.admit === 'pending';
     if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
-      const e = await READY.evaluateReadiness(ioOf(db, ctx.readers || {}), { brandId, open, now: resumedBeforeEffect ? clk() : now });
+      const io = ioOf(db, ctx.readers || {});
+      const e = resumedBeforeEffect ? await READY.evaluateReadiness(io, { brandId, open, now: clk() }) : await READY.evaluateReadiness(io, { brandId, open, now });
       if (!e.ok) return fail(db, op, callId, e.error, e.extra || {});
       if (expectedGen !== null && e.generation !== expectedGen) return fail(db, op, callId, 'stale');
       if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });

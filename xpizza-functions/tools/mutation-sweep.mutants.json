@@ -59938,8 +59938,8 @@
   ],
   "label": "a resume before the first effect is judged at the op's old time",
   "file": "branches/branch-store.js",
-  "from": "now: resumedBeforeEffect ? clk() : now });",
-  "to": "now });",
+  "from": "await READY.evaluateReadiness(io, { brandId, open, now: clk() })",
+  "to": "await READY.evaluateReadiness(io, { brandId, open, now })",
   "kills_with": [
    "AA-RETRY: judged at the resume's time"
   ]
