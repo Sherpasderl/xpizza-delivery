@@ -757,5 +757,16 @@
       "R4"
     ],
     "reason": "R4 false positive: the staff-push label reads identity/display_name and identity/name LEAVES only (B3 staffLabels), no hours"
+  },
+  {
+    "file": "admin/owner-writes.js",
+    "line": 61,
+    "text": "const BRANCH_KEYS = ['location_name', 'phone', 'hours', 'prep_default_min'];",
+    "line_sha256": "ce07a754a1552e928bd38f502cf5e39cdd4eeed42ea1b22c5b4cf2240daa70c8",
+    "occurrence": 1,
+    "rules": [
+      "R1"
+    ],
+    "reason": "R1 false positive: BRANCH_KEYS is the exact-body key list of adminCreateBrand's first_branch (and the input of its request hash) — a field NAME, no hours read or parse here. The value is validated by branch-ops draftErrors (the hours grammar) and written by createBrandWithDraft, the one writer (advisor 2026-12-16; introduced in B13 S4, allowlisted in S5a)"
   }
 ]
