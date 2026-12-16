@@ -4134,7 +4134,9 @@
   },
   "admin/owner-writes.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-portal/restaurantes-logic.test.mjs"
+   ]
   },
   "admin/preview-messages.js": {
    "pins": [],

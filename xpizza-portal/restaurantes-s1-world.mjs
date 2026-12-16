@@ -19,6 +19,9 @@ const READS = require('./admin/brand-reads');
 const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the config writes and «Publicar ahora»
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
 const { draftTokenOf } = require('./test/_draft-token');
+const OWNER = require('./admin/owner-writes');   // G6 S4 (5f cc6926cbe): adminCreateBrand, adminMarkOwnerInviteSent, adminResendOwnerInvite
+const CLAIMS = require('./branches/id-claims');
+const INVITES = require('./access/invites');     // the ordinary preview + acceptance of the invite a create makes
 const { projectionRef } = require('./platform-config/projection');
 // G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
 // admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
@@ -56,18 +59,29 @@ function withKeyQuery(db) {
 }
 
 export function realWorld() {
-  const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS } }, { strict: true }));
+  const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS, membership_writes_enabled: true } }, { strict: true }));
   const fs = makeFs();
   let T = NOW; let D = 0;
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(OWNER.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  let V = 0; const randomToken = () => `invite${String(++V).padStart(4, '0')}AAAAAAAAAAAAAAAAAA`;   // the invite id (as admin-create.test.js)
   const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
   let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
   const w = {
     db, fs, FNS: Object.keys(eps),
     async brand(brandId, name, branch = 'Centro') { await ensureSeeded(); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
+    seed: ensureSeeded,   // the owner's id-claim seed on a platform with no brand yet (a create through the page needs it)
+    // another brand takes the NAME / another holder takes the ID after the server's own check, before the brand step (AC-RACE's two
+    // interleavings, through the real writers). `id` = the id the create under test was allocated
+    raceName(id, name) { db.hooks[`brand_ops/${id}`] = async () => { must(await S.createBrandWithDraft(db, { brandId: 'rival', brandName: name, input: draftIn('rival', 'Norte'), opId: 'op_rival', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'rival brand'); }; },
+    raceId(id) { db.hooks[`brand_ops/${id}`] = async () => { must(await CLAIMS.claimId(db, id, { kind: 'brand', brand_id: id, op_id: 'op_rival_claim' }, { inc: 'other', seeded: true }), 'rival claim'); }; },
+    failCatalog(n) { const run = fs.runTransaction.bind(fs); let left = n; fs.runTransaction = async (fn) => { if (left > 0) { left -= 1; throw new Error('firestore down (test)'); } return run(fn); }; },
+    switchOff: () => db.ref('platform_config/membership_writes_enabled').set(false),
+    preview: (inviteId) => INVITES.invitePreview({ db, now: () => NOW }, inviteId),
+    accept: (inviteId, uid, email) => INVITES.acceptInvite({ db, now: () => NOW }, { uid, token: { email, email_verified: true } }, inviteId),
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
     async draft(brandId, name) { await ensureSeeded(); return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
     async materialize(rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
@@ -91,7 +105,7 @@ export function realWorld() {
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey }, req);
+      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey, randomToken }, req);
     },
   };
   return w;

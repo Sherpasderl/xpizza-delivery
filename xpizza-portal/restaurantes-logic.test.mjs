@@ -3,6 +3,7 @@
 // Run: node --test xpizza-portal/restaurantes-logic.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as L from './restaurantes-logic.js';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
 
@@ -45,11 +46,14 @@ test('list page: a malformed page is unreadable (null), never partially drawn', 
   assert.equal(L.parseListPage(null), null);
 });
 
-test('create builder: one op_id for the builder\'s life; every step checks its own fields; the body is exactly 5f r0\'s', () => {
+test('create builder: one op_id for the builder\'s life; every step checks its own fields; the body is exactly 5f S4\'s', () => {
   const d0 = L.newCreateDraft('op-9');
   assert.equal(L.editCreate(d0, { name: 'X', opId: 'other' }).opId, 'op-9', 'an edit can never mint a new op_id');
   assert.deepEqual(L.stepErrors(d0, 1), { name: 'name_required' });
-  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(61) }), 1), { name: 'name_long' });
+  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(80) }), 1), {}, 'a restaurant name: 1–80 (S4, the same as its rename)');
+  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(81) }), 1), { name: 'name_long' });
+  assert.deepEqual([60, 61].map((n) => L.stepErrors(L.editCreate(fullDraft(), { branch: { name: 'x'.repeat(n) } }), 2)), [{}, { branchName: 'branch_long' }], 'a branch name: 1–60');
+  assert.deepEqual([80, 81].map((n) => L.stepErrors(L.editCreate(fullDraft(), { owner: { name: 'x'.repeat(n) } }), 3)), [{}, { ownerName: 'owner_long' }], 'the owner name: 1–80');
   const d = fullDraft();
   for (const s of [1, 2, 3]) assert.equal(L.stepOk(d, s), true, `step ${s}`);
   assert.deepEqual(L.stepErrors(L.editCreate(d, { branch: { phone: '2500 0100' } }), 2), { phone: 'bad_phone' }, 'the server literal: an HN mobile');
@@ -58,7 +62,7 @@ test('create builder: one op_id for the builder\'s life; every step checks its o
   const missing = L.editCreate(d, { branch: { hours: { mon: HOURS.mon } } });
   assert.equal(L.stepErrors(missing, 2).hours.kind, 'missing');
   assert.deepEqual(L.stepErrors(L.editCreate(d, { owner: { email: 'no' } }), 3), { email: 'bad_email' });
-  assert.deepEqual(L.createBody(d), { op_id: 'op-1', name: 'Pizzería Del Valle', first_branch: { name: 'Centro', phone: '+50495000100', prep: 25, hours: HOURS },
+  assert.deepEqual(L.createBody(d), { op_id: 'op-1', name: 'Pizzería Del Valle', first_branch: { location_name: 'Centro', phone: '+50495000100', hours: HOURS, prep_default_min: 25 },
     owner: { name: 'Ana Reyes', email: 'duena@ejemplo.test' } });
   assert.equal(L.stepPrep(25, 1), 30);
   assert.equal(L.stepPrep(5, -1), 5);
@@ -89,8 +93,8 @@ test('create / resend answers: the nested invite (5f r0 D-3); a resend email is 
   assert.deepEqual(L.createResult({ brand_id: 'b', rid: 'b_c', draft_token: 't', invite: { invite_id: 'i', invite_rev: 1 } }), { brandId: 'b', rid: 'b_c', invite: { inviteId: 'i', inviteRev: 1 } });
   assert.deepEqual(L.createResult({ brand_id: 'b', rid: 'b_c', invite_id: 'i', invite_rev: 1 }), { brandId: 'b', rid: 'b_c', invite: null }, 'a flat invite is not the wire');
   assert.equal(L.createResult({ brand_id: 'b' }), null);
-  assert.deepEqual(L.resendResult({ invite_id: 'i2', invite_rev: 2, email: 'a@b.co' }), { inviteId: 'i2', inviteRev: 2, email: 'a@b.co' });
-  assert.equal(L.resendResult({ invite_id: 'i2', invite_rev: 2 }), null, 'no email ⇒ the link cannot be sent ⇒ not a usable answer');
+  assert.deepEqual(L.resendResult({ invite: { invite_id: 'i2', invite_rev: 2 }, owner: { name: 'Ana', email: 'a@b.co' } }), { inviteId: 'i2', inviteRev: 2, email: 'a@b.co' });
+  assert.equal(L.resendResult({ invite: { invite_id: 'i2', invite_rev: 2 } }), null, 'no email ⇒ the link cannot be sent ⇒ not a usable answer');
 });
 
 test('readiness: one row per key in the drawn order; hints → reason + link; pending is lavender; unknown hint → family; closing per branch', () => {
@@ -135,22 +139,23 @@ test('detail: invite chip/note, resend availability, team line, delete only on a
   assert.equal(L.canDeleteDraft({ chip: 'draft', ever_activated: true }), false);
   assert.equal(L.canDeleteDraft({ chip: 'pending', ever_activated: false }), false);
 });
-
-// ── [PROVISIONAL] against the contract fake ──────────────────────────────────────────────────────────────────────────────
-test('[PROVISIONAL] create: the same op_id replays the same brand; a different payload is op_conflict; nothing is created twice', () => {
-  const f = makeContractFake();
-  const d = fullDraft('op-A');
-  const a = L.classify(f.call('adminCreateBrand', { body: L.createBody(d) }));
-  const b = L.classify(f.call('adminCreateBrand', { body: L.createBody(d) }));
-  assert.equal(a.kind, 'committed');
-  assert.deepEqual(L.createResult(b.body), L.createResult(a.body), 'a retry with the same op_id answers the same brand');
-  assert.equal(f.state.brands.size, 1);
-  const c = L.classify(f.call('adminCreateBrand', { body: { ...L.createBody(d), name: 'Otro' } }));
-  assert.deepEqual([c.kind, c.code], ['refused', 'op_conflict']);
-  const taken = L.classify(f.call('adminCreateBrand', { body: L.createBody(fullDraft('op-B')) }));
-  assert.deepEqual([taken.kind, taken.code, L.refusalField(taken.code)], ['refused', 'name_taken', { step: 1, field: 'name' }]);
+// S4's contract: after a DEFINITIVE refusal of the brand step the op_id is spent. The set is the server's own map, read from its source.
+test('[S4] the spent codes are exactly the server\'s DEFINITIVE map; renewOp is the only way to a new op_id and keeps every field', () => {
+  const src = readFileSync(new URL('../xpizza-functions/admin/owner-writes.js', import.meta.url), 'utf8');
+  const map = /const DEFINITIVE = \{([^}]*)\}/.exec(src); assert.ok(map, 'premise: the server map');
+  assert.deepEqual([...L.SPENT].sort(), [...new Set([...map[1].matchAll(/: '([a-z_]+)'/g)].map((m) => m[1]))].sort());
+  const d = fullDraft('op-A'); const n = L.renewOp(d, 'op-B');
+  assert.deepEqual([n.opId, { ...n, opId: 'op-A' }], ['op-B', { ...d }]);
+});
+// what one answer means for the create: field | spent | renew | conflict | refused | held — `held` keeps the SAME op_id
+test('[S4] createRefusal: a field refusal, a spent op, a conflict, an input refusal, and everything that may still be running', () => {
+  const of = (code, status = 409) => L.createRefusal(code, status);
+  assert.deepEqual(['name_taken', 'allocation_lost', 'rid_exhausted', 'op_conflict', 'brand_busy', 'writes_disabled', 'something_new'].map((c) => of(c)),
+    ['field', 'renew', 'spent', 'conflict', 'held', 'held', 'held']);
+  assert.deepEqual(['bad_phone', 'bad_hours', 'bad_email', 'bad_prep', 'bad_request'].map((c) => of(c, 400)), ['field', 'field', 'field', 'refused', 'refused']);
 });
 
+// ── [PROVISIONAL] against the contract fake ──────────────────────────────────────────────────────────────────────────────
 test('[PROVISIONAL] activation: not_ready carries the re-checked list; stale binds the generation; the first branch is mandatory', () => {
   const f = makeContractFake();
   f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: 'staged' }, { rid: 'pdv_t', name: 'Col. Trejo', lifecycle: 'draft' }], owners: 1 });

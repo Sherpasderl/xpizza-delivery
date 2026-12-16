@@ -13,20 +13,17 @@
 //   adminGetBrand        POST { brand_id } → { brand: { brand_id, name, chip, activation_state, ever_activated, generation }, branches: [{ rid, name, lifecycle, … }],
 //                                         owner_invite?: { name, email_masked, status, sent_at, accepted_at, invite_rev } (S4), team: { owners, managers } }
 //   adminGetReadiness    POST { brand_id, open, expected_generation } → { generation, branches: [{ rid, items }], closes: [rid] }
-//   adminCreateBrand     POST { op_id, name, first_branch, owner } → { outcome, brand_id, rid, draft_token, invite: { invite_id, invite_rev } }
-//   adminMarkOwnerInviteSent POST { brand_id, invite_rev, ok } → { outcome }
-//   adminResendOwnerInvite   POST { brand_id, invite_rev } → { outcome, invite_id, invite_rev, email }
+//   (adminCreateBrand / adminMarkOwnerInviteSent / adminResendOwnerInvite: REAL since 5f S4 cc6926cbe — restaurantes-s1-world.mjs; not here)
 //   adminActivateBrand / adminDeactivateBrand POST { brand_id, open, expected_generation } → { outcome, generation }
 //   adminDeleteDraftBrand POST { brand_id, op_id, expected_generation } → { outcome }
 const KEYS = ['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'marca';
 const mask = (e) => { const [u, d] = String(e).split('@'); return `${u.slice(0, 1)}•••@${d}`; };
 const ok = (body) => ({ status: 200, body: { outcome: 'committed', ...body } });
 const no = (status, error, extra = {}) => ({ status, body: { ok: false, error, ...extra } });
 
 export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(2026, 11, 1, 22, 5) } = {}) {
-  const st = { brands: new Map(), ops: new Map(), names: new Set(), invites: 0, calls: [], uid: 'uAdmin', readiness: new Map(), mailOut: [], publishNow: true };
+  const st = { brands: new Map(), ops: new Map(), calls: [], uid: 'uAdmin', readiness: new Map(), mailOut: [], publishNow: true };
   const chipOf = (b) => (b.activation === 'on' || b.activation === 'legacy' ? 'active'
     : b.activation === 'off' && b.ever_activated ? 'off'
     : b.activation === 'off' && b.branches.some((x) => x.lifecycle === 'staged') ? 'pending' : 'draft');
@@ -81,39 +78,6 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (expected_generation !== b.generation) return no(409, 'stale');
       const closes = b.branches.filter((x) => x.lifecycle === 'active' && !open.includes(x.rid)).map((x) => x.rid);
       return { status: 200, body: { generation: b.generation, branches: open.map((rid) => ({ rid, items: itemsFor(b, rid) })), closes } };
-    },
-    adminCreateBrand(body) {
-      const r = replay(body.op_id, body); if (r) return r;
-      const name = String(body.name || '').trim();
-      if (!name) return no(400, 'bad_name');
-      if ([...st.brands.values()].some((x) => x.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-      if (!/^\+504[3789]\d{7}$/.test(body.first_branch && body.first_branch.phone)) return no(400, 'bad_phone');
-      const hrs = body.first_branch && body.first_branch.hours;
-      if (!isObj(hrs) || ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].some((k) => !isObj(hrs[k]) || (hrs[k].open && !(hrs[k].start < hrs[k].end)))) return no(400, 'bad_hours');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.owner && body.owner.email)) return no(400, 'bad_email');
-      let id = slug(name), n = 2; while (st.brands.has(id)) id = `${slug(name)}_${n++}`;
-      const rid = `${id}_${slug(body.first_branch.name)}`;
-      const b = { id, name, activation: 'off', ever_activated: false, generation: 1, owners: 0, members: 0, managers: 0,
-        branches: [{ rid, name: body.first_branch.name, lifecycle: 'draft' }], founding: rid,
-        invite: { id: `inv_${++st.invites}`, rev: 1, name: body.owner.name, email: body.owner.email, status: 'sent', sent_at: null },
-        last_change: { by_name: null, at: now(), op: 'create_brand' } };
-      st.brands.set(id, b);
-      const out = ok({ brand_id: id, rid, draft_token: `dt_${rid}`, invite: { invite_id: b.invite.id, invite_rev: b.invite.rev } });
-      st.ops.set(body.op_id, { payload: body, out });
-      return out;
-    },
-    adminMarkOwnerInviteSent({ brand_id, invite_rev, ok: sent }) {
-      const b = st.brands.get(brand_id); if (!b || !b.invite) return no(404, 'not_found');
-      if (invite_rev !== b.invite.rev) return no(409, 'stale');
-      b.invite.status = sent === true ? 'sent' : 'failed'; b.invite.sent_at = sent === true ? now() : null;
-      return ok({});
-    },
-    adminResendOwnerInvite({ brand_id, invite_rev }) {
-      const b = st.brands.get(brand_id); if (!b || !b.invite) return no(404, 'not_found');
-      if (b.invite.status === 'accepted') return no(409, 'already_accepted');
-      if (invite_rev !== b.invite.rev) return no(409, 'stale');
-      b.invite = { ...b.invite, id: `inv_${++st.invites}`, rev: b.invite.rev + 1, status: 'sent', sent_at: null };
-      return ok({ invite_id: b.invite.id, invite_rev: b.invite.rev, email: b.invite.email });
     },
     adminActivateBrand({ brand_id, open, expected_generation }) {
       const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');

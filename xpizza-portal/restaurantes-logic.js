@@ -84,7 +84,7 @@ export function parseListPage(body) {
 
 // ── the create builder (frames 3–6): four steps, ONE write ────────────────────────────────────────────────────────────────────
 export const STEPS = Object.freeze(['Marca', 'Primera sucursal', 'Dueño', 'Revisá']);
-export const NAME_MAX = 60;
+export const CREATE_MAX = Object.freeze({ name: 80, branch: 60, owner: 80 });   // S4's limits (brand-store validBrandName, branch-ops draftErrors, invites normName)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function newCreateDraft(opId) {
   return Object.freeze({ opId, step: 1, name: '', branch: Object.freeze({ name: '', phone: '', prep: 20, hours: {} }), owner: Object.freeze({ name: '', email: '' }), touched: Object.freeze({}) });
@@ -92,8 +92,9 @@ export function newCreateDraft(opId) {
 export function editCreate(d, patch) {
   const branch = patch.branch ? Object.freeze({ ...d.branch, ...patch.branch }) : d.branch;
   const owner = patch.owner ? Object.freeze({ ...d.owner, ...patch.owner }) : d.owner;
-  return Object.freeze({ ...d, ...patch, branch, owner, opId: d.opId });   // the op_id is minted ONCE, when the builder opens
+  return Object.freeze({ ...d, ...patch, branch, owner, opId: d.opId });   // an edit never changes the op_id: only renewOp does
 }
+export const renewOp = (d, opId) => Object.freeze({ ...d, opId });
 export function stepPrep(cur, dir) {
   const base = Number.isInteger(cur) ? cur : 20;
   return Math.min(PREP_MAX, Math.max(PREP_MIN, base + (dir > 0 ? PREP_STEP : -PREP_STEP)));
@@ -101,41 +102,60 @@ export function stepPrep(cur, dir) {
 // per-step field errors (null = fine). The copy is the drawing's (frame 6 crops A/B); the server re-checks everything.
 export const FIELD_COPY = Object.freeze({
   name_required: 'Escribí el nombre del restaurante.',
-  name_long: `Usá hasta ${NAME_MAX} caracteres.`,
+  name_long: `Usá hasta ${CREATE_MAX.name} caracteres.`,
   name_taken: 'Ya existe un restaurante con ese nombre en la plataforma. Elegí otro.',
   branch_required: 'Escribí el nombre de la sucursal.',
+  branch_long: `Usá hasta ${CREATE_MAX.branch} caracteres.`,
   bad_phone: 'Revisá el teléfono: son 8 dígitos de Honduras, sin el +504.',
   hours_order: (d) => `El cierre del ${d} es antes de la apertura. Revisá la hora.`,
   hours_missing: 'Completá el horario de cada día o marcalo como cerrado.',
   owner_required: 'Escribí el nombre del dueño.',
+  owner_long: `Usá hasta ${CREATE_MAX.owner} caracteres.`,
   bad_email: 'Revisá el correo.',
 });
 export function stepErrors(d, step) {
   const e = {};
   if (step === 1) {
     const n = d.name.trim();
-    if (!n) e.name = 'name_required'; else if (n.length > NAME_MAX) e.name = 'name_long';
+    if (!n) e.name = 'name_required'; else if (n.length > CREATE_MAX.name) e.name = 'name_long';
   } else if (step === 2) {
-    if (!d.branch.name.trim()) e.branchName = 'branch_required';
+    const n = d.branch.name.trim();
+    if (!n) e.branchName = 'branch_required'; else if (n.length > CREATE_MAX.branch) e.branchName = 'branch_long';
     if (!validPhone(normalizePhone(d.branch.phone))) e.phone = 'bad_phone';
     const hours = cleanHours(d.branch.hours);
     const bad = HOUR_KEYS.filter((k) => !own(hours, k) || dayError(hours[k]) !== null);
     if (bad.length) e.hours = { days: bad, kind: bad.some((k) => own(hours, k) && dayError(hours[k]) === 'order') ? 'order' : 'missing' };
   } else if (step === 3) {
-    if (!d.owner.name.trim()) e.ownerName = 'owner_required';
+    const n = d.owner.name.trim();
+    if (!n) e.ownerName = 'owner_required'; else if (n.length > CREATE_MAX.owner) e.ownerName = 'owner_long';
     if (!EMAIL.test(d.owner.email.trim())) e.email = 'bad_email';
   }
   return e;
 }
 export const stepOk = (d, step) => Object.keys(stepErrors(d, step)).length === 0;
-// the ONE create body (5f r0 §3: adminCreateBrand({ op_id, name, first_branch:{ name, phone, prep, hours }, owner:{ name, email } }))
+// the ONE create body (5f S4 cc6926cbe: adminCreateBrand({ op_id, name, first_branch:{ location_name, phone, hours, prep_default_min },
+// owner:{ name, email } }) — exact keys, any other is a 400 bad_request)
 export function createBody(d) {
-  return { op_id: d.opId, name: d.name.trim(), first_branch: { name: d.branch.name.trim(), phone: normalizePhone(d.branch.phone), prep: d.branch.prep, hours: cleanHours(d.branch.hours) },
+  return { op_id: d.opId, name: d.name.trim(), first_branch: { location_name: d.branch.name.trim(), phone: normalizePhone(d.branch.phone), hours: cleanHours(d.branch.hours), prep_default_min: d.branch.prep },
     owner: { name: d.owner.name.trim(), email: d.owner.email.trim() } };
 }
 // a refusal that belongs to a field sends the flow back to that field's step (frame 6 crops A/B)
 const FIELD_OF = Object.freeze({ name_taken: [1, 'name'], bad_phone: [2, 'phone'], bad_hours: [2, 'hours'], bad_email: [3, 'email'] });
 export const refusalField = (code) => (own(FIELD_OF, code) ? { step: FIELD_OF[code][0], field: FIELD_OF[code][1] } : null);
+// What a refused create means for its op_id (5f S4). The server's receipt is never deleted, so:
+//   SPENT — the brand step's definitive refusals (the server's DEFINITIVE map): nothing was created and the op_id is used up. The next
+//   send needs a NEW one. name_taken goes back to its field; allocation_lost (retryable) is sent again at once; the rest show the family copy.
+//   op_conflict — this op_id went out with other data: a restaurant may exist, so the only way on is the list.
+//   a 400 — the input was refused before anything was written: same op_id, the admin corrects and sends.
+//   anything else (brand_busy, a switch that is off, an unknown 409) — the op may still finish: the SAME request again, never an edited one.
+export const SPENT = Object.freeze(['name_taken', 'allocation_lost', 'claims_not_seeded', 'rid_exhausted', 'brand_invalid']);
+export function createRefusal(code, status) {
+  if (refusalField(code)) return 'field';
+  if (code === 'allocation_lost') return 'renew';
+  if (SPENT.includes(code)) return 'spent';
+  if (code === 'op_conflict') return 'conflict';
+  return status === 400 ? 'refused' : 'held';
+}
 
 // hours rows for the builder and the review line («lun–jue 11:00 a. m. – 9:00 p. m. · …»)
 export const DAY_SHORT = Object.freeze({ mon: 'lun', tue: 'mar', wed: 'mié', thu: 'jue', fri: 'vie', sat: 'sáb', sun: 'dom' });
@@ -181,11 +201,12 @@ export function createResult(body) {
   const inv = isObj(body.invite) && typeof body.invite.invite_id === 'string' && body.invite.invite_id && int(body.invite.invite_rev) ? { inviteId: body.invite.invite_id, inviteRev: body.invite.invite_rev } : null;
   return { brandId: body.brand_id, rid: body.rid, invite: inv };
 }
-// resend: { invite_id, invite_rev, email } — the email is used ONCE for the sign-in link and dropped (advisor 12-02: never stored,
-// rendered, cached or logged). This returns it to the caller only; nothing here keeps it.
+// resend (5f S4): { invite: { invite_id, invite_rev }, owner: { name, email } } — the email is used ONCE for the sign-in link and dropped
+// (advisor 12-02: never stored, rendered, cached or logged). This returns it to the caller only; nothing here keeps it.
 export function resendResult(body) {
-  if (!isObj(body) || typeof body.invite_id !== 'string' || !body.invite_id || !int(body.invite_rev) || typeof body.email !== 'string' || !EMAIL.test(body.email)) return null;
-  return { inviteId: body.invite_id, inviteRev: body.invite_rev, email: body.email };
+  const inv = isObj(body) && isObj(body.invite) ? body.invite : null; const email = isObj(body) && isObj(body.owner) ? body.owner.email : null;
+  if (!inv || typeof inv.invite_id !== 'string' || !inv.invite_id || !int(inv.invite_rev) || typeof email !== 'string' || !EMAIL.test(email)) return null;
+  return { inviteId: inv.invite_id, inviteRev: inv.invite_rev, email };
 }
 
 // the copy of a refusal that is not a field's: { title, detail }. Family copy for anything unknown (r3 §3 / §7).
