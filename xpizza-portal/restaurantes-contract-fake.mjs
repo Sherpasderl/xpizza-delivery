@@ -89,7 +89,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (unmet.length) return no(409, 'not_ready', { generation: b.generation, branches: open.map((rid) => ({ rid, items: itemsFor(b, rid) })) });
       b.activation = 'on'; b.ever_activated = true; b.generation++;
       for (const x of b.branches) x.lifecycle = open.includes(x.rid) ? 'active' : (x.lifecycle === 'active' ? 'inactive' : x.lifecycle);
-      b.last_change = { by_name: null, at: now(), op: 'activate_brand' };
+      b.last_change = { kind: 'adminActivateBrand', at: now() };
       return ok({ generation: b.generation });
     },
     adminDeactivateBrand({ brand_id, expected_generation }) {
@@ -97,7 +97,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (expected_generation !== b.generation) return no(409, 'stale');
       b.activation = 'off'; b.generation++;
       for (const x of b.branches) if (x.lifecycle === 'active') x.lifecycle = 'inactive';
-      b.last_change = { by_name: null, at: now(), op: 'deactivate_brand' };
+      b.last_change = { kind: 'adminDeactivateBrand', at: now() };
       return ok({ generation: b.generation });
     },
     // PROVISIONAL (5f S2 not built; body keys + refusals firm, success body NOT — the page re-reads)

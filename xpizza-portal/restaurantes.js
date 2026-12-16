@@ -499,7 +499,7 @@ function renderDetail(rs) {
   if (L.canDeleteDraft(data.brand)) rs.append(pfootDelete(data));
 }
 function bannerOf(b) {
-  const whoTxt = S.detail && S.detail.data && S.detail.data.lastChange ? L.whoLine(S.detail.data.lastChange.op, S.detail.data.lastChange.at) : null;
+  const whoTxt = S.detail && S.detail.data ? L.whoLine(S.detail.data.lastChange) : null;
   if (b.kind === 'inviteFailed') {
     const n = box('result neu', 'info', 'Restaurante creado, pero la invitación no salió', `${b.name} ya existe en borrador. No pudimos enviar el correo de invitación. Revisá la dirección y reenviá; no se creó nada dos veces.`, [btn('accent', 'Reenviar invitación', resend, 'mail')]);
     const w = who(whoTxt); if (w) n.querySelector('.rs-rb').append(w); return n;
@@ -611,7 +611,7 @@ function cardActivate(data) {
     const f = el('div', 'rs-afoot'); const b = btn('accent', 'Activar restaurante', () => { d.confirm = 'activate'; d.refusal = null; render(); }); b.disabled = !allOk;
     f.append(el('span', 'rs-help', help), b); c.append(f);
   }
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   return c;
 }
 async function doActivate() {
@@ -636,7 +636,7 @@ function cardState(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Estado'));
   const openNames = data.branches.filter((b) => b.lifecycle === 'active').map((b) => b.name);
   const s = el('div', 'rs-state'); s.append(ic('check'), el('span', null, `Activo: recibe pedidos en ${openNames.join(' y ') || 'sus sucursales'}.`)); c.append(s);
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   if (d.refusal) { const [t, x] = L.refusalCopy(d.refusal); c.append(refuseBox(t, x)); }
   if (d.confirm === 'deactivate') {
     const conf = el('div', 'rs-confirm rs-rej'); const p = el('p');
@@ -651,7 +651,7 @@ function cardState(data) {
 function cardOff(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Estado'));
   const s = el('div', 'rs-state off rs-off'); s.append(ic('power'), el('span', null, 'Desactivado: no recibe pedidos en ninguna sucursal. Sigue en la plataforma y lo podés activar de nuevo.')); c.append(s);
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   // re-activation runs the same gate: the activation card's ticks + checklist (G6-e E2 names the branches it closes)
   const act2 = cardActivate(data); act2.querySelector('h3').remove(); const dup = act2.querySelector(':scope > .rs-aud'); if (dup) dup.remove(); c.append(...act2.childNodes);
   return c;

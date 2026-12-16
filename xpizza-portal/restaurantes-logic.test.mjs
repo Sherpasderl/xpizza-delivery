@@ -118,11 +118,11 @@ test('readiness: one row per key in the drawn order; hints → reason + link; pe
   assert.equal(L.parseReadiness({ generation: 3, branches: [{ rid: 'r', items: 'x' }] }), null);
 });
 
-test('who · when: «… por Sherpa · {fecha}», no name ever; an unknown op reads «Cambiado»', () => {
-  const ms = Date.UTC(2026, 11, 1, 22, 5);
-  assert.equal(L.whoLine('activate_brand', ms), `Activado por Sherpa · mar${NB}1${NB}dic, 4:05${NB}p.${NB}m.`);
-  assert.match(L.whoLine('mystery', ms), /^Cambiado por Sherpa · /);
-  assert.equal(L.whoLine('create_brand', 0), null);
+test('who · when: last_change { kind, at } (5f S5a; kind = the endpoint name) → «… por Sherpa · {fecha}», no name ever; a kind without its own verb reads «Cambiado»', () => {
+  const at = Date.UTC(2026, 11, 1, 22, 5); const tail = ` por Sherpa · mar${NB}1${NB}dic, 4:05${NB}p.${NB}m.`;
+  assert.deepEqual(['adminCreateBrand', 'adminActivateBrand', 'adminDeactivateBrand', 'adminRename', 'adminSetConfigSection'].map((kind) => L.whoLine({ kind, at })),
+    ['Creado', 'Activado', 'Desactivado', 'Renombrado', 'Cambiado'].map((v) => v + tail), 'the endpoint name, mapped in one place');
+  assert.deepEqual([null, undefined, {}, { kind: 'adminCreateBrand', at: 0 }, { at }, { op: 'adminCreateBrand', at }].map((c) => L.whoLine(c)), [null, null, null, null, null, null], 'absent or unreadable ⇒ no line');
 });
 
 test('detail: invite chip/note, resend availability, team line, delete only on a never-activated Borrador', () => {

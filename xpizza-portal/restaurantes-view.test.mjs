@@ -174,6 +174,17 @@ test('[PROVISIONAL] frames 9 → 12: per-branch checklist; «Activar» stays off
   assert.equal(srv.f.seed.brandOf('pdv').activation, 'off', 'nothing written');
 });
 
+test('[PROVISIONAL] last_change { kind, at } (5f S5a): the detail reads «Creado / Activado por Sherpa · fecha» from kind; absent ⇒ no line', async () => {
+  const at = Date.UTC(2026, 11, 1, 22, 5);
+  for (const [activation, kind, want] of [['off', 'adminCreateBrand', 'Creado por Sherpa · '], ['on', 'adminActivateBrand', 'Activado por Sherpa · '], ['off', null, null]]) {
+    const srv = server((s) => s.brand({ id: 'pdv', name: 'Pizzería Del Valle', activation, ever_activated: activation === 'on', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: activation === 'on' ? 'active' : 'draft' }], owners: 1 }));
+    if (kind) srv.f.seed.brandOf('pdv').last_change = { kind, at };
+    const P = await page({ srv }); await P.signIn(); await P.open(); P.host().querySelector('.rs-q').click(); await settle(60);
+    const lines = [...P.host().querySelectorAll('.rs-aud')].map((e) => e.textContent.replace(/\u00A0/g, ' '));
+    assert.deepEqual(lines, want ? [`${want}mar 1 dic, 4:05 p. m.`] : [], `the line for ${kind}`);
+  }
+});
+
 test('[PROVISIONAL] frame 13: «Eliminar borrador» only on a never-activated Borrador; one op_id across a lost answer; back to the list with the toast', async () => {
   const srv = server(seedThree); srv.fault.adminDeleteDraftBrand = ['afterDrop'];
   const P = await page({ srv });

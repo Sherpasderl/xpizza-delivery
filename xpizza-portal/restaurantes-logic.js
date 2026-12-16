@@ -310,12 +310,12 @@ export function dateText(ms) {
   const d = dayText(ms);
   return d === null ? null : `${d}, ${clock12(ms)}`;
 }
-// the audit op → its verb (PROVISIONAL op names; 5f's S2 fixes them). An unknown op reads «Cambiado».
-const VERB = Object.freeze({ create_brand: 'Creado', activate_brand: 'Activado', deactivate_brand: 'Desactivado', rename: 'Renombrado', delete_draft_brand: 'Eliminado' });
-export function whoLine(op, ms) {
-  const d = dateText(ms);
-  if (!d) return null;
-  return `${own(VERB, op) ? VERB[op] : 'Cambiado'} por Sherpa · ${d}`;
+// adminGetBrand.last_change { kind, at } → the quiet line, mapped HERE only. kind = the admin endpoint's name (5f S5a); a kind without its own
+// verb reads «Cambiado»; absent (nothing recorded) ⇒ no line. (A deleted draft has no page: its line is the list's own toast.)
+const VERB = Object.freeze({ adminCreateBrand: 'Creado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminRename: 'Renombrado' });
+export function whoLine(change) {
+  const d = isObj(change) && typeof change.kind === 'string' ? dateText(change.at) : null;
+  return d ? `${own(VERB, change.kind) ? VERB[change.kind] : 'Cambiado'} por Sherpa · ${d}` : null;
 }
 
 // ── the detail (PROVISIONAL wire, 5f r0 §3 + 12-02: absent keys are «not yet», never null-as-data) ─────────────────────────────
