@@ -59328,8 +59328,8 @@
   "slice": "b13-s4",
   "label": "a refused attempt voids its proof although the op already has a result (a committed create audited refused)",
   "file": "admin/owner-writes.js",
-  "from": "        if (!(mine(cur) && cur.result === undefined && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;",
-  "to": "        if (!(mine(cur) && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;",
+  "from": "        const live = mine(cur) && cur.result === undefined && cur.proof_key === key ? AUDIT.proved(cur, key) : null;",
+  "to": "        const live = mine(cur) && cur.proof_key === key ? AUDIT.proved(cur, key) : null;",
   "command": [
    "node",
    "admin/admin-create.test.js"
@@ -59351,6 +59351,81 @@
   ],
   "kills_with": [
    "AC-RACE: the refused attempt is audited refused"
+  ]
+ },
+ {
+  "id": "b13s4-30",
+  "slice": "b13-s4",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "a refusal voids a proof the sweep already settled as committed (two committed records for one create)",
+  "file": "admin/owner-writes.js",
+  "from": "        if (!live || live.settled === true) return cur === null ? null : undefined;",
+  "to": "        if (!live) return cur === null ? null : undefined;",
+  "kills_with": [
+   "AC-SETTLED: a proof the sweep settled is NOT voided"
+  ]
+ },
+ {
+  "id": "b13s4-31",
+  "slice": "b13-s4",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "the sweep leaves no settled mark on the create receipt",
+  "file": "admin/audit.js",
+  "from": "return markSettled && p.settled !== true ?",
+  "to": "return false && p.settled !== true ?",
+  "kills_with": [
+   "AC-SETTLED: a proof the sweep settled is NOT voided"
+  ]
+ },
+ {
+  "id": "b13s4-32",
+  "slice": "b13-s4",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "the result write checks the void AFTER the live-proof branch: a sweep-voided attempt writes the result and answers 200",
+  "file": "admin/owner-writes.js",
+  "from": "    if (proof.state(cur) === 'void') { voidedHere = true; return undefined; }   // FIRST (Codex #908 P2-2): voided by the sweep ⇒ nothing written, audit_voided\n    if (cur.result !== undefined) return undefined;\n    if (typeof cur.proof_key === 'string') return { ...cur, result: { rid } };\n",
+  "to": "    if (cur.result !== undefined) return undefined;\n    if (typeof cur.proof_key === 'string') return { ...cur, result: { rid } };\n    if (proof.state(cur) === 'void') { voidedHere = true; return undefined; }\n",
+  "kills_with": [
+   "AC-SETTLED: the voided attempt answers audit_voided"
+  ]
+ },
+ {
+  "id": "b13s4-33",
+  "slice": "b13-s4",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "the first receipt read checks the body before the void: a voided replay answers 200",
+  "file": "admin/owner-writes.js",
+  "from": "    if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }   // FIRST, in every receipt transaction: a voided attempt writes nothing\n    if (hasBody(cur)) { seen = cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId ? 'replay' : 'op_conflict'; return undefined; }\n",
+  "to": "    if (hasBody(cur)) { seen = cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId ? 'replay' : 'op_conflict'; return undefined; }\n    if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }\n",
+  "kills_with": [
+   "AC-SETTLED: a voided replay answers audit_voided"
+  ]
+ },
+ {
+  "id": "b13s4-34",
+  "slice": "b13-s4",
+  "command": [
+   "node",
+   "admin/admin-writes.test.js"
+  ],
+  "label": "the sweep marks EVERY op's proof settled (another op's stored proof changes)",
+  "file": "admin/audit.js",
+  "from": "return markSettled && p.settled !== true ?",
+  "to": "return true && p.settled !== true ?",
+  "kills_with": [
+   "the sweep leaves the proof exactly as written"
   ]
  }
 ]

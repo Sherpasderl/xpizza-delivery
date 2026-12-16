@@ -17,6 +17,8 @@
 //             summary(args)         → field NAMES and numbers only (never the body)
 //             fenceAbsent?          → true: the target node may not exist yet and the attempt itself can create it (publish: the
 //                                     first projection) — the sweep's void then lands on the absent node too
+//             markSettled?          → true: the op's own writer may void its proof (create: a definitive refusal) — the sweep marks
+//                                     the proof it settles as committed, so that void can never undo it
 //             present(ctx, args)?   → false ⇒ 404 not_found BEFORE the intent: an op whose proof target must already exist
 //                                     (Codex #636 P2-4: a void needs a node to land on; see admin/audit.js) }
 //   3b intent  admin_audit_outbox/{key} is written BEFORE the core runs; a failure to write it ⇒ 503, the core never runs
@@ -64,7 +66,7 @@ function adminEndpoint(spec) {
         if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
         else {
         key = (deps.newAuditKey || AUDIT.newKey)();
-        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}) });
+        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}), ...(au.markSettled === true ? { markSettled: true } : {}) });
         }
       } catch (e) {
         try { console.error(`${name}: intent failed`, e && typeof e.code === 'string' ? e.code : 'error'); } catch (_) { /* a log never blocks */ }

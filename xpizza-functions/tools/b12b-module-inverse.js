@@ -105,6 +105,42 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "admin/audit.js",
+  "now": ", mark_settled?",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": "Absent, markSettled",
+  "was": "Absent",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": "// an op whose own writer may VOID its proof (adminCreateBrand: a definitive refusal after the receipt) says so: the sweep, finding\n  // the proof, marks it `settled` in that same transaction — so the writer's void, a transaction on that same node, can never\n  // undo a proof the sweep has already read as committed (Codex #908 P2-1). Every other op's node is left exactly as it was.\n  if (markSettled === true) { if (store !== 'rtdb') throw new Error('admin-audit: a settled mark is an RTDB mark'); row.mark_settled = true; }\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": ", markSettled = false",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": "markSettled && p.settled !== true ? { ...cur, audit_keys: { ...cur.audit_keys, [key]: { ...p, settled: true } } } : ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": ", row.mark_settled === true",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "admin/brand-reads.js",
   "now": "// G6 S4: the brand's owner invite, for «Reenviar invitación» — present only for a brand created with one (a founder has none).\n//   { name, email_masked, status: 'sent' | 'failed' | 'accepted', sent_at, accepted_at, invite_rev }\n// status: accepted once the roster has its owner; failed when the admin's portal reported its email did not go out; otherwise sent\n// (sent_at null until the portal reports it). The email is MASKED (first letter + domain); the invite id never leaves the server here.\nconst maskEmail = (e) => { const [u, d] = String(e).split('@'); return u && d ? `${u.slice(0, 1)}•••@${d}` : null; };\nasync function ownerInviteOf(db, brandId, roster) {\n  const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n  if (!oi || typeof oi.current !== 'string' || !/^[A-Za-z0-9_-]{22,64}$/.test(oi.current) || !Number.isSafeInteger(oi.seq)) return null;\n  const inv = await val(db, `member_invites/${oi.current}`);\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return null;\n  const applied = isObj(roster.invite_applied) && isObj(roster.invite_applied[oi.current]) ? roster.invite_applied[oi.current] : null;\n  const accepted = people(roster.owners).length > 0;\n  const sent = isObj(oi.sent) ? oi.sent : null;\n  return { name: text(inv.name), email_masked: typeof inv.email === 'string' ? maskEmail(inv.email) : null,\n    status: accepted ? 'accepted' : (sent && sent.ok === false ? 'failed' : 'sent'),\n    sent_at: !accepted && sent && sent.ok === true && Number.isFinite(sent.at) ? sent.at : null,\n    accepted_at: accepted && applied && Number.isFinite(applied.at) ? applied.at : null, invite_rev: oi.seq };\n}\n\n",
   "was": "",
@@ -120,6 +156,12 @@ const HUNKS = Object.freeze([
   "file": "admin/endpoint.js",
   "now": ", prepare? }.\n//   prepare(ctx, args) → args (G6 S4): a WRITER's read-only step between the body and the intent, for what the audit target needs\n//   and only the server can choose (adminCreateBrand: the brand id allocated from the name). It writes nothing; a throw ⇒ 503",
   "was": " }",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": "markSettled?          → true: the op's own writer may void its proof (create: a definitive refusal) — the sweep marks\n//                                     the proof it settles as committed, so that void can never undo it\n//             ",
+  "was": "",
   "times": 1
  },
  {
@@ -143,6 +185,12 @@ const HUNKS = Object.freeze([
  {
   "file": "admin/endpoint.js",
   "now": "spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }\n        if (",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/endpoint.js",
+  "now": ", ...(au.markSettled === true ? { markSettled: true } : {})",
   "was": "",
   "times": 1
  },
@@ -945,7 +993,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

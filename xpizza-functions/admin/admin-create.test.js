@@ -349,6 +349,54 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
     assert.deepStrictEqual(outcomes(w.db), ['committed', 'refused:replayed'], `🔴 AC-ONE-PROOF: one committed record (${JSON.stringify(outcomes(w.db))})`);
   });
 
+  // ── Codex #908: the receipt's void, stamp and result write all read the SWEEP's settlement too — through the real sweep
+  await cell('AC-SETTLED (#908 (1)): the sweep settles a paused, refused attempt as committed — its proof is never voided, and the retry that creates stamps no second proof: ONE committed record', async () => {
+    const w = await world(); const at = ++T; let swept = null; let keyA = null;
+    w.db.hooks['brand_ops/taqueria_sol'] = async () => {   // a rival holds the id when A reaches the brand step
+      assert.ok((await CLAIMS.claimId(w.db, 'taqueria_sol', rivalClaim, { inc: 'other', seeded: true })).ok);
+      w.db.hooks['admin_ops/create-op-0001'] = async () => { keyA = w.lastKey(); swept = await w.sweep(at + AUDIT.SWEEP_AFTER_MS + 1); };   // A is refused and PAUSES before its refusal write; the real sweep runs
+    };
+    const [a] = await quiet(() => w.call('adminCreateBrand', BODY(), at));
+    assert.ok(swept && swept.finished === 1, `premise: the sweep settled A inside the pause (${JSON.stringify(swept)})`);
+    assert.strictEqual(recordOf(w.db, keyA).outcome, 'committed', 'premise: the sweep found A\'s proof and recorded it committed');
+    assert.deepStrictEqual([a.status, a.body.error, a.body.retryable], [409, 'allocation_lost', true], `A answers its refusal (${JSON.stringify(a.body)})`);
+    assert.deepStrictEqual([liveProofs(w), w.db.get('admin_ops/create-op-0001/proof_key'), w.db.get(`admin_ops/create-op-0001/audit_keys/${keyA}/settled`)], [[keyA], keyA, true], '🔴 AC-SETTLED: a proof the sweep settled is NOT voided by the resumed refusal');
+    assert.strictEqual(await CLAIMS.releaseClaim(w.db, 'taqueria_sol', { ...rivalClaim, inc: 'other' }), true, 'premise: the rival gives the id back');
+    T = at + AUDIT.SWEEP_AFTER_MS + 5;
+    const b = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([b.status, b.body.brand_id, b.body.rid], [200, 'taqueria_sol', 'taqueria_sol_centro'], `the same op, retried once the id is free, creates (${JSON.stringify(b.body)})`);
+    assert.deepStrictEqual([liveProofs(w), w.db.get('admin_ops/create-op-0001/result')], [[keyA], { rid: 'taqueria_sol_centro' }], '🔴 AC-SETTLED: the result is written under the settled proof — no second proof is stamped');
+    await w.sweep(T + AUDIT.SWEEP_AFTER_MS + 1);
+    assert.deepStrictEqual(outcomes(w.db), ['committed', 'refused:replayed'], `🔴 AC-SETTLED: exactly ONE committed record for the one create (${JSON.stringify(outcomes(w.db))})`);
+  });
+
+  await cell('AC-SETTLED (#908 (2)): the sweep voids an attempt paused before its result write — it writes nothing and answers audit_voided; the next retry finishes', async () => {
+    const w = await world(); failResultWrite(w); const at = ++T;
+    const [a] = await quiet(() => w.call('adminCreateBrand', BODY(), at));
+    const keyA = w.lastKey();
+    assert.deepStrictEqual([a.status, w.db.get('admin_ops/create-op-0001/result'), Object.keys(w.db.get('brands'))], [503, null, ['taqueria_sol']], `premise: everything was created, the result write failed (${JSON.stringify(a.body)})`);
+    let swept = null; const atB = at + 10;
+    w.db.hooks['brand_ops/taqueria_sol'] = async () => {   // B resumes; after its brand step it PAUSES before its result write, and the real sweep runs
+      w.db.hooks['admin_ops/create-op-0001'] = async () => { swept = await w.sweep(atB + AUDIT.SWEEP_AFTER_MS + 1); };
+    };
+    const [b] = await quiet(() => w.call('adminCreateBrand', BODY(), atB));
+    const keyB = w.lastKey();
+    assert.ok(swept && swept.finished === 2, `premise: the sweep settled A and B inside the pause (${JSON.stringify(swept)})`);
+    assert.deepStrictEqual([recordOf(w.db, keyA).outcome, recordOf(w.db, keyB).outcome, w.db.get(`admin_ops/create-op-0001/audit_keys/${keyB}`)], ['committed', 'refused:not_committed', 'void'], 'premise: A committed, B voided on the receipt');
+    assert.deepStrictEqual([b.status, b.body], [503, { error: 'audit_voided', retryable: true }], `🔴 AC-SETTLED: the voided attempt answers audit_voided (${JSON.stringify(b.body)})`);
+    assert.strictEqual(w.db.get('admin_ops/create-op-0001/result'), null, '🔴 AC-SETTLED: the voided attempt wrote NO result');
+    T = atB + AUDIT.SWEEP_AFTER_MS + 5;
+    const c = await w.call('adminCreateBrand', BODY());
+    assert.deepStrictEqual([c.status, c.body.brand_id, w.db.get('admin_ops/create-op-0001/result'), liveProofs(w)], [200, 'taqueria_sol', { rid: 'taqueria_sol_centro' }, [keyA]], `the next retry finishes under the creator's proof (${JSON.stringify(c.body)})`);
+    // a voided attempt answers audit_voided at ITS FIRST receipt read too, whatever the receipt already holds
+    const atD = ++T; let sweptD = null;
+    w.db.hooks['admin_ops/create-op-0001'] = async () => { sweptD = await w.sweep(atD + AUDIT.SWEEP_AFTER_MS + 1); };
+    const d = await w.call('adminCreateBrand', BODY(), atD);
+    assert.ok(sweptD, 'premise: the sweep ran before D read the receipt');
+    assert.deepStrictEqual([d.status, d.body.error], [503, 'audit_voided'], `🔴 AC-SETTLED: a voided replay answers audit_voided, not 200 (${JSON.stringify(d.body)})`);
+    assert.deepStrictEqual(outcomes(w.db), ['committed', 'refused:not_committed', 'refused:not_committed', 'refused:replayed'], `one committed record (${JSON.stringify(outcomes(w.db))})`);
+  });
+
   await cell('AC-RACE: the name or the id taken between the checks and the brand step ⇒ refused, nothing of the create left, audited refused — the receipt STAYS and the op id is spent', async () => {
     // the NAME: another brand of that name appears after this attempt's own check
     const w = await world();

@@ -3,7 +3,7 @@
 // one record, whichever process finishes it, and a committed change is never unaudited.
 //
 //   admin_audit_outbox/{key}       the INTENT, written by the wrapper BEFORE the core runs (server-only; indexed on `at`)
-//       { actor_uid, op, target: { brand_id?, rid? }, at, month, summary, state: 'intent', store: 'rtdb' | 'firestore', target_path, fence_absent? }
+//       { actor_uid, op, target: { brand_id?, rid? }, at, month, summary, state: 'intent', store: 'rtdb' | 'firestore', target_path, fence_absent?, mark_settled? }
 //   <target>/audit_keys/{key}      the PROOF = { prior_rev, new_rev }, written by the core in the SAME transaction as its change —
 //                                  or the VOID = 'void', written by the sweep on that same node only while no proof is there.
 //                                  Same node, two transactions: exactly one of them wins.
@@ -79,7 +79,7 @@ const { voided, proved, withProof, proofFor, recordPath } = require('./audit-pro
 // ── the wrapper's two calls ─────────────────────────────────────────────────────────────────────────────────────────────────
 // write the intent → the row (what closeIntent and the sweep need). `store` / `target_path` = where this op's first durable
 // write lands (the op's spec says: admin/endpoint.js).
-async function openIntent(db, { key, actorUid, op, target, summary, store, targetPath, at, fenceAbsent }) {
+async function openIntent(db, { key, actorUid, op, target, summary, store, targetPath, at, fenceAbsent, markSettled }) {
   if (!KEY_RE.test(key) || !OP_RE.test(op) || typeof actorUid !== 'string' || !actorUid) throw new Error('admin-audit: a key, an op and an actor are required');
   if (!(store === 'rtdb' || store === 'firestore') || typeof targetPath !== 'string' || !targetPath) throw new Error('admin-audit: the proof target is required');
   const row = { actor_uid: actorUid, op, target: cleanTarget(target), at, month: monthOf(at), summary: cleanSummary(summary), state: 'intent', store, target_path: targetPath };
@@ -87,6 +87,10 @@ async function openIntent(db, { key, actorUid, op, target, summary, store, targe
   // says so: the sweep's void then lands on the absent node too, so the paused attempt finds it inside its own transaction
   // (Codex #643 P2). Only for a node whose readers treat audit bookkeeping alone as «nothing there».
   if (fenceAbsent === true) { if (store !== 'rtdb') throw new Error('admin-audit: an absent-node fence is an RTDB fence'); row.fence_absent = true; }
+  // an op whose own writer may VOID its proof (adminCreateBrand: a definitive refusal after the receipt) says so: the sweep, finding
+  // the proof, marks it `settled` in that same transaction — so the writer's void, a transaction on that same node, can never
+  // undo a proof the sweep has already read as committed (Codex #908 P2-1). Every other op's node is left exactly as it was.
+  if (markSettled === true) { if (store !== 'rtdb') throw new Error('admin-audit: a settled mark is an RTDB mark'); row.mark_settled = true; }
   const r = await db.ref(outboxPath(key)).transaction((cur) => (cur === null ? row : undefined));
   if (!(r.committed && isObj(r.snapshot.val()))) throw new Error('admin-audit: the intent was not written');
   return row;
@@ -122,12 +126,12 @@ async function closeIntent(db, key, row, { committed, code, priorRev, newRev }, 
 // EXACT by construction (Codex #643 P2): the proof is written by the attempt's own transaction with its change, so nothing is
 // inferred from what the target looks like now — a refused attempt stays refused whatever others wrote since, and a committed one
 // stays committed.
-async function settleRtdb(db, key, targetPath, fenceAbsent = false) {
+async function settleRtdb(db, key, targetPath, fenceAbsent = false, markSettled = false) {
   let seen = null;
   await db.ref(targetPath).transaction((cur) => {
     if (cur === null) { seen = 'absent'; return fenceAbsent ? { audit_keys: { [key]: 'void' } } : null; }   // null-first safe: an existing node makes the server re-run us
     const p = proved(cur, key);
-    if (p) { seen = p; return cur; }
+    if (p) { seen = p; return markSettled && p.settled !== true ? { ...cur, audit_keys: { ...cur.audit_keys, [key]: { ...p, settled: true } } } : cur; }
     seen = 'void';
     return voided(cur, key) ? cur : { ...cur, audit_keys: { ...(isObj(cur.audit_keys) ? cur.audit_keys : {}), [key]: 'void' } };
   });
@@ -142,7 +146,7 @@ async function settleFirestore(fs, key) {
     return { committed: false };
   });
 }
-async function settle({ db, fs }, key, row) { return row.store === 'firestore' ? settleFirestore(fs, key) : settleRtdb(db, key, row.target_path, row.fence_absent === true); }
+async function settle({ db, fs }, key, row) { return row.store === 'firestore' ? settleFirestore(fs, key) : settleRtdb(db, key, row.target_path, row.fence_absent === true, row.mark_settled === true); }
 
 // → { finished, pruned }. Bounded: SWEEP_BATCH rows per pass, oldest first.
 async function sweepAudit({ db, fs, now = () => Date.now() }) {

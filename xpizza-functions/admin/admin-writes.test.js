@@ -421,6 +421,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.deepStrictEqual(busy, { status: 409, body: { error: 'brand_busy', interrupted: false } }, `🔴 ${L}: the first worker's lease still lives`);
     assert.deepStrictEqual(await w.sweep(at + AUDIT.SWEEP_AFTER_MS), { finished: 1, pruned: 0 }, L);
     assert.deepStrictEqual(recordOf(w.db, k1).outcome, 'committed', `🔴 ${L}: the dead attempt is committed, never refused`);
+    assert.deepStrictEqual(w.db.get(`restaurants/${rid}/audit_keys`), { [k1]: { new_rev: 1 } }, `🔴 ${L}: the sweep leaves the proof exactly as written (only an op that asks for it gets a settled mark)`);
     const t2 = at + S.LEASE_MS + 5 * MIN;
     const again = await w.call('adminMaterialize', { rid, draft_token: tok, location: LOC }, t2);
     const k3 = w.lastKey();

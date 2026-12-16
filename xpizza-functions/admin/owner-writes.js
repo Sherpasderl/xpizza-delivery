@@ -33,7 +33,8 @@
 // admin_ops/{op_id} (it may not exist yet: fence_absent). The receipt is NEVER deleted: from there the op only moves forward, or
 // keeps answering its refusal. At most ONE proof on a receipt is live (`proof_key`): an attempt that is definitively refused
 // replaces its own proof by its void (body kept), and the attempt that writes the result stamps its own when none is live — both
-// transactions on the receipt, so exactly one wins. Resend / sent-mark: the proof is stamped by the roster transaction itself,
+// transactions on the receipt, so exactly one wins. A proof the SWEEP settled (it marks it `settled`, in its own transaction on
+// the receipt: mark_settled) is never voided or replaced, and an attempt the sweep voided writes nothing (Codex #908). Resend / sent-mark: the proof is stamped by the roster transaction itself,
 // with the invite revision before and after.
 // No name, email, phone or invite id enters an outbox row, a proof, a record or a log line.
 const crypto = require('crypto');
@@ -131,8 +132,8 @@ async function createCore(ctx, a) {
   // attempt whose proof on this receipt is live — at most one, ever (see the two transactions below).
   let seen = null;
   await db.ref(receiptPath(opId)).transaction((cur) => {
+    if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }   // FIRST, in every receipt transaction: a voided attempt writes nothing
     if (hasBody(cur)) { seen = cur.kind === KIND && cur.payload_hash === hash && cur.brand_id === brandId ? 'replay' : 'op_conflict'; return undefined; }
-    if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }
     seen = 'created';
     return proof.stamp({ ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), proof_key: key }, cur, { prior_rev: null, new_rev: 1 });
   });
@@ -161,9 +162,12 @@ async function createCore(ctx, a) {
       // is replaced by its void, so the attempt is audited refused wherever it is settled. ONE transaction on the receipt, only
       // while the op has no result: an attempt of this op that completes meanwhile writes its result in a transaction on this same
       // node, so exactly one of the two wins — a result first ⇒ the proof stays (the create IS committed); the void first ⇒ the
-      // completing attempt finds no live proof and stamps its own.
+      // completing attempt finds no live proof and stamps its own. And never a proof the SWEEP has settled (Codex #908 P2-1): the
+      // sweep marks the proof it read as committed, in its own transaction on this node — a settled proof stays, the attempt is
+      // recorded committed (the sweep's record stands), and a later attempt of the op that completes does so under that proof.
       const v = await db.ref(receiptPath(opId)).transaction((cur) => {
-        if (!(mine(cur) && cur.result === undefined && cur.proof_key === key && AUDIT.proved(cur, key))) return cur === null ? null : undefined;
+        const live = mine(cur) && cur.result === undefined && cur.proof_key === key ? AUDIT.proved(cur, key) : null;
+        if (!live || live.settled === true) return cur === null ? null : undefined;
         const next = { ...cur, audit_keys: { ...cur.audit_keys, [key]: 'void' } }; delete next.proof_key;
         return next;
       });
@@ -187,9 +191,9 @@ async function createCore(ctx, a) {
   const w = await db.ref(receiptPath(opId)).transaction((cur) => {
     voidedHere = false;
     if (!mine(cur)) return cur === null ? null : undefined;
+    if (proof.state(cur) === 'void') { voidedHere = true; return undefined; }   // FIRST (Codex #908 P2-2): voided by the sweep ⇒ nothing written, audit_voided
     if (cur.result !== undefined) return undefined;
     if (typeof cur.proof_key === 'string') return { ...cur, result: { rid } };
-    if (proof.state(cur) === 'void') { voidedHere = true; return undefined; }
     return proof.stamp({ ...cur, result: { rid }, proof_key: key }, cur, { prior_rev: null, new_rev: 1 });
   });
   if (voidedHere) return VOIDED();
@@ -241,7 +245,7 @@ const inviteAudit = { store: 'rtdb', target: async (ctx, { brandId }) => ({ bran
   summary: ({ rev }) => ({ fields: ['owner_invite'], expected_version: rev }) };
 const ENDPOINTS = {
   adminCreateBrand: { name: 'adminCreateBrand', kind: 'write', parse: parseCreate, prepare: prepareCreate, core: createCore,
-    audit: { store: 'rtdb', fenceAbsent: true, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
+    audit: { store: 'rtdb', fenceAbsent: true, markSettled: true, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
       summary: () => ({ fields: ['first_branch', 'name', 'owner'] }) } },
   adminResendOwnerInvite: { name: 'adminResendOwnerInvite', kind: 'write', parse: parseResend, core: resendCore, audit: inviteAudit },
   adminMarkOwnerInviteSent: { name: 'adminMarkOwnerInviteSent', kind: 'write', parse: parseSent, core: sentCore, audit: inviteAudit },
