@@ -13,6 +13,8 @@
 //                                  NEVER pruned: the durable settlement a resumed multi-step op consults (audit-proof.js settlementOf)
 //                                  outcome = 'committed' | 'refused:<code>'
 //   admin_audit_last/{target}      { key, at, op } of the newest COMMITTED record for a brand / a branch («who changed it last»)
+//                                  + change: { at, kind } — the newest committed record that CHANGED the restaurant (admin/change-kinds.js:
+//                                  a sent mark or a plain resend is a record, not a change). Its own field: key / at / op mean what they did.
 //   admin_audit_done/{key}         { at, done_at, store, target_path } — what the sweep prunes 24 h after done_at, the time the
 //                                  RECORD was written (never the intent's: a record finished late keeps its proof a full day)
 //
@@ -75,6 +77,7 @@ function cleanSummary(s) {
 
 // ── the PROOF, inside a writer's RTDB transaction: admin/audit-proof.js (a leaf, so a writer can take it alone) ──────────────
 const { voided, proved, withProof, proofFor, recordPath } = require('./audit-proof');
+const { changeKindOf, CHANGE_KINDS } = require('./change-kinds');
 
 // ── the wrapper's two calls ─────────────────────────────────────────────────────────────────────────────────────────────────
 // write the intent → the row (what closeIntent and the sweep need). `store` / `target_path` = where this op's first durable
@@ -106,7 +109,13 @@ async function writeRecord(db, key, row, outcome, revs, doneAt) {
   if (stored.outcome === 'committed') {
     for (const [kind, id] of [['brand', row.target.brand_id], ['branch', row.target.rid]]) {
       if (!id) continue;
-      await db.ref(lastPath(kind, id)).transaction((cur) => (isObj(cur) && Number.isFinite(cur.at) && cur.at > row.at ? cur : { key, at: row.at, op: row.op }));
+      const changed = changeKindOf(row.op, row.summary);
+      await db.ref(lastPath(kind, id)).transaction((cur) => {
+        const head = isObj(cur) && Number.isFinite(cur.at) && cur.at > row.at ? cur : { key, at: row.at, op: row.op };
+        const kept = isObj(cur) && isObj(cur.change) ? cur.change : null;
+        const change = changed && !(kept && Number.isFinite(kept.at) && kept.at > row.at) ? { at: row.at, kind: changed } : kept;
+        return change ? { ...head, change } : head;
+      });
     }
   }
   await db.ref(donePath(key)).transaction((cur) => (cur === null ? { at: row.at, done_at: doneAt, store: row.store, target_path: row.target_path } : cur));
@@ -185,5 +194,11 @@ async function lastChange(db, kind, id) {
   return isObj(v) && Number.isFinite(v.at) && typeof v.op === 'string' ? { at: v.at, op: v.op } : null;
 }
 
-module.exports = { newKey, monthOf, openIntent, closeIntent, sweepAudit, lastChange, voided, proved, withProof, proofFor, proofDoc,
+// the newest committed record that CHANGED the restaurant → { at, kind } | null (kind ∈ admin/change-kinds.js CHANGE_KINDS)
+async function lastRestaurantChange(db, kind, id) {
+  const v = (await db.ref(`${lastPath(kind, id)}/change`).once('value')).val();
+  return isObj(v) && Number.isFinite(v.at) && CHANGE_KINDS.includes(v.kind) ? { at: v.at, kind: v.kind } : null;
+}
+
+module.exports = { newKey, monthOf, openIntent, closeIntent, sweepAudit, lastChange, lastRestaurantChange, voided, proved, withProof, proofFor, proofDoc,
   outboxPath, recordPath, donePath, lastPath, SWEEP_AFTER_MS, PRUNE_AFTER_MS, SWEEP_BATCH, KEY_RE };

@@ -492,13 +492,53 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
     assert.strictEqual(recordOf(w.db, w.lastKey()).outcome, 'refused:not_committed');
   });
 
+  await cell('AC-EMAIL: «Corregir correo» — a resend with a new address re-addresses the invite in the roster write; the old link and the old address are refused; stale / bad address refused; no address ⇒ a plain resend, unchanged', async () => {
+    const NEW = 'nueva@taqueria.hn';
+    const w = await world(); const deps = { db: w.db, now: () => T };
+    const a = await w.call('adminCreateBrand', BODY()); const b = a.body.brand_id; const old = a.body.invite.invite_id;
+    // refused before any attempt: an address creation would refuse, or not a string
+    for (const bad of ['sin-arroba', '', 'a@b', 7, null]) {
+      const r = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 1, email: bad });
+      assert.deepStrictEqual([r.status, r.body.field, w.db.get('admin_audit_outbox')], [400, 'email', null], `🔴 AC-EMAIL: a bad address ${JSON.stringify(bad)} is refused before any attempt (${JSON.stringify(r.body)})`);
+    }
+    const stale = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 5, email: NEW });
+    assert.deepStrictEqual([stale.status, stale.body.error], [409, 'stale'], `🔴 AC-EMAIL: the same revision check`);
+    assert.deepStrictEqual([w.db.get(`brand_members/${b}/owner_invite`), Object.values(w.db.get('member_invites')).map((i) => [i.email, i.state])], [{ current: old, email_key: I.emailKey(MAIL), seq: 1 }, [[MAIL, 'open']]], `🔴 AC-EMAIL: a stale correction changes nothing and leaves no second link`);
+    // the correction (typed with capitals and spaces: normalized as at creation)
+    const re = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 1, email: '  Nueva@Taqueria.HN ' }); const k = w.lastKey();
+    assert.deepStrictEqual([re.status, re.body], [200, { ok: true, brand_id: b, invite: { invite_id: 'invite0002AAAAAAAAAAAAAAAAAA', invite_rev: 2 }, owner: { name: OWNER, email: NEW } }], `🔴 AC-EMAIL: the reply names the new address, in this reply only (${JSON.stringify(re.body)})`);
+    const fresh = re.body.invite.invite_id;
+    assert.deepStrictEqual(w.db.get(`brand_members/${b}/owner_invite`), { current: fresh, email_key: I.emailKey(NEW), seq: 2 }, `🔴 AC-EMAIL: the roster pointer and its address key moved together, in one write`);
+    const inv = w.db.get(`member_invites/${fresh}`);
+    assert.deepStrictEqual([inv.email, inv.name, inv.state, inv.kind, w.db.get(`member_invites/${old}/state`), w.db.get(`member_invites/${old}/email`)], [NEW, OWNER, 'open', 'owner', 'superseded', MAIL], `🔴 AC-EMAIL: the new invite carries the new address; the old one is superseded`);
+    const rec = recordOf(w.db, k);
+    assert.deepStrictEqual([rec.outcome, rec.prior_rev, rec.new_rev, rec.summary], ['committed', 1, 2, { expected_version: 1, fields: ['owner_email', 'owner_invite'] }], `🔴 AC-EMAIL: audited by field NAME`);
+    const audit = JSON.stringify([w.db.get('admin_audit'), w.db.get('admin_audit_last'), w.db.get(`brand_members/${b}/audit_keys`)]);
+    for (const leak of [NEW, MAIL, 'taqueria.hn']) assert.ok(!audit.includes(leak), `🔴 AC-EMAIL: no address in the audit («${leak}»)`);
+    // the old link is dead, for either address; the new link is bound to the NEW address only
+    assert.deepStrictEqual(await I.acceptInvite(deps, acc('ownerN1', MAIL), old), { ok: false, code: 'superseded' }, `🔴 AC-EMAIL: the old link is refused`);
+    assert.deepStrictEqual(await I.acceptInvite(deps, acc('ownerN2', NEW), old), { ok: false, code: 'email_mismatch' }, `🔴 AC-EMAIL: the old link is refused for the new address too`);
+    assert.deepStrictEqual(await I.acceptInvite(deps, acc('ownerN1', MAIL), fresh), { ok: false, code: 'email_mismatch' }, `🔴 AC-EMAIL: the old address cannot accept the new link`);
+    assert.strictEqual(w.db.get(`brand_members/${b}/owners`), null, 'nobody is an owner yet');
+    assert.deepStrictEqual(await I.acceptInvite(deps, acc('ownerN2', NEW), fresh), { ok: true, outcome: 'granted' }, `🔴 AC-EMAIL: the corrected recipient becomes the owner`);
+    assert.deepStrictEqual(Object.keys(w.db.get(`brand_members/${b}/owners`)), ['ownerN2']);
+    const after = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 3, email: 'otra@taqueria.hn' });
+    assert.deepStrictEqual([after.status, after.body.error], [409, 'already_accepted'], `🔴 AC-EMAIL: no correction once accepted`);
+    // no address ⇒ exactly a plain resend: the same world, the same call with and without the address on record, ends identical
+    const twin = async (extra) => { const t0 = T; const x = await world(); const c = await x.call('adminCreateBrand', BODY()); const r = await x.call('adminResendOwnerInvite', { brand_id: c.body.brand_id, invite_rev: 1, ...extra }); const out = [r.status, r.body, JSON.parse(JSON.stringify({ roster: x.db.get(`brand_members/${c.body.brand_id}`), invites: x.db.get('member_invites'), admin_audit: x.db.get('admin_audit'), outbox: x.db.get('admin_audit_outbox') }).replace(/"fields":\["owner_email","owner_invite"\]/g, '"fields":["owner_invite"]'))]; T = t0; return out; };
+    const plain = await twin({}); const same = await twin({ email: MAIL });
+    assert.deepStrictEqual(same, plain, `🔴 AC-EMAIL: with the address on record the result is a plain resend's (only the audited field name differs)`);
+    assert.ok(JSON.stringify(plain[2]).includes('"fields":["owner_invite"]') && !JSON.stringify((await twin({}))[2].admin_audit).includes('owner_email'), `🔴 AC-EMAIL: a plain resend's audit summary is today's`);
+  });
+
   await cell('AC-READ: adminGetBrand shows the owner invite — masked email, the revision, sent / failed / accepted; never the invite id', async () => {
     const w = await world();
     const a = await w.call('adminCreateBrand', BODY()); const b = a.body.brand_id;
     const read = async () => { const r = await w.call('adminGetBrand', { brand_id: b }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); assert.ok(!JSON.stringify(r.body).includes(MAIL) && !JSON.stringify(r.body).includes('invite00'), '🔴 AC-READ: no full email, no invite id'); return r.body; };
     let g = await read();
     assert.deepStrictEqual(g.owner_invite, { name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'sent', sent_at: null, accepted_at: null, invite_rev: 1 }, '🔴 AC-READ: after the create');
-    assert.deepStrictEqual(Object.keys(g), ['brand', 'branches', 'owner_invite', 'team']);
+    assert.deepStrictEqual(Object.keys(g), ['brand', 'branches', 'owner_invite', 'last_change', 'team']);   // G6 S5a: + last_change { kind, at } (a brand created by the admin endpoint has one)
+    assert.deepStrictEqual(Object.keys(g.last_change), ['kind', 'at']);
     const tf = ++T; await w.call('adminMarkOwnerInviteSent', { brand_id: b, invite_rev: 1, ok: false }, tf);
     assert.deepStrictEqual((await read()).owner_invite, { name: OWNER, email_masked: 'd•••@taqueria.hn', status: 'failed', sent_at: null, accepted_at: null, invite_rev: 2 }, '🔴 AC-READ: the portal reported a failed send');
     const re = await w.call('adminResendOwnerInvite', { brand_id: b, invite_rev: 2 });

@@ -41,7 +41,9 @@ function parseOpts(argv) {
 const busyLine = (r) => `branches-admin: REFUSED — brand_busy: otra operación en curso, reintentá${r.holder ? ` (${r.holder}` : ''}${r.holder ? (r.interrupted ? `, interrumpida: branches-admin resume ${r.brand} --apply)` : ')') : ''}`;
 // what the operator does about a refusal that needs a decision first (Codex r3 #3)
 const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero' };
-const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}`);
+// G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)
+const unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };
+const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)}`);
 const show = (title, apply, body) => `branches-admin ${title} ${apply ? 'APPLY' : 'DRY RUN'}${body === undefined ? '' : `\n${JSON.stringify(body, null, 2)}`}`;
 
 async function publishAfter(rtdb, brandId, now, log) {
@@ -181,15 +183,16 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
 
   if (op === 'activate-brand') {
     const open = opts.open || [];
-    // B12b: «menú publicado» is the SAME answer on every path — the publication's verdict (branches/readiness-readers.js), as the portal reads it
-    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};
+    // G6 S5a: the REAL readers of every readiness item (branches/readiness-readers.js), as the admin endpoint passes them — a
+    // run with no catalog store fails closed on the items it cannot read
+    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};
     const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers });
     if (!check.ok) { log(refusedLine(check)); return 1; }
     log(show(`activate-brand ${id}`, apply, { state: 'on', open }));
     if (!apply) { log('(dry run — every readiness check passed; nothing written; add --apply)'); return 0; }
     const r = await S.activateBrand(rtdb, { brandId: id, open, now, readers });
     if (!r.ok) { log(refusedLine(r)); return 1; }
-    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}`);
+    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}${r.closed ? `; closed ${r.closed.join(', ')}` : ''}`);
     return publishAfter(rtdb, id, now, log);
   }
 

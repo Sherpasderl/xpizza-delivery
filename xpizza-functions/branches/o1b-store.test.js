@@ -55,10 +55,13 @@ const world0 = (sur = SUR, brandState = 'on') => fakeRtdb({
   {
     const db = (await world({ ...SUR, zone: { type: 'circle', radius_km: 9 } }, 'off'));
     const r = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_sur'], now: NOW, readers: portalReaders(db, 'tb_brand') });
-    assert.deepStrictEqual(r, { ok: false, error: 'not_ready', unmet: { tb_sur: ['identity_invalid'] }, identity_gaps: { tb_sur: ['zone'] } }, 'BRAND-GAPS');
-    const codes = require('./branch-ops').READINESS_CODES;
-    for (const u of Object.values(r.unmet)) for (const c of u) assert.ok(codes.includes(c), `UNMET-ONLY-CODES ${c}`);
-    ok('activateBrand: per-rid unmet holds only the six codes, identity_gaps per rid');
+    // G6 S5a: the brand activation answers the evaluator's items per branch (was { unmet, identity_gaps }): the identity's first gap is its hint
+    const READY = require('./readiness');
+    assert.deepStrictEqual([r.ok, r.error, r.branches.map((b) => [b.rid, b.items.map((i) => i.key), b.items.find((i) => i.key === 'identity')])],
+      [false, 'not_ready', [['tb_sur', READY.KEYS, { key: 'identity', ok: false, fix_hint: 'identity_zone' }]]], 'BRAND-GAPS');
+    const hints = Object.values(READY.HINTS).flat();
+    for (const b of r.branches) for (const i of b.items) if (!i.ok) assert.ok(hints.includes(i.fix_hint), `UNMET-ONLY-CODES ${i.fix_hint}`);
+    ok('activateBrand: per-branch items in KEYS order, every unmet item carries one of the evaluator\'s hints, the identity gap named');
   }
 
   // ── T3a: a retried create recognises its COMPLETED op before re-reserving the ORIGINAL name (Codex r1 #4) ──

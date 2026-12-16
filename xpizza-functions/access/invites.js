@@ -155,9 +155,13 @@ async function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {
 }
 // RESEND: the same person under a NEW link at the revision the admin screen read; the old link stops granting (the pointer moves).
 // The reply carries the email and name for THAT response only (the admin's portal sends the email itself).
-async function resendOwnerInvite(deps, { brandId, expectedSeq }) {
+// G6 S5a «Corregir correo»: an optional email re-addresses the invite — validated exactly as at creation; the new invite node
+// carries it and the roster pointer + its email key move to it in the SAME roster transaction (register_owner_invite), so the old
+// link and the old address stop granting together. Absent ⇒ the address on record, as before.
+async function resendOwnerInvite(deps, { brandId, expectedSeq, email }) {
   const { db } = deps;
   if (!F1.isBrandId(brandId)) return fail('bad_brand');
+  if (email !== undefined && ownerInputErrors({ name: 'x', email }).includes('bad_email')) return fail('bad_email');
   let roster; let inv = null;
   try {
     if (!isObj(await val(db, `brands/${brandId}`))) return fail('not_found');
@@ -170,7 +174,7 @@ async function resendOwnerInvite(deps, { brandId, expectedSeq }) {
   } catch (_) { return fail('unavailable'); }
   if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return fail('not_found');
   if (inv.state === 'consumed' || inv.state === 'consuming') return fail(`not_reissuable:${inv.state}`);
-  const r = await createOwnerInvite(deps, { brandId, email: inv.email, name: inv.name, expectedSeq });
+  const r = await createOwnerInvite(deps, { brandId, email: email !== undefined ? email : inv.email, name: inv.name, expectedSeq });
   return r.ok ? { ...r, name: normName(inv.name) } : (r.code === 'roster_not_empty' ? fail('already_accepted') : r);
 }
 

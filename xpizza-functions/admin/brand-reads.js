@@ -8,8 +8,12 @@
 //           branches.staged / .member = the brand record's own words (a new brand's first branch is `staged` while still a draft)
 //           | { brand_id, invalid: true }                            (a record the brand validator refuses: listed, never interpreted)
 //     `owners` is a COUNT (rule 20). No readiness here: the summary arrives with the activation evaluator (S5).
-//   adminGetBrand({ brand_id })  → 200 { brand, branches, team } | 404 not_found | 409 brand_invalid | 409 brand_too_large
+//   adminGetBrand({ brand_id })  → 200 { brand, branches, team, last_change? } | 404 not_found | 409 brand_invalid | 409 brand_too_large
 //     brand    { brand_id, name, chip, activation_state, ever_activated, generation }
+//     last_change { kind, at } — the newest COMMITTED Sherpa-admin operation that CHANGED the restaurant («Creado por Sherpa ·
+//              fecha», portal G6-b frame 7): kind ∈ admin/change-kinds.js CHANGE_KINDS (a sent mark or a plain resend of the
+//              owner's invitation is audited and does NOT move it; a resend that corrects the address does), at = its time. Never who: no uid, no name, no email. ABSENT when no admin
+//              change was ever recorded for the brand (absent = «not yet», never null-as-data).
 //     branches [{ rid, lifecycle: 'draft', name, is_founding, draft_token, config }
 //               | { rid, lifecycle: 'staged' | 'inactive' | 'active', name, is_founding, identity_version, location, off_since, config }
 //               | { rid, lifecycle: 'retired', name }]                 sorted by rid
@@ -40,6 +44,7 @@ const { locationOf } = require('../portal/branch-read-model');
 const { readPlatformSource } = require('../platform-config/source');
 const { driftState, readProjection } = require('../platform-config/drift');
 const { exactBody, reply } = require('./endpoint');
+const AUDIT = require('./audit');
 
 const PAGE = 50;
 const CAP = 100;   // op-id mappings (branch records) of ONE brand either read will work through
@@ -154,7 +159,8 @@ async function getBrandCore({ db, fs }, { brandId }) {
   const drafts = await draftsOfBrand(db, brandId, { maps: m.maps, skip: (rid) => rec.locations[rid] === 'member' || rec.locations[rid] === 'retired' });
   const draftRids = new Set(drafts.map((d) => d.rid));
   const staged = by(rec, 'staged').filter((rid) => !draftRids.has(rid));
-  const f = { head: headOf(brandId, rec, staged.length), drafts, staged, members: by(rec, 'member'), retired: by(rec, 'retired') };
+  const last = await AUDIT.lastRestaurantChange(db, 'brand', brandId);   // the audit's own index: one leaf, no month scan
+  const f = { head: headOf(brandId, rec, staged.length), last, drafts, staged, members: by(rec, 'member'), retired: by(rec, 'retired') };
   const branches = [];
   // «Primera sucursal · siempre incluida»: the brand record's own founding_rid — present only until the brand's first activation
   // (brands/brand-model.js). Never creation order, never the position in this list.
@@ -178,7 +184,7 @@ async function getBrandCore({ db, fs }, { brandId }) {
   for (const m of Object.values(isObj(roster) && isObj(roster.managers) ? roster.managers : {})) for (const uid of people(m)) managers.add(uid);
   const owners = people(isObj(roster) ? roster.owners : null);
   const owner_invite = await ownerInviteOf(db, brandId, roster);
-  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {}), team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
+  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {}), ...(f.last ? { last_change: { kind: f.last.kind, at: f.last.at } } : {}), team: { owners: owners.length, managers: managers.size, people: new Set([...owners, ...managers]).size } });
 }
 
 const ENDPOINTS = Object.freeze({

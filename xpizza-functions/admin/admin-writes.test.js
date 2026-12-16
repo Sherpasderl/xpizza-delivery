@@ -8,6 +8,7 @@
 // real SDK in test/admin-writes.emulator.test.js; here a shim gives the in-memory handle the same three query calls.
 // Run: node admin/admin-writes.test.js
 const assert = require('assert');
+const { readyReaders } = require('../test/_ready-readers');   // G6 S5a: setup activations of cells that are not about readiness
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
 const { makeDb: makeFs } = require('../catalog/firestore-fake');
 const S = require('../branches/branch-store');
@@ -861,7 +862,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await w.db.ref(`restaurants/${zeta}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_marca').set({ published: true });
     await require('../test/_pricing-live').live(w.db);   // B5: after the pricing migration — the activation flag is set (the real writer)
-    const act = await S.activateBrand(w.db, { brandId: 'tb_marca', open: [zeta], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_marca') });
+    const act = await S.activateBrand(w.db, { brandId: 'tb_marca', open: [zeta], now: ++T, clock: () => T, readers: readyReaders(portalReaders(w.db, 'tb_marca')) });
     assert.strictEqual(act.ok, true, `🔴 ${L}: the first activation of a brand carrying the marker SUCCEEDS (the marker is removed in the activation's own write): ${JSON.stringify(act)}`);
     assert.deepStrictEqual([w.db.get('brands/tb_marca/founding_rid'), (await marks()).map((m) => m[2])], [null, [false, false]], `🔴 ${L}: gone at the first activation`);
     // the owner's read-only count (brands-admin status): a brand the PRE-S2 writer created (the real one, from git) is off and unmarked
@@ -904,7 +905,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await w.db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_alfa').set({ published: true });
     await require('../test/_pricing-live').live(w.db);   // B5: after the pricing migration — the activation flag is set (the real writer)
-    must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_alfa') }), 'activate');
+    must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: readyReaders(portalReaders(w.db, 'tb_alfa')) }), 'activate');
     assert.strictEqual(await require('../portal/projection-publish').publishAfterCommit({ db: w.db, now: () => T }, 'tb_alfa', rid), 'published', 'setup — the activation is projected (the CLI\'s publish step)');
     const v = w.db.get(`restaurants/${rid}/identity/version`);
     const pub = () => JSON.stringify(w.db.get('public/brands/tb_alfa'));
@@ -1711,7 +1712,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     const PATHS = ['brands', 'restaurants', 'branch_op_ids', 'rid_reservations', 'id_claims', 'admin_ops', 'dispatcher_alerts'];
     const snapOf = (db) => JSON.stringify(PATHS.map((x) => db.get(x)));
     const ready = async (db, brandId, rid) => { await owner(db, brandId, 'ownerDK'); await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T }); await db.ref(`menus/${brandId}`).set({ published: true }); await require('../test/_pricing-live').live(db); };   // B5: the activation flag is set (the real writer)
-    const on = async (db, brandId) => { const rid = await firstStaged(db, brandId, 'Marca'); await ready(db, brandId, rid); must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), 'setup — on'); return rid; };
+    const on = async (db, brandId) => { const rid = await firstStaged(db, brandId, 'Marca'); await ready(db, brandId, rid); must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: readyReaders(portalReaders(db, brandId)) }), 'setup — on'); return rid; };
     const B = 'tb_dk';
     // each: a fresh world prepared by the real writers, and the ONE call under test (its clock injected)
     const KINDS = {
@@ -1727,7 +1728,7 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
         must(await BS.applySeedLegacy(db, must(BS.planSeedLegacy({ rid: B, identity: pre, existing: null, nowMs: ++T }), 'seed plan')), 'seed'); await ensureSeeded(db);
         return (clock) => S.enrichLegacyIdentity(db, { rid: B, input: { location_name: 'Casa', prep_default_min: 20 }, expectedVersion: 4, now: ++T, clock });
       },
-      activate_brand: async (db) => { const rid = await firstStaged(db, B, 'Marca'); await ready(db, B, rid); return (clock) => S.activateBrand(db, { brandId: B, open: [rid], now: ++T, clock, readers: portalReaders(db, B) }); },
+      activate_brand: async (db) => { const rid = await firstStaged(db, B, 'Marca'); await ready(db, B, rid); return (clock) => S.activateBrand(db, { brandId: B, open: [rid], now: ++T, clock, readers: readyReaders(portalReaders(db, B)) }); },
       deactivate_brand: async (db) => { await on(db, B); return (clock) => S.deactivateBrand(db, { brandId: B, now: ++T, clock }); },
       activate: async (db) => {
         await on(db, B); const rid = await secondDraft(db, B);

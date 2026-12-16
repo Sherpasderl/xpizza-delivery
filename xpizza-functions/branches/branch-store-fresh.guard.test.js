@@ -17,7 +17,7 @@ const WRITES = [/\btxn\(db,/, /\bremoveOwned\(db,/, /\bremoveIfSame\(db,/, /\bCL
 const FRESH = /^\s*if \(!\(await (fresh\(db, op, callId, clk(, [^()]*(\{[^()]*\})?[^()]*)?\)|guard\(\))\)\) return\b/;
 const GUARD_DEF = 'const guard = () => fresh(db, op, callId, clk);';
 // every awaited callee inside STEPS — the lock's own fenced transactions, readers, the writers above, and the steps' closures
-const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'activationReadiness', 'renamed'];
+const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'READY.branchFacts', 'READY.evaluateReadiness', 'liveOrders', 'renamed'];
 const LOCK = ['fresh', 'guard', 'fail', 'finish'];
 const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref'];
 const CLOSURES = ['claim', 'undoCreate', 'refuse'];

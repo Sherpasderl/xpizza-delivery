@@ -126,4 +126,4 @@ async function publishFirstMenu({ fs, rtdb, loc, catalogId, uid }) {
   return p.body;
 }
 
-module.exports = { formlessWorld, founderWorld, emptyWorld, publishFirstMenu, BRAND, LOC, OWNER, clone, quiet };
+module.exports = { handleOf, formlessWorld, founderWorld, emptyWorld, publishFirstMenu, BRAND, LOC, OWNER, clone, quiet };

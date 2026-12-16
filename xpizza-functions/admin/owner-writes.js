@@ -22,9 +22,11 @@
 //     read-only prepare step — the first candidate no brand or branch holds; a retry of the same op keeps the id its receipt names.
 //     `invite.invite_id` appears in THIS response only (the admin's portal builds the sign-in link and sends the email itself, as
 //     the team screen does); it is never stored outside the invite node and the roster pointer. null once the owner has accepted.
-//   adminResendOwnerInvite({ brand_id, invite_rev })
+//   adminResendOwnerInvite({ brand_id, invite_rev, email? })
 //     → 200 { ok, brand_id, invite: { invite_id, invite_rev }, owner: { name, email } }   (the email in this response only)
-//       404 not_found · 409 stale | already_accepted | invite_in_progress
+//       404 not_found · 409 stale | already_accepted | invite_in_progress · 400 { field: 'email' } (an address creation would refuse)
+//     `email` (optional, «Corregir correo»): the new invite goes to THIS address — same validation as creation, same revision
+//     check; the old link and the old address stop granting in the same roster write. Absent ⇒ exactly a plain resend.
 //   adminMarkOwnerInviteSent({ brand_id, invite_rev, ok })
 //     → 200 { ok, brand_id, invite_rev } · 404 not_found · 409 stale | already_accepted
 //   outcome = 'committed' — a create publishes nothing (a draft-only brand has no public projection; adminMaterialize publishes).
@@ -50,6 +52,7 @@ const { writesEnabled } = require('../access/writes-flag');
 const { RID_RE } = require('../platform-config/source');
 const { isBrandId } = require('../brands/brand-model');
 const { exactBody } = require('./endpoint');
+const { OWNER_EMAIL_FIELD } = require('./change-kinds');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const OP_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -204,10 +207,12 @@ async function createCore(ctx, a) {
 const brandArg = (body) => typeof body.brand_id === 'string' && isBrandId(body.brand_id) && RID_RE.test(body.brand_id);
 const revArg = (body) => Number.isSafeInteger(body.invite_rev) && body.invite_rev >= 1;
 function parseResend(body) {
-  if (!exactBody(body, ['brand_id', 'invite_rev'])) return { ok: false };
+  if (!exactBody(body, ['brand_id', 'invite_rev'], ['email'])) return { ok: false };
   if (!brandArg(body)) return { ok: false, field: 'brand_id' };
   if (!revArg(body)) return { ok: false, field: 'invite_rev' };
-  return { ok: true, args: { brandId: body.brand_id, rev: body.invite_rev } };
+  if (!Object.prototype.hasOwnProperty.call(body, 'email')) return { ok: true, args: { brandId: body.brand_id, rev: body.invite_rev } };
+  if (typeof body.email !== 'string' || I.ownerInputErrors({ name: 'x', email: body.email }).includes('bad_email')) return { ok: false, field: 'email' };   // creation's own check
+  return { ok: true, args: { brandId: body.brand_id, rev: body.invite_rev, email: body.email } };
 }
 function parseSent(body) {
   if (!exactBody(body, ['brand_id', 'invite_rev', 'ok'])) return { ok: false };
@@ -224,9 +229,9 @@ const inviteRefusal = (code) => (code === 'audit_voided' ? VOIDED()
           : null);
 const outage = (code) => { const e = new Error('owner_invite'); e.code = typeof code === 'string' && CODE_RE.test(code) ? code : 'unavailable'; return e; };
 
-async function resendCore(ctx, { brandId, rev }) {
+async function resendCore(ctx, { brandId, rev, email }) {
   if (!(await writesEnabled(ctx.db))) return refuse(409, 'writes_disabled');
-  const r = await I.resendOwnerInvite({ db: ctx.db, now: ctx.now, randomToken: ctx.randomToken || defaultToken, proof: AUDIT.proofFor(ctx.audit.key, ctx.audit.month) }, { brandId, expectedSeq: rev });
+  const r = await I.resendOwnerInvite({ db: ctx.db, now: ctx.now, randomToken: ctx.randomToken || defaultToken, proof: AUDIT.proofFor(ctx.audit.key, ctx.audit.month) }, { brandId, expectedSeq: rev, ...(email !== undefined ? { email } : {}) });
   if (r.ok !== true) { const out = inviteRefusal(r.code); if (out) return out; throw outage(r.code); }
   return { status: 200, body: { ok: true, brand_id: brandId, invite: { invite_id: r.inviteId, invite_rev: r.invite_rev }, owner: { name: r.name, email: r.email } }, audit: { committed: true, priorRev: rev, newRev: r.invite_rev } };
 }
@@ -242,7 +247,7 @@ async function sentCore(ctx, { brandId, rev, sent }) {
 // ── the audit specs: ids, field NAMES and revision numbers only ───────────────────────────────────────────────────────────────
 const invitePresent = async (ctx, { brandId }) => isObj(await val(ctx.db, `brand_members/${brandId}/owner_invite`));
 const inviteAudit = { store: 'rtdb', target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ brandId }) => `brand_members/${brandId}`, present: invitePresent,
-  summary: ({ rev }) => ({ fields: ['owner_invite'], expected_version: rev }) };
+  summary: ({ rev, email }) => ({ fields: email !== undefined ? [OWNER_EMAIL_FIELD, 'owner_invite'] : ['owner_invite'], expected_version: rev }) };   // the field NAME only, never the address
 const ENDPOINTS = {
   adminCreateBrand: { name: 'adminCreateBrand', kind: 'write', parse: parseCreate, prepare: prepareCreate, core: createCore,
     audit: { store: 'rtdb', fenceAbsent: true, markSettled: true, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),

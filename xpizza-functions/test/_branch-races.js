@@ -28,7 +28,17 @@ const LOC = { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' };
 const NOW = 1_800_000_000_000;
 const LATER = NOW + S.LEASE_MS + 1000;   // past any lease taken at NOW
 const input = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
-const team = { teamCount: async () => 1 };
+const team = require('./_ready-readers').readyReaders();   // G6 S5a: these cells are the RACES; the readiness rule is admin/admin-activate.test.js
+// G6 S5a: a brand activation exists only from OFF and opens at least one branch. A brand that WAS on and is off again, as its
+// deactivation leaves it: off + ever_activated, its one branch still a member and active (with a handheld that reported)
+async function offBrand(db, brandId, rid, name) {
+  await db.ref(`brands/${brandId}`).set({ name, active: true, locations: { [rid]: 'member' }, activation: { state: 'off', since: 1 }, ever_activated: true, projection_gen: 1 });
+  await db.ref(`restaurants/${rid}/identity`).set({ name, brand_id: brandId, location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20, hub_lat: 15.6,
+    hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 1 });
+  await db.ref(`restaurants/${rid}/handhelds/h1`).set({ revoked: false, last_seen: 5 });
+  await db.ref(`menus/${brandId}`).set({ v: 1 });
+  await require('./_pricing-live').live(db);
+}
 const reader = (db) => async (p) => (await db.ref(p).once('value')).val();
 const lockRec = async (read, brandId, rid) => (await read(`brand_ops/${brandId}`)) || (rid ? await read(`branch_ops/${rid}`) : null);
 const lockTxn = (brandId, rid) => (m, p) => m === 'transaction' && (p === `brand_ops/${brandId}` || p === `branch_ops/${rid}`);
@@ -148,9 +158,7 @@ const SCENARIOS = [
   ['r1 F4: a stale activateBrand never re-activates a branch deactivated concurrently', async (db) => {
     const read = reader(db);
     const rid = 'rc_five_centro';
-    await db.ref('brands/rc_five').set({ name: 'Cinco', active: true, locations: { [rid]: 'member' }, activation: { state: 'on', since: 1 }, projection_gen: 1 });
-    await db.ref(`restaurants/${rid}/identity`).set({ name: 'Cinco', brand_id: 'rc_five', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20, hub_lat: 15.6,
-      hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 1 });
+    await offBrand(db, 'rc_five', rid, 'Cinco');   // G6 S5a: was a brand already ON — the activation now starts from off
     const g = gated(db);
     const atBrand = g.pause('transaction', 'brands/rc_five');
     const A = S.activateBrand(g.db, { brandId: 'rc_five', open: [rid], now: NOW, readers: team });   // observed v1 active, then…
@@ -252,7 +260,11 @@ const SCENARIOS = [
     const atBrand = g.pause('transaction', 'brands/rc_eight');
     const D = S.deleteBranchDraft(g.db, { rid, brandId: 'rc_eight', now: NOW, callId: 'cD' });   // about to remove the brand…
     await atBrand.reached;
-    await S.activateBrand(db, { brandId: 'rc_eight', open: [], now: NOW + 1, readers: team });   // …while the brand is switched on
+    // …while an activation is tried. G6 S5a: a brand whose only branch is a draft can no longer be switched on (was: on with nothing
+    // open) — the attempt is refused and writes nothing, and the removal ends as below either way
+    const act = await S.activateBrand(db, { brandId: 'rc_eight', open: [rid], now: NOW + 1, readers: team });
+    assert.strictEqual(act.ok, false, `RACE-R2-3 a draft-only brand is never switched on (${JSON.stringify(act)})`);
+    assert.notStrictEqual(((await read('brands/rc_eight')) || { activation: {} }).activation.state, 'on', 'RACE-R2-3 the brand is not on');
     atBrand.release();
     await D;
     await S.resumeBranchOp(db, { rid, brandId: 'rc_eight', now: LATER, callId: 'cR' });
@@ -385,10 +397,10 @@ const SCENARIOS = [
 
   ['r3 2: deactivateBrand and an in-flight activation never interleave', async (db) => {
     const read = reader(db);
-    await db.ref('brands/rc_twelve').set({ name: 'Doce', active: true, locations: { rc_twelve_c: 'member' }, activation: { state: 'on', since: 1 }, projection_gen: 1 });
+    await offBrand(db, 'rc_twelve', 'rc_twelve_c', 'Doce');   // G6 S5a: was a brand already ON with open: [] — an activation now starts from off and opens its branch
     const g = gated(db);
     const atBrand = g.pause('transaction', 'brands/rc_twelve');
-    const A = S.activateBrand(g.db, { brandId: 'rc_twelve', open: [], now: NOW, readers: team, callId: 'cA' });
+    const A = S.activateBrand(g.db, { brandId: 'rc_twelve', open: ['rc_twelve_c'], now: NOW, readers: team, callId: 'cA' });
     await atBrand.reached;
     const d = await S.deactivateBrand(db, { brandId: 'rc_twelve', now: NOW + 1 });
     atBrand.release();
@@ -400,10 +412,10 @@ const SCENARIOS = [
 
   ['r3 2b: a stale activation never undoes a later deactivation', async (db) => {
     const read = reader(db);
-    await db.ref('brands/rc_thirteen').set({ name: 'Trece', active: true, locations: { rc_thirteen_c: 'member' }, activation: { state: 'off', since: 1 }, projection_gen: 1 });
+    await offBrand(db, 'rc_thirteen', 'rc_thirteen_c', 'Trece');   // G6 S5a: the off brand now has its real branch (open is never empty)
     const g = gated(db);
     const atBrand = g.pause('transaction', 'brands/rc_thirteen');
-    const A = S.activateBrand(g.db, { brandId: 'rc_thirteen', open: [], now: NOW, readers: team, callId: 'cA' });   // planned, then stalls…
+    const A = S.activateBrand(g.db, { brandId: 'rc_thirteen', open: ['rc_thirteen_c'], now: NOW, readers: team, callId: 'cA' });   // planned, then stalls…
     await atBrand.reached;
     const b = await S.resumeBranchOp(db, { brandId: 'rc_thirteen', now: LATER, callId: 'cB' });   // …B finishes the activation
     assert.strictEqual(b.ok, true, `RACE-R3-2B premise: the resumer finishes the activation (${JSON.stringify(b)})`);
@@ -417,7 +429,10 @@ const SCENARIOS = [
   ['r3 3: deleting a draft the brand LISTS never leaves a dangling listing', async (db) => {
     const read = reader(db);
     const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_fourteen', brandName: 'Catorce', input: input('rc_fourteen', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });
-    assert.strictEqual((await S.activateBrand(db, { brandId: 'rc_fourteen', open: [], now: NOW + 1, readers: team })).ok, true, 'RACE-R3-3 premise: the brand is on');
+    // G6 S5a: no writer switches a draft-only brand on any more (open is never empty, and a draft is not openable) …
+    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'rc_fourteen', open: [], now: NOW + 1, readers: team }), { ok: false, error: 'open_required' }, 'RACE-R3-3 an empty open is refused');
+    // … so the state «an ON brand lists a draft» is written here by hand: the refusal below stays as the fence for it
+    await db.ref('brands/rc_fourteen/activation').set({ state: 'on', since: NOW + 1 });
     const d = await S.deleteBranchDraft(db, { rid, brandId: 'rc_fourteen', now: NOW + 2 });
     assert.deepStrictEqual(await listedAreBacked(read, 'rc_fourteen'), [], `RACE-R3-3 the on brand lists a branch with neither draft nor identity (${JSON.stringify(d)})`);
     assert.deepStrictEqual(d, { ok: false, error: 'brand_lists_draft' }, 'RACE-R3-3 a listed draft of an on brand is refused');

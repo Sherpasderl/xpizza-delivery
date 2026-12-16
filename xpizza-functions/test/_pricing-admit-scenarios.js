@@ -29,7 +29,7 @@ const NOW = 1_800_000_000_000;
 const LATER = NOW + S.LEASE_MS + 1000;   // past any lease taken at NOW
 const NINE_MIN = 9 * 60 * 1000;
 const input = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
-const readers = { teamCount: async () => 1 };
+const readers = require('./_ready-readers').readyReaders();   // G6 S5a: these cells are the GATE's; the readiness rule is admin/admin-activate.test.js
 const FIRST = 'stamped-by-the-first-admission';
 const NOT_LIVE = { ok: false, error: 'pricing_meta_not_live', retryable: true };
 const quiet = async (f) => { const w = console.warn, e = console.error; const seen = []; console.warn = (...a) => seen.push(['warn', ...a]); console.error = (...a) => seen.push(['error', ...a]);
@@ -93,7 +93,11 @@ const SCENARIOS = [
       assert.deepStrictEqual([await w.effects(), await w.lock()], [before, null], `🔴 ADMIT-R1-REFUSED: node ${JSON.stringify(bad)} ⇒ nothing written`);
       assert.deepStrictEqual(await w.node(), bad === true ? true : bad, `🔴 ADMIT-R1-REFUSED: node ${JSON.stringify(bad)} ⇒ a refused admit changes nothing (no floor stamped)`);
     }
-    assert.deepStrictEqual(await q(() => S.activateBrand(db, { brandId: 'pa_r1', open: [], now: NOW, callId: 'c3', readers })), NOT_LIVE, '🔴 ADMIT-R1-REFUSED: a brand activation is gated the same way');
+    // G6 S5a: a brand activation exists only from OFF and opens at least one branch — so «gated the same way» is shown on a brand that is off
+    const wb = await world(db, 'pa_r1b', { brandOn: false, live: false });
+    const beforeB = await wb.effects();
+    assert.deepStrictEqual(await q(() => S.activateBrand(db, { brandId: 'pa_r1b', open: [wb.rid], now: NOW, callId: 'c3', readers })), NOT_LIVE, '🔴 ADMIT-R1-REFUSED: a brand activation is gated the same way');
+    assert.deepStrictEqual([await wb.effects(), await wb.lock()], [beforeB, null], '🔴 ADMIT-R1-REFUSED: and writes nothing');
   }],
 
   ['R2: admitted (stamp written), paused before the effect write, revoked in the pause → the revoke reports the floor (rollback refused); the op completes', async (db) => {

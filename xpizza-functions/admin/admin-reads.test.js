@@ -9,6 +9,7 @@
 // Run: node admin/admin-reads.test.js
 const { draftTokenOf } = require('../test/_draft-token');
 const assert = require('assert');
+const { readyReaders } = require('../test/_ready-readers');   // G6 S5a: setup activations of cells that are not about readiness
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
 const { makeDb: makeFs } = require('../catalog/firestore-fake');
 const S = require('../branches/branch-store');
@@ -73,7 +74,7 @@ async function activate(db, brandId, rid) {
   await db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });   // a paired, online tablet
   await db.ref(`menus/${brandId}`).set({ published: true });                                  // a published menu
   await require('../test/_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
-  must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: portalReaders(db, brandId) }), `activate ${brandId}`);
+  must(await S.activateBrand(db, { brandId, open: [rid], now: ++T, clock: () => T, readers: readyReaders(portalReaders(db, brandId)) }), `activate ${brandId}`);
 }
 const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009', hours: H7, prep_default_min: 20, hub_lat: 15.5, hub_lng: -88.0, address_line: 'Calle 9',
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 4 };
@@ -167,7 +168,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     assert.deepStrictEqual(view(by.tb_alfa), ['Alfa', 'draft', 'off', false, { total: 1, staged: 1, member: 0 }, 0], `🔴 ${L}: a draft-only brand is «draft» although its record lists the branch as staged`);
     assert.deepStrictEqual(view(by.tb_beta), ['Beta', 'pending', 'off', false, { total: 1, staged: 1, member: 0 }, 0], `🔴 ${L}: materialized with NO owner yet is «pending» (frames 8–9)`);
     assert.deepStrictEqual(view(by.tb_gama), ['Gama', 'pending', 'off', false, { total: 1, staged: 1, member: 0 }, 1], `🔴 ${L}: materialized + owner`);
-    assert.deepStrictEqual(view(by.tb_delta), ['Delta', 'active', 'on', false, { total: 1, staged: 0, member: 1 }, 1], `🔴 ${L}: activated`);
+    assert.deepStrictEqual(view(by.tb_delta), ['Delta', 'active', 'on', true, { total: 1, staged: 0, member: 1 }, 1], `🔴 ${L}: activated (G6 S5a: the activation itself writes ever_activated)`);
     assert.deepStrictEqual(view(by.tb_fund), ['Fundadora', 'active', 'legacy', false, { total: 1, staged: 0, member: 1 }, 0], `🔴 ${L}: a founder shows active and counts as ONE branch (it has no op-id mapping)`);
     for (const b of r.body.brands) { assert.deepStrictEqual(uniq(keysDeep(b)), ROW_KEYS, `🔴 ${L}: ${b.brand_id} row keys`); assert.ok(Number.isInteger(b.generation) && b.generation >= 0, `🔴 ${L}: generation`); }
     assert.strictEqual(by.tb_delta.generation, db.get('brands/tb_delta/projection_gen'), `🔴 ${L}: generation is the brand's projection_gen`);
@@ -317,7 +318,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     await manager(db, 'tb_gama', 'ownerAA', 'mgr001', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'mgr002', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'ownerAA', [centro]);
     const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
     assert.strictEqual(r.status, 200, `🔴 ${L}: ${JSON.stringify(r.body)}`);
-    assert.deepStrictEqual(r.body.brand, { brand_id: 'tb_gama', name: 'Gama', chip: 'active', activation_state: 'on', ever_activated: false, generation: db.get('brands/tb_gama/projection_gen') }, `🔴 ${L}: brand`);
+    assert.deepStrictEqual(r.body.brand, { brand_id: 'tb_gama', name: 'Gama', chip: 'active', activation_state: 'on', ever_activated: true, generation: db.get('brands/tb_gama/projection_gen') }, `🔴 ${L}: brand`);
     assert.deepStrictEqual(r.body.team, { owners: 1, managers: 3, people: 3 }, `🔴 ${L}: team counts — the owner also manages a branch and is ONE person`);
     const rows = Object.fromEntries(r.body.branches.map((b) => [b.rid, b]));
     assert.deepStrictEqual(r.body.branches.map((b) => b.rid), [centro, norte, sur].sort(), `🔴 ${L}: sorted by rid`);
@@ -328,7 +329,7 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     assert.deepStrictEqual([D.lifecycle, D.name, D.draft_token], ['draft', 'Sur', require('../branches/branch-ops').draftToken(db.get(`restaurants/${sur}/draft`))], `🔴 ${L}: the draft carries its token`);
     assert.deepStrictEqual(uniq(keysDeep(D)), uniq(['rid', 'lifecycle', 'name', 'draft_token', 'is_founding', ...CONFIG_KEYS]), `🔴 ${L}: a draft row's keys`);
     for (const b of [C, N]) assert.deepStrictEqual(uniq(keysDeep(b)), uniq(['rid', 'lifecycle', 'name', 'identity_version', 'off_since', 'is_founding', ...LOC_KEYS, ...CONFIG_KEYS]), `🔴 ${L}: ${b.rid} row keys (no live-order count: the writes refuse branch_has_live_orders themselves)`);
-    assert.deepStrictEqual(uniq(Object.keys(r.body)), ['branches', 'brand', 'team'], `🔴 ${L}: no owner_invite / rewards / last_change key yet — absent, not null`);
+    assert.deepStrictEqual(uniq(Object.keys(r.body)), ['branches', 'brand', 'team'], `🔴 ${L}: no owner_invite / rewards key yet, and no last_change on a brand no admin endpoint ever changed — absent, not null`);
     const flat = JSON.stringify(r.body);
     for (const leak of ['Dueña Uno', 'ownerAA', 'mgr001', '@tb.example', '+50499990000']) assert.ok(!flat.includes(leak), `🔴 ${L}: no person, contact or phone («${leak}»)`);
   });

@@ -13,7 +13,7 @@ const ID = /^[a-z0-9_]{1,40}$/;
 const STATES = new Set(['legacy', 'off', 'on']);
 const LOCATION_STATES = ['member', 'retired', 'staged'];
 const LOC_STATES = new Set(LOCATION_STATES);
-const BRAND_KEYS = ['activation', 'active', 'audit_keys', 'founding_rid', 'locations', 'name', 'projection_gen'];   // audit_keys (G6 S3): server-internal — the Sherpa-admin audit's proofs / voids of the writes to this record (admin/audit.js)
+const BRAND_KEYS = ['activation', 'active', 'audit_keys', 'ever_activated', 'founding_rid', 'locations', 'name', 'projection_gen'];   // audit_keys (G6 S3): server-internal — the Sherpa-admin audit's proofs / voids of the writes to this record (admin/audit.js)
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -41,6 +41,14 @@ function validateBrand(brandId, rec, prev) {
     if (is !== undefined && is !== was) e.push('founding_rid is written once, at creation');
     if (is === undefined && was !== undefined && !(isObj(rec.activation) && rec.activation.state === 'on')) e.push('founding_rid is removed only by the first activation');
   }
+  // ever_activated (G6 S5a, plan r0 D-7): written `true` by the brand's FIRST activation, in the write that turns it on; never unset.
+  // Absent = never activated. (A legacy brand has none: it was never activated through the op — its cutover is O3.)
+  if (isObj(rec) && own(rec, 'ever_activated')) {
+    if (rec.ever_activated !== true) e.push('ever_activated is true or absent');
+    if (isObj(rec.activation) && rec.activation.state === 'legacy') e.push('ever_activated is written by an activation, never on a legacy brand');
+    if (own(rec, 'founding_rid')) e.push('founding_rid lives only while the brand has never been activated');
+  }
+  if (prev !== undefined && isObj(rec) && isObj(prev) && prev.ever_activated === true && rec.ever_activated !== true) e.push('ever_activated is never unset');
   if (!isBrandId(brandId)) e.push(`bad brand id ${JSON.stringify(brandId)}`);
   if (!isObj(rec)) return res(e.concat('brand record is not an object'));
   const extra = Object.keys(rec).filter((k) => !BRAND_KEYS.includes(k));
