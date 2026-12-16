@@ -142,7 +142,8 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     const dev = (await D.pairDevice(hdeps(), { uid: OWNER, token: {} }, { rid: 'marca_s_centro', label: 'Equipo 1' })).uid;
     await D.heartbeat(hdeps(), { uid: dev, token: { handheld: true, rid: 'marca_s_centro' } }, { rid: 'marca_s_centro' });
     let row = (await e1Of(OWNER)).branches.find((r) => r.rid === 'marca_s_centro');
-    assert.deepStrictEqual([row.lifecycle, row.readiness], ['staged', { unmet: [] }], 'E1: staged and ready');
+    // the brand is still OFF here: the row has every fact of its own and names the one thing missing, the brand
+    assert.deepStrictEqual([row.lifecycle, row.readiness], ['staged', { unmet: ['brand_not_on'] }], 'E1: staged, ready but for the brand being off');
     const v0 = row.version;
     const act = await S.activateBrand(db, { brandId: 'marca_s', open: ['marca_s_centro'], now: Date.now(), readers: readyReaders(portalReaders(db, 'marca_s', require('firebase-admin/firestore').getFirestore())) });
     assert.deepStrictEqual(act, { ok: true, opened: ['marca_s_centro'] }, `Sherpa takes the brand off → on, opening its first branch (${JSON.stringify(act)})`);
