@@ -108,7 +108,8 @@ async function republish(w, brandId, rid) {
     assert.deepStrictEqual([p.body.ready, unmetOf(p.body.branches[0].items)], [false, ['routing:routing_not_ready']], `🔴 ${L}: the one unmet item — ${JSON.stringify(p.body)}`);
     const before = stateOf(w, b, [c.rid]);
     const a = await activate(w, b, [c.rid]);
-    assert.deepStrictEqual([a.status, a.body.error, unmetOf(a.body.branches[0].items)], [409, 'not_ready', ['routing:routing_not_ready']], `🔴 ${L}: refused by the writer — ${JSON.stringify(a.body)}`);
+    assert.deepStrictEqual([a.status, a.body.error], [409, 'not_ready'], `🔴 ${L}: refused by the writer — ${JSON.stringify(a.body)}`);
+    assert.deepStrictEqual(unmetOf(a.body.branches[0].items), ['routing:routing_not_ready'], `🔴 ${L}: the writer names the item`);
     assert.deepStrictEqual(stateOf(w, b, [c.rid]), before, `🔴 ${L}: nothing written`);
     assert.deepStrictEqual(outcomes(w, 'adminActivateBrand'), ['refused:not_ready']);
     // the seam is G1's: the deployed functions and the readers carry no routing reader
@@ -136,6 +137,8 @@ async function republish(w, brandId, rid) {
     // a second activation of an on brand
     const again = await activate(w, b, [rid]);
     assert.deepStrictEqual([again.status, again.body.error], [409, 'brand_already_on'], `🔴 AA-OPEN: an already-on brand`);
+    const pv = await preview(w, b, [rid]);
+    assert.deepStrictEqual([pv.status, pv.body], [409, { error: 'brand_already_on' }], `🔴 AA-OPEN: the preview of an already-on brand says so (never a readiness list)`);
   });
 
   await cell('AA-RECHECK: preview green, then one fact changes before the commit ⇒ not_ready from the writer — nothing written', async (L) => {
@@ -147,7 +150,8 @@ async function republish(w, brandId, rid) {
     await D.revokeDevice({ db: w.db, resolveBrand, HttpsError, now: () => w.tick(), adminAuth: { updateUser: async () => ({}), revokeRefreshTokens: async () => ({}) } }, { uid: 'ownerN1', token: {} }, { rid, uid: hh });
     const before = stateOf(w, b, [rid]);
     const a = await activate(w, b, [rid]);
-    assert.deepStrictEqual([a.status, a.body.error, unmetOf(a.body.branches[0].items)], [409, 'not_ready', ['handheld:no_handheld_online']], `🔴 ${L}: the writer's own evaluation — ${JSON.stringify(a.body)}`);
+    assert.deepStrictEqual([a.status, a.body.error], [409, 'not_ready'], `🔴 ${L}: the writer's own evaluation — ${JSON.stringify(a.body)}`);
+    assert.deepStrictEqual(unmetOf(a.body.branches[0].items), ['handheld:no_handheld_online'], `🔴 ${L}: the writer names the item`);
     assert.deepStrictEqual(stateOf(w, b, [rid]), before, `🔴 ${L}: nothing written`);
     assert.deepStrictEqual(outcomes(w, 'adminActivateBrand'), ['refused:not_ready']);
   });

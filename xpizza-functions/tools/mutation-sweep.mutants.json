@@ -21287,8 +21287,8 @@
   "slice": "orch-o1a",
   "id": "o1a-legacy-cutover",
   "label": "T8: activateBrand runs the LEGACY cutover (O3)",
-  "file": "branches/branch-store.js",
-  "from": "  if (isObj(brand.activation) && brand.activation.state === 'legacy') return { ok: false, error: 'legacy_cutover_is_o3' };\n",
+  "file": "branches/readiness.js",
+  "from": "  if (state === 'legacy') return { ok: false, error: 'legacy_cutover_is_o3' };\n",
   "to": "",
   "kills_with": [
    "the legacy cutover is O3"
@@ -21303,10 +21303,10 @@
   "id": "o1a-activate-readiness",
   "label": "T8: activateBrand skips per-branch readiness",
   "file": "branches/branch-store.js",
-  "from": "  if (Object.keys(unmet).length) return { ok: false, error: 'not_ready', extra: Object.keys(gaps).length ? { unmet, identity_gaps: gaps } : { unmet } };\n",
+  "from": "      if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });\n",
   "to": "",
   "kills_with": [
-   "no team reader → fail closed"
+   "no reader → fail closed"
   ],
   "command": [
    "node",
@@ -21833,8 +21833,8 @@
   "id": "o1a-race-cas",
   "label": "F4: activateBrand activates without the observed-version CAS",
   "file": "branches/branch-store.js",
-  "from": "        if (cur.version !== seen) return stop('stale_branch');\n",
-  "to": "",
+  "from": "        if (cur.version !== seen) return stop('stale_branch');\n        if (cur.active === true) return undefined;\n",
+  "to": "        if (cur.active === true) return undefined;\n",
   "kills_with": [
    "RACE-F4-CAS"
   ],
@@ -22031,8 +22031,8 @@
   "id": "o1a-r3-gen-act",
   "label": "r3 #2: activate_brand commits whatever projection_gen it finds (a stale activation undoes a deactivation)",
   "file": "branches/branch-store.js",
-  "from": "      if (g !== plan.gen) {\n        const done",
-  "to": "      if (false) {\n        const done",
+  "from": "        if (g !== plan.gen) return stop('stale_brand');\n        if (on) return stop('brand_already_on');",
+  "to": "        if (false) return stop('brand_already_on');",
   "kills_with": [
    "RACE-R3-2B"
   ],
@@ -22046,7 +22046,7 @@
   "id": "o1a-r3-deact-lock",
   "label": "r3 #2: deactivateBrand bypasses the brand lock",
   "file": "branches/branch-store.js",
-  "from": "  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: {}, at: now }, callId, now, clock, { live: true });",
+  "from": "  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}, at: now }, callId, now, clock, { live: true, proof });",
   "to": "  return STEPS.deactivate_brand(db, { brand_id: brandId, op_id: callId, inputs: {}, at: now, step: 'start' }, callId, clockOf(now, clock), {});",
   "kills_with": [
    "RACE-R3-2"
@@ -57591,8 +57591,8 @@
   "slice": "b5-pricing-pair",
   "label": "a brand activation runs without the admit",
   "file": "branches/branch-store.js",
-  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
-  "to": "    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write",
+  "from": "    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    // inside the FIRST target's transaction",
+  "to": "    // inside the FIRST target's transaction",
   "command": [
    "node",
    "branches/pricing-admit.test.js",
@@ -58638,8 +58638,8 @@
   "slice": "b12b-3",
   "label": "readiness says published with no active version",
   "file": "branches/readiness-readers.js",
-  "from": "  if (activeVersionId == null) return false;",
-  "to": "  if (activeVersionId == null) return true;",
+  "from": "  if (activeVersionId == null) return { published: false, certified: false, generation: null };\n",
+  "to": "  if (activeVersionId == null) return { published: true, certified: false, generation: null };\n",
   "command": [
    "node",
    "catalog/first-menu.test.js"
@@ -58683,7 +58683,7 @@
   "slice": "b12b-3",
   "label": "the command-line activation keeps the old menu default",
   "file": "branches/branches-admin-core.js",
-  "from": "    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};",
+  "from": "    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};",
   "to": "    const readers = {};",
   "command": [
    "node",
@@ -59426,6 +59426,477 @@
   "to": "return true && p.settled !== true ?",
   "kills_with": [
    "the sweep leaves the proof exactly as written"
+  ]
+ },
+ {
+  "id": "b13s5a-01",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the commit does not enforce its own evaluation (a preview that went stale activates)",
+  "file": "branches/branch-store.js",
+  "from": "if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });",
+  "to": "if (false) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });",
+  "kills_with": [
+   "AA-ROUTING: refused by the writer",
+   "AA-RECHECK: the writer's own evaluation"
+  ]
+ },
+ {
+  "id": "b13s5a-02",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the activation closes no excluded branch",
+  "file": "branches/branch-store.js",
+  "from": "for (const rid of toClose) {",
+  "to": "for (const rid of []) {",
+  "kills_with": [
+   "AA-CLOSE: committed"
+  ]
+ },
+ {
+  "id": "b13s5a-03",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the excluded branch is «closed» but left active",
+  "file": "branches/branch-store.js",
+  "from": "const next = { ...cur, active: false, active_changed_at: now, version: cur.version + 1 };\n          return isFirst ? stamped(next, cur, revs) : next;",
+  "to": "const next = { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };\n          return isFirst ? stamped(next, cur, revs) : next;",
+  "kills_with": [
+   "AA-CLOSE: committed"
+  ]
+ },
+ {
+  "id": "b13s5a-04",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the preview / plan does not count an excluded branch's outstanding orders",
+  "file": "branches/readiness.js",
+  "from": "closing.push((await io.liveOrders(rid)).length ? { rid, ...unmet('closing', 'branch_has_live_orders') } : { rid, ...met('closing') });",
+  "to": "closing.push(false ? { rid, ...unmet('closing', 'branch_has_live_orders') } : { rid, ...met('closing') });",
+  "kills_with": [
+   "AA-ORDERS: the preview reports it"
+  ]
+ },
+ {
+  "id": "b13s5a-05",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "an order that arrives after the plan does not stop the close",
+  "file": "branches/branch-store.js",
+  "from": "&& (await liveOrders(db, rid)).length) {",
+  "to": "&& false) {",
+  "kills_with": [
+   "AA-ORDERS: an order that arrived after the plan stops the close"
+  ]
+ },
+ {
+  "id": "b13s5a-06",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "an integrity green for another generation is accepted",
+  "file": "branches/readiness.js",
+  "from": "|| o.generation !== c.generation) return unmet('catalog_integrity', 'integrity_pending');",
+  "to": "|| false) return unmet('catalog_integrity', 'integrity_pending');",
+  "kills_with": [
+   "AA-INTEGRITY: N's green never satisfies N + 1"
+  ]
+ },
+ {
+  "id": "b13s5a-07",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a violation observation is accepted as green",
+  "file": "branches/readiness.js",
+  "from": "if (o.state !== 'ok') return unmet('catalog_integrity', o.state === 'unavailable' ? 'integrity_stale' : 'integrity_red');",
+  "to": "if (o.state === 'unavailable') return unmet('catalog_integrity', 'integrity_stale');",
+  "kills_with": [
+   "AA-INTEGRITY: a violation is red"
+  ]
+ },
+ {
+  "id": "b13s5a-08",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "an old observation never goes stale",
+  "file": "branches/readiness.js",
+  "from": "|| now - o.obs_ms > INTEGRITY_FRESH_MS) return unmet('catalog_integrity', 'integrity_stale');",
+  "to": "|| false) return unmet('catalog_integrity', 'integrity_stale');",
+  "kills_with": [
+   "AA-INTEGRITY: older than two monitor periods is stale"
+  ]
+ },
+ {
+  "id": "b13s5a-09",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a published menu that Sherpa has not certified counts as ready",
+  "file": "branches/readiness.js",
+  "from": "return c.certified === true ? met('catalog') : unmet('catalog', 'catalog_not_certified');",
+  "to": "return met('catalog');",
+  "kills_with": [
+   "AA-ITEMS menu published"
+  ]
+ },
+ {
+  "id": "b13s5a-10",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a config whose publication is deferred counts as in sync",
+  "file": "branches/readiness.js",
+  "from": "if (f.config === 'not_projected' || f.config === 'behind') return unmet('config', 'config_behind');",
+  "to": "if (f.config === 'not_projected' || f.config === 'behind') return met('config');",
+  "kills_with": [
+   "AA-ITEMS: a config whose publication is deferred",
+   "AA-CLOSE: open [A, B]"
+  ]
+ },
+ {
+  "id": "b13s5a-11",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a brand never on is routing-ready with no router check",
+  "file": "branches/readiness.js",
+  "from": "if (f.routing === undefined) return f.everActivated === true ? met('routing') : unmet('routing', 'routing_not_ready');",
+  "to": "if (f.routing === undefined) return met('routing');",
+  "kills_with": [
+   "AA-ROUTING: the one unmet item"
+  ]
+ },
+ {
+  "id": "b13s5a-12",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "ever_activated is not written by the activation",
+  "file": "branches/branch-store.js",
+  "from": "activation: { state: 'on', since: now }, ever_activated: true, projection_gen: g + 1 };",
+  "to": "activation: { state: 'on', since: now }, projection_gen: g + 1 };",
+  "kills_with": [
+   "AA-ACTIVATE: the brand record"
+  ]
+ },
+ {
+  "id": "b13s5a-13",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "an empty open is accepted",
+  "file": "branches/readiness.js",
+  "from": "if (!want.length || want.some(",
+  "to": "if (want.some(",
+  "kills_with": [
+   "AA-OPEN: an empty open"
+  ]
+ },
+ {
+  "id": "b13s5a-14",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a first launch may omit the first branch",
+  "file": "branches/readiness.js",
+  "from": "if (brand.ever_activated !== true && typeof brand.founding_rid === 'string' && !want.includes(brand.founding_rid)) return",
+  "to": "if (false && typeof brand.founding_rid === 'string' && !want.includes(brand.founding_rid)) return",
+  "kills_with": [
+   "AA-OPEN: the first branch omitted on a first launch"
+  ]
+ },
+ {
+  "id": "b13s5a-15",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a brand already on is activated again",
+  "file": "branches/readiness.js",
+  "from": "if (state === 'on') return { ok: false, error: 'brand_already_on' };",
+  "to": "if (state === 'never') return { ok: false, error: 'brand_already_on' };",
+  "kills_with": [
+   "AA-OPEN: the preview of an already-on brand says so"
+  ]
+ },
+ {
+  "id": "b13s5a-16",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the activation ignores the generation the screen read",
+  "file": "branches/branch-store.js",
+  "from": "if (expectedGen !== null && e.generation !== expectedGen) return fail(db, op, callId, 'stale');",
+  "to": "if (false) return fail(db, op, callId, 'stale');",
+  "kills_with": [
+   "AA-OPEN: a stale generation"
+  ]
+ },
+ {
+  "id": "b13s5a-17",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "an attempt whose audit row names another node writes anyway",
+  "file": "branches/branch-store.js",
+  "from": "if (typeof ctx.proofTarget === 'string' && ctx.proofTarget !== e.first) return fail(db, op, callId, 'stale');",
+  "to": "if (false) return fail(db, op, callId, 'stale');",
+  "kills_with": [
+   "AA-TARGET: nothing written, no proof anywhere"
+  ]
+ },
+ {
+  "id": "b13s5a-18",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a voided attempt's first write is not refused",
+  "file": "branches/branch-store.js",
+  "from": "const refusedAt = (node, ownIn) => ((proof && proof.state(node) === 'void') || (bound === 'refused' && !ownIn) ? 'audit_voided' : null);",
+  "to": "const refusedAt = (node, ownIn) => ((bound === 'refused' && !ownIn) ? 'audit_voided' : null);",
+  "kills_with": [
+   "AA-VOID (brands/",
+   "AA-VOID (restaurants/"
+  ]
+ },
+ {
+  "id": "b13s5a-19",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a voided joiner releases the op half-way",
+  "file": "branches/branch-store.js",
+  "from": "if (w.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };\n        if (w.stop) return fail(db, op, callId, w.stop, w.stop === 'audit_voided' ? {} : { rid, ...(closed.length ? { closed } : {}) });",
+  "to": "if (w.stop) return fail(db, op, callId, w.stop, w.stop === 'audit_voided' ? {} : { rid, ...(closed.length ? { closed } : {}) });",
+  "kills_with": [
+   "AA-VOID (after): the op is NOT released half-way"
+  ]
+ },
+ {
+  "id": "b13s5a-20",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the close of an excluded branch is not a CAS on the version read",
+  "file": "branches/branch-store.js",
+  "from": "if (cur.version !== seen) return stop('stale_branch');\n          const next = { ...cur, active: false,",
+  "to": "const next = { ...cur, active: false,",
+  "kills_with": [
+   "AA-STALE: the close is a CAS on the version the evaluator read"
+  ]
+ },
+ {
+  "id": "b13s5a-21",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the single-branch open asks for more than today's four facts",
+  "file": "branches/readiness.js",
+  "from": "const BRANCH_FACTS = Object.freeze(['identity', 'team', 'handheld', 'catalog']);",
+  "to": "const BRANCH_FACTS = Object.freeze(['identity', 'team', 'handheld', 'catalog', 'config']);",
+  "kills_with": [
+   "AA-E8-FOUR: the single-branch open's fact list"
+  ]
+ },
+ {
+  "id": "b13s5a-22",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the deactivation ignores the generation the screen read",
+  "file": "branches/branch-store.js",
+  "from": "if (expectedGen !== null && (brand.projection_gen || 0) !== expectedGen) return fail(db, op, callId, 'stale');",
+  "to": "if (false) return fail(db, op, callId, 'stale');",
+  "kills_with": [
+   "AA-DEACTIVATE: a stale generation"
+  ]
+ },
+ {
+  "id": "b13s5a-23",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the sent mark moves last_change",
+  "file": "admin/change-kinds.js",
+  "from": "return CHANGE_KINDS.includes(op) ? op : null;",
+  "to": "return op === 'adminMarkOwnerInviteSent' ? 'adminRename' : CHANGE_KINDS.includes(op) ? op : null;",
+  "kills_with": [
+   "AA-LAST: after create + the sent mark the kind is still adminCreateBrand"
+  ]
+ },
+ {
+  "id": "b13s5a-24",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a plain resend moves last_change",
+  "file": "admin/change-kinds.js",
+  "from": "summary.fields.includes(OWNER_EMAIL_FIELD) ? CORRECT_EMAIL : null;",
+  "to": "summary.fields.includes(OWNER_EMAIL_FIELD) ? CORRECT_EMAIL : CORRECT_EMAIL;",
+  "kills_with": [
+   "AA-LAST: a plain resend does not move it"
+  ]
+ },
+ {
+  "id": "b13s5a-25",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a corrected address does not move last_change",
+  "file": "admin/change-kinds.js",
+  "from": "summary.fields.includes(OWNER_EMAIL_FIELD) ? CORRECT_EMAIL : null;",
+  "to": "summary.fields.includes(OWNER_EMAIL_FIELD) ? null : null;",
+  "kills_with": [
+   "AA-LAST: a corrected address moves it"
+  ]
+ },
+ {
+  "id": "b13s5a-26",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "last_change carries the acting admin",
+  "file": "admin/brand-reads.js",
+  "from": "...(f.last ? { last_change: { kind: f.last.kind, at: f.last.at } } : {}),",
+  "to": "...(f.last ? { last_change: { kind: f.last.kind, at: f.last.at, by: 'tbadmin' } } : {}),",
+  "kills_with": [
+   "AA-LAST: «Creado por Sherpa · fecha»"
+  ]
+ },
+ {
+  "id": "b13s5a-27",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "a corrected resend still goes to the old address",
+  "file": "access/invites.js",
+  "from": "email: email !== undefined ? email : inv.email, name: inv.name, expectedSeq });",
+  "to": "email: inv.email, name: inv.name, expectedSeq });",
+  "kills_with": [
+   "AC-EMAIL: the reply names the new address"
+  ]
+ },
+ {
+  "id": "b13s5a-28",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "the corrected address skips creation's validation",
+  "file": "admin/owner-writes.js",
+  "from": "if (typeof body.email !== 'string' || I.ownerInputErrors({ name: 'x', email: body.email }).includes('bad_email')) return { ok: false, field: 'email' };",
+  "to": "if (typeof body.email !== 'string') return { ok: false, field: 'email' };",
+  "kills_with": [
+   "AC-EMAIL: a bad address"
+  ]
+ },
+ {
+  "id": "b13s5a-29",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "a correction skips the revision check",
+  "file": "access/invites.js",
+  "from": "if (oi.seq !== expectedSeq) return fail('stale');",
+  "to": "if (email === undefined && oi.seq !== expectedSeq) return fail('stale');",
+  "kills_with": [
+   "AC-EMAIL: the same revision check",
+   "AC-EMAIL: a stale correction changes nothing"
+  ]
+ },
+ {
+  "id": "b13s5a-30",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "the old link stays open after a correction",
+  "file": "access/invites.js",
+  "from": "await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded');",
+  "to": "await setState(db, prev, [], 'superseded');",
+  "kills_with": [
+   "AC-RESEND: the old link is dead",
+   "AC-EMAIL: the new invite carries the new address; the old one is superseded"
+  ]
+ },
+ {
+  "id": "b13s5a-31",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-create.test.js"
+  ],
+  "label": "a plain resend is audited as an address correction",
+  "file": "admin/owner-writes.js",
+  "from": "fields: email !== undefined ? [OWNER_EMAIL_FIELD, 'owner_invite'] : ['owner_invite']",
+  "to": "fields: [OWNER_EMAIL_FIELD, 'owner_invite']",
+  "kills_with": [
+   "AC-EMAIL: with the address on record the result is a plain resend's",
+   "AC-FLOW"
   ]
  }
 ]

@@ -282,6 +282,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     let db = init();
     // G6 S5a: the brand activation answers the evaluator's items ({ rid, items }), no longer { unmet } — with NO reader every fact a reader supplies fails closed
     const bare = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_norte'], now: NOW });
+    assert.deepStrictEqual([bare.ok, bare.error], [false, 'not_ready'], 'no reader → fail closed, nothing written');
     assert.deepStrictEqual([bare.ok, bare.error, bare.closing, bare.branches.map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)])],
       [false, 'not_ready', [], [['tb_norte', ['no_owner_or_manager', 'catalog_not_published', 'integrity_pending', 'config_unconfigured', 'routing_not_ready']]]], 'no reader → fail closed, nothing written');
     assert.deepStrictEqual(dataWrites(db), [], 'nothing written but the brand lock');

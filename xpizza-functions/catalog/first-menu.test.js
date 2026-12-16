@@ -214,15 +214,18 @@ async function contention(w, saved, what) {
     const { runBranchesAdmin } = require('../branches/branches-admin-core');
     const w = await emptyWorld();
     await w.rtdb.ref(`restaurants/${w.loc}/identity/active`).set(false);
+    // G6 S5a: a brand activation exists only from OFF — the brand as its deactivation leaves it. The CLI now prints the evaluator's
+    // hint for the same fact (catalog_not_published); the portal's single-branch answer keeps menu_not_published.
+    await w.rtdb.ref(`brands/${w.rid}`).update({ activation: { state: 'off', since: 1 }, ever_activated: true });
     const cli = async () => { const lines = []; await runBranchesAdmin({ rtdb: w.rtdb, fs: w.fs, op: 'activate-brand', id: w.rid, opts: { open: [w.loc] }, apply: false, nowMs: 5000, log: (l) => lines.push(String(l)) }); return lines.join('\n'); };
     const before = await cli();
-    assert.ok(/menu_not_published/.test(before) && (await factsOf(w)).menuPublished === false, `🔴 FM-READINESS-CLI: before the first publication both paths say the menu is not published — ${before.slice(0, 240)}`);
+    assert.ok(/catalog_not_published/.test(before) && (await factsOf(w)).menuPublished === false, `🔴 FM-READINESS-CLI: before the first publication both paths say the menu is not published — ${before.slice(0, 240)}`);
     assert.strictEqual((await saveEdit(w, stage(['entradas']))).s.status, 200, 'setup: staged');
     const saved = await saveEdit(w, promoteAll(1));
     assert.strictEqual((await w.publish(saved.s)).status, 200, 'setup: published');
     await w.rtdb.ref(`menus/${w.rid}`).remove();   // the kitchen list is best-effort and may lag: the answer must not depend on it
     const after = await cli();
-    assert.ok(!/menu_not_published/.test(after) && (await factsOf(w)).menuPublished === true, `🔴 FM-READINESS-CLI: after it both paths say published, without the kitchen list node — ${after.slice(0, 240)}`);
+    assert.ok(!/catalog_not_published/.test(after) && /catalog_not_certified/.test(after) && (await factsOf(w)).menuPublished === true, `🔴 FM-READINESS-CLI: after it both paths say published, without the kitchen list node — ${after.slice(0, 240)}`);
     ok('the command-line activation and the portal give the same «menú publicado» answer');
   }
 
