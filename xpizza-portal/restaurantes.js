@@ -279,8 +279,7 @@ function ffoot(help, isFirst, nextLabel, onNext) {
   const a = el('div', 'rs-acts'); a.append(btn('ghost', isFirst ? 'Cancelar' : 'Volver', isFirst ? leaveCreate : () => goStep(S.create.draft.step - 1)), btn('accent', nextLabel, onNext));
   f.append(a); return f;
 }
-// while a send has no answer the request is frozen: an edited one must never go out under its op_id
-function goStep(n) { const c = S.create; if (c.phase) return; c.draft = L.editCreate(c.draft, { step: n }); render(); }
+function goStep(n) { const c = S.create; c.draft = L.editCreate(c.draft, { step: n }); render(); }
 function next() {
   const c = S.create; const s = c.draft.step;
   if (!L.stepOk(c.draft, s)) { c.shownErr.add(s); render(); const bad = S.root && S.root.querySelector('.rs-inp.rs-bad input'); if (bad) bad.focus(); return; }
@@ -344,8 +343,9 @@ function hoursEditor(d) {
 }
 function drow(k, v, mono) { const r = el('div', 'rs-drow'); r.append(el('span', 'rs-k', k), el('span', `rs-v ${mono ? 'rs-mono' : ''}`, v)); return r; }
 function reviewCards(d) {
-  const editBtn = (step) => { const b = act('Editar', () => goStep(step), 'act q2'); b.disabled = !!S.create.phase; return b; };
-  const mk = (title, step, rows) => { const c = el('div', 'rs-card'); const h = el('h3', null, title); const hint = el('span', 'rs-h3hint'); hint.append(editBtn(step)); h.append(hint); const dr = el('div', 'rs-drows'); dr.append(...rows); c.append(h, dr); return c; };
+  const editBtn = (step) => act('Editar', () => goStep(step), 'act q2');
+  const mk = (title, step, rows) => { const c = el('div', 'rs-card'); const h = el('h3', null, title); const hint = el('span', 'rs-h3hint'); if (!S.create.phase) hint.append(editBtn(step)); h.append(hint);   // a send with no result yet freezes its request: an edited one must never go out under its op_id
+    const dr = el('div', 'rs-drows'); dr.append(...rows); c.append(h, dr); return c; };
   const two = el('div', 'rs-two');
   two.append(mk('Marca', 1, [drow('Nombre', d.name.trim()), drow('Identificador', 'Lo asigna Sherpa al crear', true)]),
     mk('Dueño', 3, [drow('Nombre', d.owner.name.trim()), drow('Correo', d.owner.email.trim()), drow('Invitación', 'Se envía al crear')]));

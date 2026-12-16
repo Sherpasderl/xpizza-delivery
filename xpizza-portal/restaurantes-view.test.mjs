@@ -1049,7 +1049,7 @@ const brandsIn = (w) => Object.keys(w.db.get('brands') || {}).sort();
 const HELD = ['No se pudo completar.', 'Tus datos siguen acá. Volvé a intentar en un momento; no se va a crear dos veces.'];
 test('[S4 REAL] frames 3–7: the four steps, ONE write the real core accepts; the link goes out with its invite id and is reported; no email on the page', async () => {
   const { w, P } = await s4();
-  await fillCreate(P);
+  await fillCreate(P); assert.equal(P.btns('Editar').length, 3);
   assert.ok(P.text().includes('Vas a crear Pizzería Nueva'));
   assert.ok(P.text().includes(`20${NB}min`) && P.text().includes('Centro'), 'the review reads the body it will send');
   assert.equal(P.n('adminCreateBrand').length, 0, '«Continuar» writes nothing');
@@ -1078,8 +1078,7 @@ test('[S4 REAL] frame 6 crop D, offline: the review is locked while the outcome 
   const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', 'drop', 'drop'];
   await fillCreate(P); await sendCreate(P);
   assert.ok(P.text().includes('Seguimos sin conexión'));
-  const edits = P.btns('Editar'); assert.deepEqual([edits.length, edits.every((b) => b.disabled)], [3, true], 'an edited request can never go out under a live op_id');
-  edits[0].click(); await settle(5); assert.equal(P.state().create.draft.step, 4);
+  assert.equal(P.btns('Editar').length, 0, 'an edited request can never go out under a live op_id');
   P.btn('Reintentar').click(); await settle(140);
   assert.deepEqual([ops(P).length, new Set(P.n('adminCreateBrand').map((c) => JSON.stringify(c.body))).size], [4, 1], 'the same request, byte for byte');
   assert.deepEqual(brandsIn(w), ['pizzeria_nueva']);
@@ -1094,7 +1093,7 @@ test('[S4 REAL] the server is down mid-create (the catalog step): the same op re
   await fillCreate(P); await sendCreate(P);
   for (const t of HELD) assert.ok(P.text().includes(t), t);
   assert.equal(P.text().includes('sin conexión'), false);
-  assert.equal(P.btns('Editar').every((b) => b.disabled), true);
+  assert.equal(P.btns('Editar').length, 0);
   P.btn('Reintentar').click(); await settle(140);
   assert.deepEqual([ops(P).length, new Set(ops(P)).size, brandsIn(w)], [4, 1, ['pizzeria_nueva']]);
   assert.ok(P.text().includes('Restaurante creado'));
@@ -1175,6 +1174,7 @@ test('[S4 REAL] a create in flight holds the page; coming back resumes with the 
   const { w, srv, P } = await s4(); const G = gate(); srv.fault.adminCreateBrand = [() => G.wait()];
   await fillCreate(P); P.btns('Crear restaurante').at(-1).click(); await settle(10);
   assert.deepEqual([P.reg().canLeave(), P.reg().pending()], [false, true]);
+  assert.deepEqual([P.btns('Editar').length, P.btn('Volver').disabled], [0, true], 'the request in flight is frozen');
   await leaveView(P); G.open(); await settle(60);
   await P.open(); await settle(160);
   assert.deepEqual([new Set(ops(P)).size, brandsIn(w)], [1, ['pizzeria_nueva']]);
