@@ -1035,6 +1035,42 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "// G6 S5a (Codex #912, advisor 12-16 option A): a plan saved BEFORE admission is never carried forward. A reader-less resume (the\n  // owner's `branches-admin resume`) cannot ask the facts again, so it ends `interrupted` — nothing written, the op released, the\n  // floor stamp left as it is. The caller's own retry is a live attempt: it asks the facts again and meets the admission as before.\n  ['C4: crashed after the admit and before its checkpoint, revoked → the resume is interrupted and released (no effect, the stamp stays); the retry is refused",
+  "was": "['C4: crashed after the admit and before its checkpoint, revoked → the resume is refused and released: no effect, the stamp stays",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "{ ok: false, error: 'interrupted' }, '🔴 ADMIT-C4-INTERRUPTED: a plan saved before admission is not carried forward by a reader-less resume');\n    assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false, floor: { at: FIRST } }], '🔴 ADMIT-C4-INTERRUPTED: no effect, released, the stamp stays');\n    assert.deepStrictEqual(await q(() => S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers })), NOT_LIVE, '🔴 ADMIT-C4-PENDING-READMITS: the retry meets the admission",
+  "was": "NOT_LIVE, '🔴 ADMIT-C4-PENDING-READMITS: an op whose admission was never recorded admits",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "is interrupted and released; the retry ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "false, error: 'interrupted' }, '🔴 ADMIT-C4B-INTERRUPTED: the reader-less resume carries no plan forward');\n    assert.deepStrictEqual([await activeOf(w), await w.lock(), await w.node()], [[[false, 0]], null, { live: true, floor: { at: FIRST } }], '🔴 ADMIT-C4B-INTERRUPTED: nothing opened, released, the stamp stays');\n    assert.deepStrictEqual(await S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers }), { ok: true, rid: w.rid, state: 'active' }, '🔴 ADMIT-C4B: still live ⇒ the retry",
+  "was": "true, rid: w.rid, state: 'active' }, '🔴 ADMIT-C4B: still live ⇒ the resume",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "interrupted and released (no stamp, no effect); the retry is refused",
+  "was": "refused and released: no stamp, no effect",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "{ ok: false, error: 'interrupted' }, '🔴 ADMIT-C5-INTERRUPTED: a plan saved before admission is not carried forward by a reader-less resume');\n    assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false }], '🔴 ADMIT-C5-INTERRUPTED: no stamp, no effect, released');\n    assert.deepStrictEqual(await q(() => S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers })), NOT_LIVE, '🔴 ADMIT-C5-SAVED-PLAN-ADMITS: the retry",
+  "was": "NOT_LIVE, '🔴 ADMIT-C5-SAVED-PLAN-ADMITS: a saved plan",
+  "times": 1
+ },
+ {
   "file": "test/_weekend-clock.js",
   "now": "// B12b: the handlers' consumer is weekendRefusal (the cart AND the redeemed dish, with the customer sentence); weekendOnlyViolation is the\n// cart-only verdict other readers keep. BOTH are wrapped the same way, so whichever the code under test reads sees the controlled day.\nconst controlled = (name) => (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged\n  const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;\n  const used = isNow ? clock.ms : fulfillmentMs;\n  const out = real[name](items, restaurantId, used, keys, ...rest);\n  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out, rule: name });\n  return out;\n};\nassert.ok(typeof real.weekendOnlyViolation === 'function' && typeof real.weekendRefusal === 'function', 'weekend clock: the two rules it wraps exist');\nrequire.cache[P].exports = { ...real, weekendOnlyViolation: controlled('weekendOnlyViolation'), weekendRefusal: controlled('weekendRefusal')",
   "was": "const weekendOnlyViolation = (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged\n  const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;\n  const used = isNow ? clock.ms : fulfillmentMs;\n  const out = real.weekendOnlyViolation(items, restaurantId, used, keys, ...rest);\n  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out });\n  return out;\n};\nrequire.cache[P].exports = { ...real, weekendOnlyViolation",
