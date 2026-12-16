@@ -629,14 +629,27 @@ function contrastSweep(P, where, theme) {
   }
   return bad;
 }
-test('#635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
+test('[S4 REAL + PROVISIONAL last_change] #635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
   const P = await page(); await P.signIn(); await P.open();
   const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
   const bad = [];
   bad.push(...contrastSweep(P, 'list', 'light'), ...contrastSweep(P, 'list', 'dark'));
-  await fillCreate(P); P.btn('Crear restaurante').click(); await settle(60);
-  assert.ok(P.text().includes('Restaurante creado'), 'premise: the mint creation banner');
-  bad.push(...contrastSweep(P, 'created', 'light'), ...contrastSweep(P, 'created', 'dark'));
+  // the create is the REAL S4 core's. 🔴 PROVISIONAL until the rebase onto 5f S5a FINAL: S4's adminGetBrand has no last_change, so S5a's published
+  // { kind, at } is added to the real answer here (without it the banner has no audit line and this cell would measure nothing). REMOVE it on
+  // S5a and re-run this cell on the real answer, before G6-a is FINAL (advisor 12-16, rule 29).
+  const w = realWorld(); await w.seed(); const srv = server(null, { real: w }); const answer = srv.handle;
+  srv.handle = async (fn, params, body) => {
+    const r = await answer(fn, params, body); if (fn !== 'adminGetBrand' || !r || !r.ok) return r;
+    const j = await r.json(); assert.ok(!('last_change' in j), 'PROVISIONAL last_change: the real core serves it now — remove this augmentation');
+    return okJson({ ...j, last_change: { kind: 'adminCreateBrand', at: Date.UTC(2026, 11, 16, 18) } });
+  };
+  const C = await page({ srv }); await C.signIn(); await C.open(); await settle(30);
+  const cs = C.d.createElement('style'); cs.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); C.d.head.append(cs);
+  await fillCreate(C); C.btns('Crear restaurante').at(-1).click();
+  const aud = () => [...C.host().querySelectorAll('.rs-aud')].find((e) => e.textContent.includes('Creado por Sherpa') && e.parentElement.textContent.includes('Restaurante creado'));
+  for (let i = 0; i < 500 && !aud(); i++) await settle(1);   // waits on the banner itself, bounded
+  assert.ok(aud(), `premise: the mint creation banner with its audit line: ${C.text().slice(0, 200)}`);
+  bad.push(...contrastSweep(C, 'created', 'light'), ...contrastSweep(C, 'created', 'dark'));
   assert.deepEqual(bad, []);
 });
 
