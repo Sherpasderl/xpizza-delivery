@@ -115,7 +115,7 @@ async function republish(w, brandId, rid) {
     // the seam is G1's: the deployed functions and the readers carry no routing reader
     const fn = readFileSync(join(__dirname, 'functions.js'), 'utf8');
     assert.ok(!/routingReader/.test(fn), `🔴 ${L}: admin/functions.js passes no routing reader`);
-    assert.deepStrictEqual(Object.keys(RR.activationReaders(w.db, b, w.fs)).sort(), ['catalog', 'config', 'integrity', 'menuPublished', 'teamCount'], `🔴 ${L}: the activation readers carry no routing reader`);
+    assert.deepStrictEqual(Object.keys(RR.activationReaders(w.db, b, w.fs)).sort(), ['catalog', 'catalogMoved', 'config', 'integrity', 'menuPublished', 'teamCount'], `🔴 ${L}: the activation readers carry no routing reader`);
   });
 
   await cell('AA-ACTIVATE: off → on — brand on + ever_activated, founding_rid gone, the branch a member and active; one committed record, published', async (L) => {
@@ -295,6 +295,62 @@ async function republish(w, brandId, rid) {
     w.T = seenAt + READY.INTEGRITY_FRESH_MS;
     assert.deepStrictEqual(unmetOf((await w.call('adminGetReadiness', { brand_id: b, open: [rid], expected_generation: w.gen(b) }, w.T)).body.branches[0].items), [], 'exactly 30 min old is still fresh');
     assert.deepStrictEqual(unmetOf((await w.call('adminGetReadiness', { brand_id: b, open: [rid], expected_generation: w.gen(b) }, w.T + 1)).body.branches[0].items), ['catalog_integrity:integrity_stale'], `🔴 ${L}: older than two monitor periods is stale`);
+  });
+
+  // Codex #912 P2-1: the pointer is read ONCE per evaluation — published, certified, generation and the observation it is compared
+  // with all belong to that one read; a publication that lands during the evaluation ⇒ stale, never a mix of two generations.
+  await cell('AA-POINTER: a publication landing between the evaluation\'s reads ⇒ stale, nothing written; then N + 1 must be observed', async (L) => {
+    const w = await world({ routing: true });
+    const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;
+    assert.strictEqual((await activate(w, b, [rid])).status, 200, 'setup — on');
+    assert.strictEqual((await deactivate(w, b)).status, 200, 'setup — off again (the brand was on before)');
+    await w.observe(b);
+    assert.deepStrictEqual(unmetOf((await preview(w, b, [rid])).body.branches[0].items), [], 'premise: generation N observed green');
+    const before = clone([w.db.get(`brands/${b}`), identity(w, rid)]);
+    const CF = require('../catalog/catalog-firestore'); const real = CF.getActivePointer; let n = 0; let seenGen = null;
+    // the real publisher runs right after the evaluation's FIRST read of the active pointer (the seam is the read itself)
+    CF.getActivePointer = async (...args) => { const r = await real(...args); if (++n === 1) { seenGen = r.generation; await republish(w, b, rid); } return r; };
+    let a;
+    try { a = await activate(w, b, [rid]); } finally { CF.getActivePointer = real; }
+    const nowGen = (await real(w.fs, b)).generation;
+    assert.deepStrictEqual([n >= 1, nowGen], [true, seenGen + 1], 'premise: the publication landed during the evaluation');
+    assert.deepStrictEqual([a.status, a.body.error], [409, 'stale'], `🔴 ${L}: the pointer moved under the evaluation — ${JSON.stringify(a.body)}`);
+    assert.deepStrictEqual([clone([w.db.get(`brands/${b}`), identity(w, rid)]), w.db.get(`brand_ops/${b}`)], [before, null], `🔴 ${L}: nothing written (the brand still off, the branch record untouched), the op released`);
+    const again = await activate(w, b, [rid]);
+    assert.deepStrictEqual([again.status, again.body.error], [409, 'not_ready'], `🔴 ${L}: N's green never passes for N + 1 — ${JSON.stringify(again.body)}`);
+    assert.deepStrictEqual(unmetOf(again.body.branches[0].items), ['catalog_integrity:integrity_pending'], `🔴 ${L}: the item names it`);
+    await w.observe(b);
+    assert.strictEqual((await activate(w, b, [rid])).status, 200, `${L}: observed clean ⇒ activated`);
+  });
+
+  // Codex #912 P2-2: an op that resumes BEFORE its first effect (plan saved, pricing admission still pending) is evaluated again, at
+  // the current time. The first effect = the first write on a branch identity or the brand record; it exists only after admission.
+  await cell('AA-RETRY: interrupted before admission, an integrity violation meanwhile ⇒ the retry is not_ready, nothing opened', async (L) => {
+    const w = await world({ routing: true });
+    const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;
+    const body = { brand_id: b, open: [rid], expected_generation: w.gen(b) };
+    const at = w.tick();
+    w.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test): before the pricing admission'); };
+    const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
+    assert.strictEqual(crashed.status, 503, `premise: the crash is an outage — ${JSON.stringify(crashed.body)}`);
+    const op = w.db.get(`brand_ops/${b}`);
+    assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, w.db.get(`brands/${b}/activation/state`), identity(w, rid).active], ['activate_brand', 'pending', 'off', false], 'premise: the plan is saved, admission pending, no effect');
+    await w.observe(b, { state: 'violation', at: at + MIN });
+    await quiet(() => w.sweep(at + S.LEASE_MS));
+    const later = at + S.LEASE_MS + MIN;
+    assert.deepStrictEqual(unmetOf((await w.call('adminGetReadiness', body, later)).body.branches[0].items), ['catalog_integrity:integrity_red'], 'premise: the preview says red');
+    const retry = await w.call('adminActivateBrand', body, later + 1);
+    assert.deepStrictEqual([retry.status, retry.body.error], [409, 'not_ready'], `🔴 ${L}: the retry evaluates again — ${JSON.stringify(retry.body)}`);
+    assert.deepStrictEqual(unmetOf(retry.body.branches[0].items), ['catalog_integrity:integrity_red'], `🔴 ${L}: it names the violation`);
+    assert.deepStrictEqual([w.db.get(`brands/${b}/activation/state`), identity(w, rid).active, w.db.get(`brand_ops/${b}`)], ['off', false, null], `🔴 ${L}: the brand off, the branch closed, the op released`);
+    // an old observation alone does it too: the resume judges freshness at ITS time, not the op's
+    const w2 = await world({ routing: true });
+    const c2 = await w2.readyBrand(); const body2 = { brand_id: c2.brandId, open: [c2.rid], expected_generation: w2.gen(c2.brandId) };
+    const at2 = w2.tick();
+    w2.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test)'); };
+    await quietLines(() => w2.call('adminActivateBrand', body2, at2));
+    const stale = await w2.call('adminActivateBrand', body2, at2 + READY.INTEGRITY_FRESH_MS + S.LEASE_MS + MIN);
+    assert.deepStrictEqual([stale.status, stale.body.error, unmetOf((stale.body.branches || [{ items: [] }])[0].items)], [409, 'not_ready', ['catalog_integrity:integrity_stale']], `🔴 ${L}: judged at the resume's time — ${JSON.stringify(stale.body)}`);
   });
 
   await cell('AA-VOID: the sweep voids before the first write ⇒ audit_voided, nothing changed, one refused record — on the brand record and on a closed branch', async (L) => {

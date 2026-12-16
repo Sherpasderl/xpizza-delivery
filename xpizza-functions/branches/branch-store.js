@@ -871,9 +871,14 @@ const STEPS = {
     const proof = boundProof(ctx, op, bound);
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    if (!plan) {
+    // THE FIRST EFFECT of this op = its first write on a branch identity or on the brand record. It is reached only through a
+    // committed pricing admission, checkpointed as plan.admit 'done' BEFORE that write (admitOnce). So a saved plan whose admit is
+    // still 'pending' has no effect anywhere: a pass that RESUMES it evaluates readiness again, at ITS time, and may end not_ready
+    // with nothing written (Codex #912 P2-2). From admit 'done' on, the op only moves forward on its saved plan, as before.
+    const resumedBeforeEffect = isObj(plan) && plan.admit === 'pending';
+    if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
-      const e = await READY.evaluateReadiness(ioOf(db, ctx.readers || {}), { brandId, open, now });
+      const e = await READY.evaluateReadiness(ioOf(db, ctx.readers || {}), { brandId, open, now: resumedBeforeEffect ? clk() : now });
       if (!e.ok) return fail(db, op, callId, e.error, e.extra || {});
       if (expectedGen !== null && e.generation !== expectedGen) return fail(db, op, callId, 'stale');
       if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });

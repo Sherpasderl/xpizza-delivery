@@ -6,7 +6,8 @@
 //
 // PURE DECISIONS + INJECTED READS. This module requires no store. `io` = { val(path), liveOrders(rid), unrevoked(handhelds),
 // readers } is handed in by the writer (branches/branch-store.js), `readers` by the endpoint (branches/activation-readers.js):
-//   teamCount(rid) → number                      catalog(brandId) → { published, certified, generation }
+//   teamCount(rid) → number                      catalog(brandId) → { published, certified, generation, version } — ONE pointer read
+//   catalogMoved(brandId, thoseFacts) → boolean   (the pointer moved since ⇒ the evaluation answers `stale`)
 //   integrity(brandId) → { generation, state, obs_ms, open_violations } | null
 //   config(rid) → the drift state                routing(brandId, rid) → boolean          menuPublished(brandId) → boolean
 // A reader that is absent FAILS CLOSED (its item is unmet); a reader that throws is an outage — the throw goes to the caller.
@@ -137,6 +138,9 @@ async function evaluateReadiness(io, { brandId, open, now }) {
     closes.push(rid);
     closing.push((await io.liveOrders(rid)).length ? { rid, ...unmet('closing', 'branch_has_live_orders') } : { rid, ...met('closing') });
   }
+  // the catalog facts above came from ONE read of the active pointer; if it moved while the rest was read, this evaluation mixes
+  // nothing: it is stale (Codex #912 P2-1). Asked last, after every other read.
+  if (typeof r.catalogMoved === 'function' && (await r.catalogMoved(brandId, catalog)) === true) return { ok: false, error: 'stale' };
   const ready = branches.every((b) => b.items.every((i) => i.ok)) && closing.every((c) => c.ok) && Object.values(seen).every((v) => v !== null);
   return { ok: true, ready, generation: brand.projection_gen || 0, branches, closes, closing, seen, first: closes.length ? `restaurants/${closes[0]}/identity` : `brands/${brandId}` };
 }

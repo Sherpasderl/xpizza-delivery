@@ -59898,5 +59898,50 @@
    "AC-EMAIL: with the address on record the result is a plain resend's",
    "AC-FLOW"
   ]
+ },
+ {
+  "id": "b13s5a-32",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a publication landing during the evaluation is not noticed (the pointer is not re-checked)",
+  "file": "branches/readiness.js",
+  "from": "  if (typeof r.catalogMoved === 'function' && (await r.catalogMoved(brandId, catalog)) === true) return { ok: false, error: 'stale' };\n",
+  "to": "",
+  "kills_with": [
+   "AA-POINTER: the pointer moved under the evaluation"
+  ]
+ },
+ {
+  "id": "b13s5a-33",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a resume before the first effect skips the readiness evaluation",
+  "file": "branches/branch-store.js",
+  "from": "    const resumedBeforeEffect = isObj(plan) && plan.admit === 'pending';",
+  "to": "    const resumedBeforeEffect = false;",
+  "kills_with": [
+   "AA-RETRY: the retry evaluates again"
+  ]
+ },
+ {
+  "id": "b13s5a-34",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a resume before the first effect is judged at the op's old time",
+  "file": "branches/branch-store.js",
+  "from": "now: resumedBeforeEffect ? clk() : now });",
+  "to": "now });",
+  "kills_with": [
+   "AA-RETRY: judged at the resume's time"
+  ]
  }
 ]
