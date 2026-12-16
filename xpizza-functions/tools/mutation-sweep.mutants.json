@@ -59923,7 +59923,7 @@
   ],
   "label": "a resume before the first effect skips the readiness evaluation",
   "file": "branches/branch-store.js",
-  "from": "    const resumedBeforeEffect = isObj(plan) && plan.admit === 'pending';",
+  "from": "    const resumedBeforeEffect = beforeFirstEffect(plan);",
   "to": "    const resumedBeforeEffect = false;",
   "kills_with": [
    "AA-RETRY: the retry evaluates again"
@@ -59942,6 +59942,21 @@
   "to": "await READY.evaluateReadiness(io, { brandId, open, now })",
   "kills_with": [
    "AA-RETRY: judged at the resume's time"
+  ]
+ },
+ {
+  "id": "b13s5a-35",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the single-branch open resumed before its first effect keeps its old plan",
+  "file": "branches/branch-store.js",
+  "from": "    if (!plan || beforeFirstEffect(plan)) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
+  "to": "    if (!plan) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
+  "kills_with": [
+   "AA-E8-RETRY: the retry asks the facts again"
   ]
  }
 ]

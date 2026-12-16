@@ -460,6 +460,23 @@ async function republish(w, brandId, rid) {
     assert.strictEqual(identity(w, A).active, true);
   });
 
+  await cell('AA-E8-RETRY: the single-branch open interrupted before admission, its handheld revoked meanwhile ⇒ the retry is not_ready, nothing opened', async (L) => {
+    const w = await world({ routing: true });
+    const { b, A, B } = await twoOn(w);
+    assert.strictEqual((await S.setBranchActive(w.db, { rid: B, active: false, expectedVersion: identity(w, B).version, now: w.tick() })).ok, true);
+    const readers = RR.activationReaders(w.db, b, w.fs); const v = identity(w, B).version; const at = w.tick();
+    w.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test): before the pricing admission'); };
+    await quiet(() => assert.rejects(S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at, readers }), /outage \(test\)/, 'premise: the attempt dies at the admission'));
+    const op = w.db.get(`brand_ops/${b}`);
+    assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, identity(w, B).active], ['activate', 'pending', false], 'premise: the plan is saved, admission pending, no effect');
+    const devices = Object.keys(w.db.get(`restaurants/${B}/handhelds`));
+    assert.strictEqual(devices.length, 1, 'premise: B has one handheld');
+    assert.deepStrictEqual(await w.revokeHandheld(B, devices[0]), { ok: true, uid: devices[0] });
+    const retry = await S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at + S.LEASE_MS + MIN, readers });
+    assert.deepStrictEqual(retry, { ok: false, error: 'not_ready', unmet: ['no_handheld_online'] }, `🔴 ${L}: the retry asks the facts again — ${JSON.stringify(retry)}`);
+    assert.deepStrictEqual([identity(w, B).active, identity(w, B).version, w.db.get(`brand_ops/${b}`), identity(w, A).active], [false, v, null, true], `🔴 ${L}: B still closed at its version, the op released, A untouched`);
+  });
+
   await cell('AA-CONTRACT: KEYS and HINTS are exactly what the portal maps to copy', async (L) => {
     const portal = readFileSync(join(__dirname, '../../xpizza-portal/restaurantes-logic.js'), 'utf8');
     const keys = JSON.parse(portal.match(/export const KEYS = Object\.freeze\((\[[^\]]*\])\)/)[1].replace(/'/g, '"'));

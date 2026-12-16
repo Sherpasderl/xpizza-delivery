@@ -170,6 +170,13 @@ async function fail(db, op, callId, error, extra = {}) {
    · a plan with NO admit field was saved by a revision that had no gate: its effects are unknown — refused, NEVER released
      (the record stays for a human), one code-only alert.
    ⇒ null = admitted, go on | a result to return. */
+// THE FIRST EFFECT of an admitted op (activate, activate_brand) = its first write on a branch identity or on the brand record. It is
+// reached only through a committed pricing admission, checkpointed as plan.admit 'done' BEFORE that write (admitOnce). So a saved
+// plan whose admit is still 'pending' has no effect anywhere, and the facts it was built on may have changed since (a handheld
+// revoked, a manager removed, a publication, an integrity observation — lock-free writers). A pass that RESUMES such a plan builds
+// it again from the facts as they are now, and may end not_ready with nothing written (Codex #912 P2-2). From admit 'done' on, the
+// op only moves forward on its saved plan. ONE definition, read by both steps.
+const beforeFirstEffect = (plan) => isObj(plan) && plan.admit === 'pending';
 async function admitOnce(db, op, callId, clk) {
   const plan = op.plan;
   if (plan.admit === 'done') return null;
@@ -811,7 +818,7 @@ const STEPS = {
     const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    if (!plan) {
+    if (!plan || beforeFirstEffect(plan)) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again
       const identity = await val(db, `restaurants/${rid}/identity`);
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
@@ -871,11 +878,7 @@ const STEPS = {
     const proof = boundProof(ctx, op, bound);
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    // THE FIRST EFFECT of this op = its first write on a branch identity or on the brand record. It is reached only through a
-    // committed pricing admission, checkpointed as plan.admit 'done' BEFORE that write (admitOnce). So a saved plan whose admit is
-    // still 'pending' has no effect anywhere: a pass that RESUMES it evaluates readiness again, at ITS time, and may end not_ready
-    // with nothing written (Codex #912 P2-2). From admit 'done' on, the op only moves forward on its saved plan, as before.
-    const resumedBeforeEffect = isObj(plan) && plan.admit === 'pending';
+    const resumedBeforeEffect = beforeFirstEffect(plan);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
     if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const io = ioOf(db, ctx.readers || {});

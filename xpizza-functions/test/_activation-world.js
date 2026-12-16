@@ -123,6 +123,8 @@ async function world({ routing = false } = {}) {
     await D.heartbeat(dd, { uid: p.uid, token: { handheld: true, rid } }, { rid });
     return p.uid;
   };
+  // the manager revokes a paired handheld (merchantRevokeDevice's own writer; lock-free, as in production)
+  w.revokeHandheld = async (rid, deviceUid, uid = 'ownerN1') => D.revokeDevice({ db, resolveBrand, HttpsError, now: () => w.tick(), adminAuth: { updateUser: async () => ({}), revokeRefreshTokens: async () => {} } }, { uid, token: {} }, { rid, uid: deviceUid });
   // the monitor's commit for the catalog's ACTIVE generation: its reducer, in one transaction on its node
   w.observe = async (brandId, { state = 'ok', at = w.tick(), generation } = {}) => {
     const g = generation !== undefined ? generation : (await CF.getActivePointer(fs, brandId)).generation;
