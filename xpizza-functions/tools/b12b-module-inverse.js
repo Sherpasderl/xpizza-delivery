@@ -1101,6 +1101,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "tools/hours-tripwire.allow.json",
+  "now": ",\n  {\n    \"file\": \"admin/owner-writes.js\",\n    \"line\": 61,\n    \"text\": \"const BRANCH_KEYS = ['location_name', 'phone', 'hours', 'prep_default_min'];\",\n    \"line_sha256\": \"ce07a754a1552e928bd38f502cf5e39cdd4eeed42ea1b22c5b4cf2240daa70c8\",\n    \"occurrence\": 1,\n    \"rules\": [\n      \"R1\"\n    ],\n    \"reason\": \"R1 false positive: BRANCH_KEYS is the exact-body key list of adminCreateBrand's first_branch (and the input of its request hash) — a field NAME, no hours read or parse here. The value is validated by branch-ops draftErrors (the hours grammar) and written by createBrandWithDraft, the one writer (advisor 2026-12-16; introduced in B13 S4, allowlisted in S5a)\"\n  }",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/hours-tripwire.baseline.json",
+  "now": ",\n  {\n    \"file\": \"admin/owner-writes.js\",\n    \"line\": 61,\n    \"text\": \"const BRANCH_KEYS = ['location_name', 'phone', 'hours', 'prep_default_min'];\",\n    \"line_sha256\": \"ce07a754a1552e928bd38f502cf5e39cdd4eeed42ea1b22c5b4cf2240daa70c8\",\n    \"occurrence\": 1,\n    \"rules\": [\n      \"R1\"\n    ],\n    \"reason\": \"R1 false positive: BRANCH_KEYS is the exact-body key list of adminCreateBrand's first_branch (and the input of its request hash) — a field NAME, no hours read or parse here. The value is validated by branch-ops draftErrors (the hours grammar) and written by createBrandWithDraft, the one writer (advisor 2026-12-16; introduced in B13 S4, allowlisted in S5a)\"\n  }",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "tools/id-claims-seed-core.js",
   "now": ", isRetired",
   "was": "",
@@ -1281,7 +1293,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/hours-tripwire.allow.json","tools/hours-tripwire.baseline.json","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
