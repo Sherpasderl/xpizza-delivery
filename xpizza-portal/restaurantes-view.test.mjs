@@ -1209,6 +1209,7 @@ test('[S4 REAL] a create in flight holds the page; coming back resumes with the 
 // Codex #917 P2: the create has no definitive answer in FOUR phases (sending / unknown / held / offline). In every one of them its
 // request and op_id survive every way out — otherwise the brand can exist with no owner invite and nothing left to finish it with
 const unloads = (P) => { const e = new P.w.Event('beforeunload', { cancelable: true }); P.w.dispatchEvent(e); return e.defaultPrevented; };
+const BOX = { sending: 'Vas a crear Pizzería Nueva', unknown: 'No sabemos si se creó. Revisando…', held: 'No se pudo completar.', offline: 'Seguimos sin conexión' };
 const UNRESOLVED = [
   ['sending', (G) => ({ fault: [() => G.wait()] })],
   ['unknown', (G) => ({ fault: ['drop', () => G.wait()] })],
@@ -1223,10 +1224,13 @@ for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unre
   const op = ops(P)[0]; const sent = ops(P).length; const waits = phase === 'held' || phase === 'offline';
   if (waits) assert.deepEqual(brandsIn(w), ['pizzeria_nueva'], 'premise: the server has the brand');
   if (phase === 'held') assert.equal(w.db.get('brand_members/pizzeria_nueva/owner_invite'), null, 'premise: without its owner invite');
-  const back = P.host().querySelector('.rs-back'); const shown = back.disabled;
-  back.disabled = false; back.click(); await settle(20);   // the handler itself, not only the look
+  const seen = []; P.w.Element.prototype.scrollIntoView = function () { seen.push(this); };   // jsdom has no layout: the box the page asks to show
+  const back = P.host().querySelector('.rs-back');
+  assert.equal(back.disabled, false, '«Restaurantes» looks and works as drawn: no dimmed state');
+  back.click(); await settle(20);
   assert.deepEqual([P.state().page, P.state().create && P.state().create.draft.opId], ['create', op], '«Restaurantes» never drops it');
-  assert.equal(shown, true, '«Restaurantes» reads as off while it would do nothing');
+  assert.deepEqual([seen.length, seen[0] === P.host().querySelector('.rs-cards').lastElementChild, !!seen[0] && seen[0].textContent.includes(BOX[phase])], [1, true, true], '«Restaurantes» takes the admin to the unfinished create');
+  assert.equal(ops(P).length, sent, 'and sends nothing');
   assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave()], [false, true, false], 'the reload guard holds');
   assert.equal(P.mods.shell.select({ brand_id: 'otra', scope: 'all' }), false, 'a brand switch is refused');
   assert.equal(unloads(P), true, 'closing or reloading the tab (the browser\'s back included) asks first');
@@ -1234,7 +1238,7 @@ for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unre
     await leaveView(P);
     assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [true, false, true], 'still held from another page');
     await P.open(); await settle(60);
-    assert.deepEqual([P.state().create.phase, P.state().create.draft.opId, ops(P).length], [phase, op, sent], 'back on the same box; nothing is sent by itself');
+    assert.deepEqual([P.state().create && P.state().create.phase, P.state().create && P.state().create.draft.opId, ops(P).length], [phase, op, sent], 'back on the same box; nothing is sent by itself');
     P.btn('Reintentar').click();
   } else G.open();
   await settle(160);

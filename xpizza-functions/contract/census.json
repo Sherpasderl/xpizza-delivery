@@ -63395,7 +63395,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#render#status#0",
-   "line": 138,
+   "line": 139,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63408,7 +63408,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderList#status#0",
-   "line": 156,
+   "line": 157,
    "kind": "member",
    "facts": [
     "STATUS",

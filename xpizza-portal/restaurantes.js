@@ -4,7 +4,8 @@
 // admin — a DISPLAY hint: the server decides every request (5f's admin cores behind the shared platform_admins admit()).
 //
 // ⚠ DARK: RESTAURANTES_LIVE is false. 5f's admin cores (S1 reads, S4 create + invite, S5 activation + delete) are not deployed yet, so
-// the nav entry never shows. It is flipped in its own commit after every cell is re-pinned to 5f's REAL writers (advisor 12-02).
+// the nav entry never shows. ⛔ It stays false until 5f's S5b (adminDeleteDraftBrand) is FINAL (advisor 12-16): a create interrupted for good
+// leaves a brand with no owner invite and no resend, and «Eliminar borrador» + create again is its only recovery. It is flipped in its own commit after every cell is re-pinned to 5f's REAL writers (advisor 12-02).
 //
 //   • Every decision is restaurantes-logic.js's (chips, hints, steps, bodies, outcomes, checklist, who · when). This file is the DOM.
 //   • One write per user action. Create and delete carry ONE op_id each (minted when the builder / the confirm opens) and every
@@ -238,15 +239,14 @@ function openCreate() {
 function headCreate() {
   const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, COPY.create); h1.append(pillAdm());
   left.append(h1, el('p', 'rs-lede', COPY.cLede)); top.append(left);
-  const back = backLink(leaveCreate); back.disabled = unresolvedCreate();
-  return [back, top];
+  return [backLink(leaveCreate), top];
 }
 // codex #917: the ONE rule for a create with no definitive answer yet. Its request and op_id are the only way to finish it (the brand may
 // exist without its owner invite), so every way out asks this: «Restaurantes», canLeave / pending (brand switch, self-update), the tab's close
 const UNRESOLVED = new Set(['sending', 'unknown', 'held', 'offline']);
 const unresolvedCreate = () => !!S.create && UNRESOLVED.has(S.create.phase);
 function leaveCreate() {
-  if (unresolvedCreate()) return;
+  if (unresolvedCreate()) { S.root.querySelector('.rs-cards').lastElementChild.scrollIntoView({ block: 'center' }); return; }   // to the unfinished create: nothing is sent
   bump(); S.create = null; S.page = 'list'; render(); loadList();
 }
 function steps(cur) {
