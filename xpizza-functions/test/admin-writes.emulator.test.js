@@ -33,6 +33,7 @@ const verifyIdToken = async (t) => { if (t !== 't_admin') throw new Error('bad')
 const req = (body) => ({ method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer t_admin' : null), body });
 const EP = Object.fromEntries(Object.values({ ...CFGW.ENDPOINTS, ...BRW.ENDPOINTS, ...RENW.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
 let k = 0; const keys = [];
+const isObjM = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const newAuditKey = () => { const key = `emu${String(++k).padStart(17, '0')}`; keys.push(key); return key; };
 const call = (name, body, at = Date.now()) => EP[name]({ db, fs, verifyIdToken, now: () => at, newAuditKey }, req(body));
 const val = async (p) => (await db.ref(p).once('value')).val();
@@ -188,6 +189,20 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual([r2.status, r2.body.brand_id, r2.body.invite.invite_id !== r1.body.invite.invite_id, await val(`member_invites/${r2.body.invite.invite_id}/email`)], [200, 'emu_borrada_2', true, 'dos@emu.hn'], `EMU-RETIRE: the same name gets a NEW id and its own invite (${JSON.stringify(r2.body)})`);
   assert.deepStrictEqual([(await INV.acceptInvite({ db, now: () => tC + 23 }, { uid: 'tbEmuOwnerOld', token: { email: 'uno@emu.hn', email_verified: true } }, r1.body.invite.invite_id)).ok, await val('brand_members/emu_borrada_2/owners')], [false, null], 'EMU-RETIRE: the deleted brand\'s link grants nothing');
   ok('a brand id freed by a draft delete is retired: the same name gets a new id, the old link grants nothing');
+
+  // ── Codex #908: the sweep MARKS the create's proof it settles, in its own real transaction on the receipt ──
+  const createSpec = OWN.ENDPOINTS.adminCreateBrand;
+  const dying = adminEndpoint({ ...createSpec, core: async (ctx, args) => { await createSpec.core(ctx, args); throw new Error('the worker died before answering (test)'); } });   // the REAL core, then no answer: the row is left to the sweep
+  const MBODY = { ...CBODY, op_id: 'op-emu-mark-01', name: 'Emu Marcada', owner: { name: 'Dueña Tres', email: 'tres@emu.hn' } };
+  const tM = tC + 40; const errM = console.error; console.error = () => {};
+  let dm; try { dm = await dying({ db, fs, verifyIdToken, now: () => tM, newAuditKey, randomToken }, req(MBODY)); } finally { console.error = errM; }
+  const kM = keys[keys.length - 1];
+  assert.deepStrictEqual([dm.status, (await val('admin_ops/op-emu-mark-01')).audit_keys, isObjM(await val(`admin_audit_outbox/${kM}`)), (await val(`admin_audit_outbox/${kM}`)).mark_settled], [503, { [kM]: { new_rev: 1 } }, true, true], 'EMU-MARK premise: created, unanswered, the row waits with its mark_settled flag');
+  await AUDIT.sweepAudit({ db, fs, now: () => tM + AUDIT.SWEEP_AFTER_MS });
+  assert.deepStrictEqual([(await val('admin_ops/op-emu-mark-01')).audit_keys, (await val(`admin_audit/${AUDIT.monthOf(tM)}/${kM}`)).outcome, await val(`admin_audit_outbox/${kM}`)], [{ [kM]: { new_rev: 1, settled: true } }, 'committed', null], 'EMU-MARK: the sweep recorded the create committed and marked its proof settled, in one real transaction');
+  const rm = await ocall('adminCreateBrand', MBODY, tM + AUDIT.SWEEP_AFTER_MS + 1); const kM2 = keys[keys.length - 1];
+  assert.deepStrictEqual([rm.status, rm.body.brand_id, Object.keys((await val('admin_ops/op-emu-mark-01')).audit_keys), (await val(`admin_audit/${AUDIT.monthOf(tM + AUDIT.SWEEP_AFTER_MS + 1)}/${kM2}`)).outcome], [200, 'emu_marcada', [kM], 'refused:replayed'], `EMU-MARK: the retry answers the same brand under the settled proof — no second proof (${JSON.stringify(rm.body)})`);
+  ok('the sweep marks the proof of a create it settles; the retry stamps no second proof');
 
   console.log(`\nadmin-writes (emulator): OK (${n})`);
   process.exit(0);
