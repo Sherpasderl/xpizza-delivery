@@ -28,7 +28,8 @@ const OWNER_TEXT = Object.freeze({ used: 'Pedile a Sherpa que te reenvíe la inv
 // server acceptance code → card (PLAN §3 step 2)
 export const CARD_FOR = Object.freeze({ already_used: 'used', expired: 'used', superseded: 'inactive', cancelled: 'inactive', email_mismatch: 'mismatch',
   // codex T-c build r1: the inviter lost authority / the branch or brand is gone → «ya no está activa», never a retry
-  inviter_not_authorized: 'inactive', location_not_member: 'inactive', brand_invalid: 'inactive' });
+  inviter_not_authorized: 'inactive', location_not_member: 'inactive', brand_invalid: 'inactive',
+  roster_not_empty: 'inactive' });   // an owner invite whose brand already has its owner: the server cancelled it
 
 export function ledeOf(p) {
   const brand = p && typeof p.brand_name === 'string' && p.brand_name ? p.brand_name : null;

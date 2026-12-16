@@ -429,3 +429,12 @@ test('owner 12-16: the same bodies when the refusal comes at accept (real codes)
   const f = rig({ preview: { ok: true, kind: 'owner', state: 'open', brand_name: null }, user: { email: 'x@ejemplo.test' }, accept: [new Error('net')] }); await f.start();
   assert.strictEqual(f.$('err-text').textContent, 'Revisá tu conexión e intentá de nuevo.');
 });
+// advisor 12-16: the brand already has its owner ⇒ the invite is dead, so a retry can never work
+test('roster_not_empty: an owner invite to a brand that already has its owner ⇒ «Esta invitación ya no está activa», never «Reintentar» — the real refusal', async () => {
+  const { w, id } = await ownerInvite(); await w.owner('pizzeria_nueva', 'ownerZZ');
+  const preview = await w.preview(id); assert.strictEqual(preview.state, 'open', 'premise: the page cannot know before the accept');
+  const refused = await w.accept(id, 'ownerN1', 'duena@ejemplo.test'); assert.strictEqual(refused.code, 'roster_not_empty', 'premise: the real code');
+  const r = rig({ preview, user: { email: 'duena@ejemplo.test' }, accept: [refused] }); await r.start();
+  assert.deepStrictEqual(cardOf(r), INACTIVE(SAYS.owner.inactive));
+  assert.strictEqual((await w.preview(id)).state, 'cancelled', 'the server killed the invite: a retry has nothing to accept');
+});
