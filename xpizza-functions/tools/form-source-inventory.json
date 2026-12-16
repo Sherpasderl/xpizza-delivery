@@ -4168,7 +4168,9 @@
   },
   "branches/activation-readers.js": {
    "pins": [],
-   "lifts": []
+   "lifts": [
+    "xpizza-functions/catalog/identity-integrity-guards.test.js"
+   ]
   },
   "branches/branch-check.js": {
    "pins": [],
