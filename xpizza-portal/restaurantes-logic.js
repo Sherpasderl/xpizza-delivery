@@ -331,10 +331,11 @@ export function parseDetail(body) {
     lastChange: isObj(body.last_change) ? body.last_change : null };
 }
 export const INVITE_CHIP = Object.freeze({ sent: ['lav', 'Invitación enviada'], accepted: ['mint', 'Aceptada'], failed: ['rose', 'No se pudo enviar'] });
+// dateText ends in «a. m.» / «p. m.»: that period also closes the sentence
 export function inviteNote(inv) {
   if (!isObj(inv)) return null;
-  if (inv.status === 'sent') { const d = dateText(inv.sent_at); return d ? `Enviada el ${d}. Será dueño cuando la acepte con ese correo verificado.` : 'Será dueño cuando la acepte con ese correo verificado.'; }
-  if (inv.status === 'accepted') { const d = dateText(inv.accepted_at); return d ? `Aceptó la invitación el ${d}.` : 'Aceptó la invitación.'; }
+  if (inv.status === 'sent') { const d = dateText(inv.sent_at); return d ? `Enviada el ${d} Será dueño cuando la acepte con ese correo verificado.` : 'Será dueño cuando la acepte con ese correo verificado.'; }
+  if (inv.status === 'accepted') { const d = dateText(inv.accepted_at); return d ? `Aceptó la invitación el ${d}` : 'Aceptó la invitación.'; }
   if (inv.status === 'failed') return 'Revisá el correo y reenviá. El restaurante ya existe; solo falta la invitación.';
   return null;
 }

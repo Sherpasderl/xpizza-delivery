@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
 import { realWorld } from './restaurantes-s1-world.mjs';
+import { hoursSummary } from './restaurantes-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -1348,4 +1349,22 @@ test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shap
   assert.deepEqual([missing(keys(fList), keys(rList)), extra(keys(fList), keys(rList))], [[], []], 'list row');
   assert.deepEqual([keys(fList.branches), fList.branches.total, rList.branches.total], [keys(rList.branches), 2, 2], 'the list counts: the same keys, the same total for the same brand');
   assert.ok(c);
+});
+
+test('[S4 REAL] 16b (SBS 12-16): the review keeps each schedule run whole and the confirm label on one line; a focused field has ONE ring; text never sits on a divider', async () => {
+  const { P } = await s4(); const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
+  const css = (e) => P.w.getComputedStyle(e);
+  P.btn('Crear restaurante').click(); await settle(5);
+  assert.equal(css(P.host().querySelector('#rs-name')).boxShadow, 'none', 'the field box draws the ring; the input inside draws none');
+  P.btn('Cancelar').click(); await settle(5);
+  await fillCreate(P);
+  const runs = [...P.host().querySelectorAll('.rs-drow .rs-run')];
+  assert.ok(runs.length >= 1 && runs.every((r) => css(r).display === 'inline-block'), 'each run moves to the next line whole');
+  const hours = P.n('adminCreateBrand').length === 0 && P.state().create.draft.branch.hours;
+  assert.equal(runs[0].parentElement.textContent, hoursSummary(hours), 'the text is the summary, unchanged');
+  assert.equal(css(P.btns('Crear restaurante').at(-1)).whiteSpace, 'nowrap');
+  await sendCreate(P);
+  const note = P.host().querySelector('.rs-row.rs-own + .rs-fnote');
+  assert.ok(note && note.nextElementSibling, 'premise: the invite note above the team row');
+  assert.equal(css(note).paddingBottom, '12px');
 });

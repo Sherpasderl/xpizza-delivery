@@ -341,7 +341,10 @@ function hoursEditor(d) {
   else if (S.create.fieldErr.hours) { const e = el('span', 'rs-ferr'); e.append(ic('alert'), el('span', null, L.FIELD_COPY.hours_missing)); h.append(e); }
   return h;
 }
+// the schedule: each run («vie–sáb 11:00 a. m. – 11:00 p. m.») moves to the next line whole (16b); the text reads exactly as hoursSummary
+function runsOf(text) { const f = document.createDocumentFragment(); const runs = text.split(' · '); runs.forEach((r, i) => { if (i) f.append(document.createTextNode(' ')); f.append(el('span', 'rs-run', i < runs.length - 1 ? `${r} ·` : r)); }); return f; }
 function drow(k, v, mono) { const r = el('div', 'rs-drow'); r.append(el('span', 'rs-k', k), el('span', `rs-v ${mono ? 'rs-mono' : ''}`, v)); return r; }
+function hoursRow(text) { const r = drow('Horario', ''); r.lastChild.append(runsOf(text)); return r; }
 function reviewCards(d) {
   const editBtn = (step) => act('Editar', () => goStep(step), 'act q2');
   const mk = (title, step, rows) => { const c = el('div', 'rs-card'); const h = el('h3', null, title); const hint = el('span', 'rs-h3hint'); if (!S.create.phase) hint.append(editBtn(step)); h.append(hint);   // a send with no result yet freezes its request: an edited one must never go out under its op_id
@@ -351,7 +354,7 @@ function reviewCards(d) {
     mk('Dueño', 3, [drow('Nombre', d.owner.name.trim()), drow('Correo', d.owner.email.trim()), drow('Invitación', 'Se envía al crear')]));
   const body = L.createBody(d);
   return [two, mk('Primera sucursal', 2, [drow('Nombre', body.first_branch.location_name), drow('Teléfono', body.first_branch.phone.replace(/^\+504(\d{4})(\d{4})$/, `+504${NB}$1-$2`)),
-    drow('Preparación', `${body.first_branch.prep_default_min}${NB}min`), drow('Horario', L.hoursSummary(body.first_branch.hours)), drow('Ubicación y zona', 'Las definís después, desde «Ubicación»')])];
+    drow('Preparación', `${body.first_branch.prep_default_min}${NB}min`), hoursRow(L.hoursSummary(body.first_branch.hours)), drow('Ubicación y zona', 'Las definís después, desde «Ubicación»')])];
 }
 function confirmCreate(d) {
   const c = S.create; const k = el('div', 'rs-card');

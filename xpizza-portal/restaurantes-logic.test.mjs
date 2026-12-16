@@ -211,3 +211,11 @@ test('5f S1 (77d805fa4): a retired row carries only { rid, lifecycle, name } and
   assert.deepEqual(d.branches.map((b) => b.rid), ['r1']);
   assert.equal(L.parseDetail({ brand: { name: 'B' }, branches: [{ rid: 'r1', lifecycle: 'draft', name: null }] }), null, 'a live row without a name is still refused');
 });
+
+test('16b (SBS 12-16): the invite note closes on the date\'s own «a. m.» / «p. m.» — never «m..»', () => {
+  const at = Date.UTC(2026, 11, 16, 18);
+  for (const inv of [{ status: 'sent', sent_at: at }, { status: 'accepted', accepted_at: at }]) {
+    const n = L.inviteNote(inv); assert.ok(n.includes(L.dateText(at)), n); assert.ok(!n.includes('..'), n);
+  }
+  assert.ok(L.inviteNote({ status: 'sent', sent_at: at }).endsWith('m. Será dueño cuando la acepte con ese correo verificado.'));
+});
