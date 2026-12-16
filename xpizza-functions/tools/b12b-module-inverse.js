@@ -10,7 +10,7 @@ const BASE = 'f7494f222';
 const HUNKS = Object.freeze([
  {
   "file": "access/invites.js",
-  "now": "// ── THE OWNER INVITE (G6 S4 / B13: PLAN-5f-G6-B13-admin-cores r0 D-4, r1 §1, §2, §7) ───────────────────────────────────────────\n// member_invites/{id} = { kind: 'owner', brandId, name, email, invited_by: 'sherpa_admin', created_at, expires_at, state } — no rids.\n// A new brand has no owner to invite one, so these two are called ONLY by the Sherpa-admin cores (admin/owner-writes.js), which\n// are platform-admin admitted; they take no request context and no merchant function reaches them. The roster pointer\n// brand_members/{b}/owner_invite is the authority on which invite is current; `invite_rev` is its integer revision.\nconst PLATFORM = Object.freeze({ kind: 'platform' });\nconst SHERPA = 'sherpa_admin';\n// the input mistakes of an owner { name, email }, as codes (the admin create answers them before anything is attempted)\nconst ownerInputErrors = (o) => { const e = []; const to = normEmail(o && o.email); if (!EMAIL_RE.test(to) || to.length > 254) e.push('bad_email'); if (!normName(o && o.name)) e.push('bad_name'); return e; };\n// deps.proof (optional): the admin attempt's audit participant, stamped by the roster transaction that registers the invite\nasync function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {\n  const { db, now = () => Date.now(), randomToken, proof = null } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  const to = normEmail(email);\n  if (!EMAIL_RE.test(to) || to.length > 254) return fail('bad_email');\n  const who = normName(name);\n  if (!who) return fail('bad_name');   // the owner's name, as a team invite's\n  try {\n    const rec = await val(db, `brands/${brandId}`);\n    if (!rec || !F1.validateBrand(brandId, rec).ok) return fail('brand_invalid');\n    const id = randomToken();\n    if (!INVITE_ID_RE.test(id)) return fail('unavailable');\n    const at = now();\n    const inv = { kind: 'owner', brandId, name: who, email: to, invited_by: SHERPA, created_at: at, expires_at: at + TTL_MS, state: 'open' };\n    const prev = await val(db, `brand_members/${brandId}/owner_invite/current`);\n    await db.ref(`member_invites/${id}`).set(inv);\n    const cur = await mutateRoster({ db, now, proof }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });\n    if (!cur.ok) {\n      // The roster transaction can COMMIT and still report a failure (Codex #903 P2): the answer alone does not say whether this\n      // invite is registered. The roster pointer is the authority, so it is READ before anything is cancelled: pointing at this\n      // invite ⇒ it IS the current one (registered: success); pointing elsewhere or at nothing ⇒ it never was (cancel it: never a\n      // live link the roster does not point at); unreadable ⇒ nothing is cancelled (an invite the roster does not point at grants\n      // nothing, and one it does point at must stay open) and the caller retries.\n      let at;\n      try { at = await val(db, `brand_members/${brandId}/owner_invite`); } catch (_) { return fail('unavailable'); }\n      if (!(isObj(at) && at.current === id)) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }\n      if (!Number.isSafeInteger(at.seq)) return fail('unavailable');\n      return { ok: true, inviteId: id, invite_rev: at.seq, expires_at: inv.expires_at, email: to };\n    }\n    if (typeof prev === 'string' && prev !== id && INVITE_ID_RE.test(prev)) { try { await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded'); } catch (_) { /* the pointer is authoritative */ } }\n    return { ok: true, inviteId: id, invite_rev: expectedSeq + 1, expires_at: inv.expires_at, email: to };\n  } catch (_) { return fail('unavailable'); }\n}\n// RESEND: the same person under a NEW link at the revision the admin screen read; the old link stops granting (the pointer moves).\n// The reply carries the email and name for THAT response only (the admin's portal sends the email itself).\nasync function resendOwnerInvite(deps, { brandId, expectedSeq }) {\n  const { db } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  let roster; let inv = null;\n  try {\n    if (!isObj(await val(db, `brands/${brandId}`))) return fail('not_found');\n    roster = await val(db, `brand_members/${brandId}`);\n    const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n    if (isObj(roster) && isObj(roster.owners) && Object.keys(roster.owners).length) return fail('already_accepted');\n    if (!oi || !INVITE_ID_RE.test(String(oi.current))) return fail('not_found');\n    if (oi.seq !== expectedSeq) return fail('stale');\n    inv = await val(db, `member_invites/${oi.current}`);\n  } catch (_) { return fail('unavailable'); }\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return fail('not_found');\n  if (inv.state === 'consumed' || inv.state === 'consuming') return fail(`not_reissuable:${inv.state}`);\n  const r = await createOwnerInvite(deps, { brandId, email: inv.email, name: inv.name, expectedSeq });\n  return r.ok ? { ...r, name: normName(inv.name) } : (r.code === 'roster_not_empty' ? fail('already_accepted') : r);\n}\n\n",
+  "now": "// ── THE OWNER INVITE (G6 S4 / B13: PLAN-5f-G6-B13-admin-cores r0 D-4, r1 §1, §2, §7) ───────────────────────────────────────────\n// member_invites/{id} = { kind: 'owner', brandId, name, email, invited_by: 'sherpa_admin', created_at, expires_at, state } — no rids.\n// A new brand has no owner to invite one, so these two are called ONLY by the Sherpa-admin cores (admin/owner-writes.js), which\n// are platform-admin admitted; they take no request context and no merchant function reaches them. The roster pointer\n// brand_members/{b}/owner_invite is the authority on which invite is current; `invite_rev` is its integer revision.\nconst PLATFORM = Object.freeze({ kind: 'platform' });\nconst SHERPA = 'sherpa_admin';\n// the input mistakes of an owner { name, email }, as codes (the admin create answers them before anything is attempted)\nconst ownerInputErrors = (o) => { const e = []; const to = normEmail(o && o.email); if (!EMAIL_RE.test(to) || to.length > 254) e.push('bad_email'); if (!normName(o && o.name)) e.push('bad_name'); return e; };\n// deps.proof (optional): the admin attempt's audit participant, stamped by the roster transaction that registers the invite\nasync function createOwnerInvite(deps, { brandId, email, name, expectedSeq }) {\n  const { db, now = () => Date.now(), randomToken, proof = null } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  const to = normEmail(email);\n  if (!EMAIL_RE.test(to) || to.length > 254) return fail('bad_email');\n  const who = normName(name);\n  if (!who) return fail('bad_name');   // the owner's name, as a team invite's\n  try {\n    const rec = await val(db, `brands/${brandId}`);\n    if (!rec || !F1.validateBrand(brandId, rec).ok) return fail('brand_invalid');\n    const id = randomToken();\n    if (!INVITE_ID_RE.test(id)) return fail('unavailable');\n    const at = now();\n    const inv = { kind: 'owner', brandId, name: who, email: to, invited_by: SHERPA, created_at: at, expires_at: at + TTL_MS, state: 'open' };\n    const prev = await val(db, `brand_members/${brandId}/owner_invite/current`);\n    await db.ref(`member_invites/${id}`).set(inv);\n    const cur = await mutateRoster({ db, now, proof }, brandId, PLATFORM, { type: 'register_owner_invite', inviteId: id, emailKey: emailKey(to), expectedSeq });\n    if (!cur.ok) {\n      // The roster transaction can COMMIT and still report a failure (Codex #903 P2): the answer alone does not say whether this\n      // invite is registered. The roster pointer is the authority, so it is READ before anything is cancelled: pointing at this\n      // invite ⇒ it IS the current one (registered: success); pointing elsewhere or at nothing ⇒ it never was (cancel it: never a\n      // live link the roster does not point at); unreadable ⇒ nothing is cancelled (an invite the roster does not point at grants\n      // nothing, and one it does point at must stay open) and the caller retries.\n      let at;\n      try { at = await val(db, `brand_members/${brandId}/owner_invite`); } catch (_) { return fail('unavailable'); }\n      if (!(isObj(at) && at.current === id)) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }\n      if (!Number.isSafeInteger(at.seq)) return fail('unavailable');\n      return { ok: true, inviteId: id, invite_rev: at.seq, expires_at: inv.expires_at, email: to };\n    }\n    if (typeof prev === 'string' && prev !== id && INVITE_ID_RE.test(prev)) { try { await setState(db, prev, ['open', 'expired', 'cancelled'], 'superseded'); } catch (_) { /* the pointer is authoritative */ } }\n    return { ok: true, inviteId: id, invite_rev: expectedSeq + 1, expires_at: inv.expires_at, email: to };\n  } catch (_) { return fail('unavailable'); }\n}\n// RESEND: the same person under a NEW link at the revision the admin screen read; the old link stops granting (the pointer moves).\n// The reply carries the email and name for THAT response only (the admin's portal sends the email itself).\n// G6 S5a «Corregir correo»: an optional email re-addresses the invite — validated exactly as at creation; the new invite node\n// carries it and the roster pointer + its email key move to it in the SAME roster transaction (register_owner_invite), so the old\n// link and the old address stop granting together. Absent ⇒ the address on record, as before.\nasync function resendOwnerInvite(deps, { brandId, expectedSeq, email }) {\n  const { db } = deps;\n  if (!F1.isBrandId(brandId)) return fail('bad_brand');\n  if (email !== undefined && ownerInputErrors({ name: 'x', email }).includes('bad_email')) return fail('bad_email');\n  let roster; let inv = null;\n  try {\n    if (!isObj(await val(db, `brands/${brandId}`))) return fail('not_found');\n    roster = await val(db, `brand_members/${brandId}`);\n    const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n    if (isObj(roster) && isObj(roster.owners) && Object.keys(roster.owners).length) return fail('already_accepted');\n    if (!oi || !INVITE_ID_RE.test(String(oi.current))) return fail('not_found');\n    if (oi.seq !== expectedSeq) return fail('stale');\n    inv = await val(db, `member_invites/${oi.current}`);\n  } catch (_) { return fail('unavailable'); }\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return fail('not_found');\n  if (inv.state === 'consumed' || inv.state === 'consuming') return fail(`not_reissuable:${inv.state}`);\n  const r = await createOwnerInvite(deps, { brandId, email: email !== undefined ? email : inv.email, name: inv.name, expectedSeq });\n  return r.ok ? { ...r, name: normName(inv.name) } : (r.code === 'roster_not_empty' ? fail('already_accepted') : r);\n}\n\n",
   "was": "",
   "times": 1
  },
@@ -112,6 +112,18 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/audit.js",
+  "now": "                               + change: { at, kind } — the newest committed record that CHANGED the restaurant (admin/change-kinds.js:\n//                                  a sent mark or a plain resend is a record, not a change). Its own field: key / at / op mean what they did.\n//   ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": "const { changeKindOf, CHANGE_KINDS } = require('./change-kinds');\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
   "now": "Absent, markSettled",
   "was": "Absent",
   "times": 1
@@ -120,6 +132,12 @@ const HUNKS = Object.freeze([
   "file": "admin/audit.js",
   "now": "// an op whose own writer may VOID its proof (adminCreateBrand: a definitive refusal after the receipt) says so: the sweep, finding\n  // the proof, marks it `settled` in that same transaction — so the writer's void, a transaction on that same node, can never\n  // undo a proof the sweep has already read as committed (Codex #908 P2-1). Every other op's node is left exactly as it was.\n  if (markSettled === true) { if (store !== 'rtdb') throw new Error('admin-audit: a settled mark is an RTDB mark'); row.mark_settled = true; }\n  ",
   "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/audit.js",
+  "now": "const changed = changeKindOf(row.op, row.summary);\n      await db.ref(lastPath(kind, id)).transaction((cur) => {\n        const head = isObj(cur) && Number.isFinite(cur.at) && cur.at > row.at ? cur : { key, at: row.at, op: row.op };\n        const kept = isObj(cur) && isObj(cur.change) ? cur.change : null;\n        const change = changed && !(kept && Number.isFinite(kept.at) && kept.at > row.at) ? { at: row.at, kind: changed } : kept;\n        return change ? { ...head, change } : head;\n      }",
+  "was": "await db.ref(lastPath(kind, id)).transaction((cur) => (isObj(cur) && Number.isFinite(cur.at) && cur.at > row.at ? cur : { key, at: row.at, op: row.op })",
   "times": 1
  },
  {
@@ -141,6 +159,24 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "admin/audit.js",
+  "now": "// the newest committed record that CHANGED the restaurant → { at, kind } | null (kind ∈ admin/change-kinds.js CHANGE_KINDS)\nasync function lastRestaurantChange(db, kind, id) {\n  const v = (await db.ref(`${lastPath(kind, id)}/change`).once('value')).val();\n  return isObj(v) && Number.isFinite(v.at) && CHANGE_KINDS.includes(v.kind) ? { at: v.at, kind: v.kind } : null;\n}\n\nmodule.exports = { newKey, monthOf, openIntent, closeIntent, sweepAudit, lastChange, lastRestauran",
+  "was": "module.exports = { newKey, monthOf, openIntent, closeIntent, sweepAudit, las",
+  "times": 1
+ },
+ {
+  "file": "admin/brand-reads.js",
+  "now": ", last_change? } | 404 not_found | 409 brand_invalid | 409 brand_too_large\n//     brand    { brand_id, name, chip, activation_state, ever_activated, generation }\n//     last_change { kind, at } — the newest COMMITTED Sherpa-admin operation that CHANGED the restaurant («Creado por Sherpa ·\n//              fecha», portal G6-b frame 7): kind ∈ admin/change-kinds.js CHANGE_KINDS (a sent mark or a plain resend of the\n//              owner's invitation is audited and does NOT move it; a resend that corrects the address does), at = its time. Never who: no uid, no name, no email. ABSENT when no admin\n//              change was ever recorded for the brand (absent = «not yet», never null-as-data).",
+  "was": " } | 404 not_found | 409 brand_invalid | 409 brand_too_large\n//     brand    { brand_id, name, chip, activation_state, ever_activated, generation }",
+  "times": 1
+ },
+ {
+  "file": "admin/brand-reads.js",
+  "now": "const AUDIT = require('./audit');\n",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "admin/brand-reads.js",
   "now": "// G6 S4: the brand's owner invite, for «Reenviar invitación» — present only for a brand created with one (a founder has none).\n//   { name, email_masked, status: 'sent' | 'failed' | 'accepted', sent_at, accepted_at, invite_rev }\n// status: accepted once the roster has its owner; failed when the admin's portal reported its email did not go out; otherwise sent\n// (sent_at null until the portal reports it). The email is MASKED (first letter + domain); the invite id never leaves the server here.\nconst maskEmail = (e) => { const [u, d] = String(e).split('@'); return u && d ? `${u.slice(0, 1)}•••@${d}` : null; };\nasync function ownerInviteOf(db, brandId, roster) {\n  const oi = isObj(roster) && isObj(roster.owner_invite) ? roster.owner_invite : null;\n  if (!oi || typeof oi.current !== 'string' || !/^[A-Za-z0-9_-]{22,64}$/.test(oi.current) || !Number.isSafeInteger(oi.seq)) return null;\n  const inv = await val(db, `member_invites/${oi.current}`);\n  if (!isObj(inv) || inv.kind !== 'owner' || inv.brandId !== brandId) return null;\n  const applied = isObj(roster.invite_applied) && isObj(roster.invite_applied[oi.current]) ? roster.invite_applied[oi.current] : null;\n  const accepted = people(roster.owners).length > 0;\n  const sent = isObj(oi.sent) ? oi.sent : null;\n  return { name: text(inv.name), email_masked: typeof inv.email === 'string' ? maskEmail(inv.email) : null,\n    status: accepted ? 'accepted' : (sent && sent.ok === false ? 'failed' : 'sent'),\n    sent_at: !accepted && sent && sent.ok === true && Number.isFinite(sent.at) ? sent.at : null,\n    accepted_at: accepted && applied && Number.isFinite(applied.at) ? applied.at : null, invite_rev: oi.seq };\n}\n\n",
   "was": "",
@@ -148,7 +184,13 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/brand-reads.js",
-  "now": "const owner_invite = await ownerInviteOf(db, brandId, roster);\n  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {})",
+  "now": "last = await AUDIT.lastRestaurantChange(db, 'brand', brandId);   // the audit's own index: one leaf, no month scan\n  const f = { head: headOf(brandId, rec, staged.length), last",
+  "was": "f = { head: headOf(brandId, rec, staged.length)",
+  "times": 1
+ },
+ {
+  "file": "admin/brand-reads.js",
+  "now": "const owner_invite = await ownerInviteOf(db, brandId, roster);\n  return reply(200, { brand: f.head, branches, ...(owner_invite ? { owner_invite } : {}), ...(f.last ? { last_change: { kind: f.last.kind, at: f.last.at } } : {})",
   "was": "return reply(200, { brand: f.head, branches",
   "times": 1
  },
@@ -178,8 +220,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/endpoint.js",
-  "now": ", ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {})",
-  "was": "",
+  "now": ", ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),\n      ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)",
+  "was": " };",
   "times": 1
  },
  {
@@ -196,14 +238,26 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/functions.js",
-  "now": "OWNER = require('./owner-writes');\nconst ",
+  "now": "OWNER = require('./owner-writes');\nconst ACTIVATION = require('./activation-writes');\nconst ",
   "was": "",
   "times": 1
  },
  {
   "file": "admin/functions.js",
-  "now": "CreateBrand = admin(OWNER.ENDPOINTS.adminCreateBrand);   // G6 S4: a new brand + its owner invite\nexports.adminResendOwnerInvite = admin(OWNER.ENDPOINTS.adminResendOwnerInvite);\nexports.adminMarkOwnerInviteSent = admin(OWNER.ENDPOINTS.adminMarkOwnerInviteSent);\nexports.admin",
+  "now": "CreateBrand = admin(OWNER.ENDPOINTS.adminCreateBrand);   // G6 S4: a new brand + its owner invite\nexports.adminResendOwnerInvite = admin(OWNER.ENDPOINTS.adminResendOwnerInvite);\nexports.adminMarkOwnerInviteSent = admin(OWNER.ENDPOINTS.adminMarkOwnerInviteSent);\nexports.adminPreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages);\n// G6 S5a: the readiness preview and the brand's activation / deactivation (ONE evaluator: branches/readiness.js)\nexports.adminGetReadiness = admin(ACTIVATION.ENDPOINTS.adminGetReadiness);\nexports.adminActivateBrand = admin(ACTIVATION.ENDPOINTS.adminActivateBrand);\nexports.adminDeactivateBrand = admin(ACTIVATION.ENDPOINTS.adminDeactivateBrand",
+  "was": "PreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "READY = require('./readiness');   // G6 S5a: the ONE readiness evaluator (pure; its reads are handed in — ioOf)\nconst ",
   "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": " && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),\n  deactivate_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))",
+  "was": "),\n  deactivate_brand: (i) => i == null || isObj(i",
   "times": 1
  },
  {
@@ -214,8 +268,68 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branch-store.js",
-  "now": "brandNameTaken, ",
+  "now": "// G6 S5a: the facts come through the ONE evaluator, and this path asks only for today's four (READY.BRANCH_FACTS)\n      const facts = legacyFacts(await READY.branchFacts(ioOf(db, ctx.readers || {}), { rid, brandId, brand, identity, keys: READY.BRANCH_FACTS, devices: unrevoked(handhelds) })",
+  "was": "const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(handhelds), ctx.readers || {}",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "off → on; the LEGACY cutover is O3), under the brand lock ──\n  // G6 S5a (plan r0 D-6 D-7, r1 §4, r2 §3, r3 §1). inputs { open, expected_gen? }: `open` = the COMPLETE set of branches open after\n  // the commit. Only from OFF (an on brand ⇒ brand_already_on). The plan is the evaluator's answer, re-run HERE under the lock\n  // (branches/readiness.js): any unmet item ⇒ not_ready with the re-checked items, nothing written. Then, each step verified\n  // before the next, every write recognised as this op's own on a resume:\n  //   1  close every branch the brand has open that is NOT in `open` (active:false, CAS on the version the evaluator read; the\n  //      branch holds no outstanding order — re-read right before its write). A stale version or a new order ABORTS here: the\n  //      brand is still off, nothing was opened, branches already closed stay closed (the answer lists them).\n  //   2  re-read: no branch outside `open` is active.\n  //   3  the brand ON (+ ever_activated, the opened staged → member, founding_rid dropped, projection_gen + 1; CAS on the generation).\n  //   4  each `open` branch active:true (CAS on the version read).\n  // At no point is the brand on while a branch nobody evaluated is active.\n  // THE AUDIT TARGET (r3 §1) = the node of the op's FIRST durable write — the first closed branch's identity, or the brand record\n  // when nothing is closed (plan.first). That write's own transaction refuses on a void (audit_voided, nothing written) and\n  // otherwise carries the attempt's proof; every later step runs only after it. An attempt whose audit row names another node than\n  // the plan's first write is refused `stale` before anything is written. A JOINING attempt (a retry that takes the op over) puts\n  // its proof on the same node, or is refused there and leaves the op for a resume.\n  async activate_brand(db, op, callId, clk, ctx = {}) {\n    const brandId = op.brand_id; const now = op.at;\n    const open = Array.isArray(op.inputs && op.inputs.open) ? op.inputs.open : [];   // RTDB stores an empty list as nothing\n    const expectedGen = op.inputs && Number.isSafeInteger(op.inputs.expected_gen) ? op.inputs.expected_gen : null;\n    const bound = await boundOf(db, ctx, op);   // a caller with no participant: the bound attempt's durable settlement (S2)\n    const proof = boundProof(ctx, op, bound);",
+  "was": "§3 for a NEW brand: off → on; the LEGACY cutover is O3), under the brand lock ──\n  // One brand transaction (state + the chosen staged → member + projection_gen + 1, re-validated), then each opened branch's identity\n  // active:true (+ version + 1) by CAS on the version observed under the lock (Codex r1 P2-4): a branch changed since → stale_branch.\n  async activate_brand(db, op, callId, clk, ctx) {\n    const brandId = op.brand_id; const now = op.at;\n    const open = Array.isArray(op.inputs && op.inputs.open) ? op.inputs.open : [];   // RTDB stores an empty list as nothing",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "e = await READY.evaluateReadiness(ioOf(db, ctx.readers || {}), { brandId, open, now });\n      if (!e.ok) return fail(db, op, callId, e.error, e.extra || {});\n      if (expectedGen !== null && e.generation !== expectedGen) return fail(db, op, callId, 'stale');\n      if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });\n      if (typeof ctx.proofTarget === 'string' && ctx.proofTarget !== e.first) return fail(db, op, callId, 'stale');   // the attempt's audit row names another node\n      plan = { seen: e.seen, gen: e.generation, close: e.closes, first: e.first, admit: 'pending' };   // gen + first keep the plan non-empty — RTDB drops an empty list / map\n      if (!(await fresh(db, op, callId, clk, 'ready', plan))) return LOST;\n    }\n    const first = typeof plan.first === 'string' ? plan.first : `brands/${brandId}`;   // (a plan an earlier format saved: the brand write was its first)\n    if (typeof ctx.proofTarget === 'string' && ctx.proofTarget !== first) return { ok: false, error: 'stale' };   // a joining attempt aimed elsewhere: the op stays for a resume\n    const toClose = Array.isArray(plan.close) ? plan.close : [];\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    // inside the FIRST target's transaction: a reason to refuse this attempt, or null. `ownIn` = the op's write is already there.\n    const refusedAt = (node, ownIn) => ((proof && proof.state(node) === 'void') || (bound === 'refused' && !ownIn) ? 'audit_voided' : null);\n    const stamped = (next, node, revs) => (proof && proof.state(node) !== 'proved' ? proof.stamp(next, node, revs) : next);\n    let joined = false;   // refused over a first write that is ALREADY in (an earlier attempt's): the op is never released half-way\n    const closed = [];\n    if (op.step !== 'brand_on') {\n      for (const rid of toClose) {\n        const isFirst = first === `restaurants/${rid}/identity`; const seen = (plan.seen || {})[rid];\n        const ownClose = (cur) => isObj(cur) && cur.active === false && cur.version === seen + 1 && cur.active_changed_at === now;\n        if (!ownClose(await val(db, `restaurants/${rid}/identity`)) && (await liveOrders(db, rid)).length) {\n          return fail(db, op, callId, 'not_ready', { closing: [{ rid, key: 'closing', ok: false, fix_hint: 'branch_has_live_orders' }], ...(closed.length ? { closed } : {}) });\n        }\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        const w = await txn(db, `restaurants/${rid}/identity`, (cur, stop) => {\n          joined = false;\n          const own = ownClose(cur);\n          if (isFirst) { const why = refusedAt(cur, own); if (why) { joined = own; return stop(why); } }\n          if (!isObj(cur) || !Number.isFinite(cur.version)) return stop('identity_invalid');\n          const revs = { prior_rev: seen, new_rev: seen + 1 };\n          if (own) return isFirst && proof && proof.state(cur) !== 'proved' ? stamped({ ...cur }, cur, revs) : undefined;   // this op's own write (resumed)\n          if (cur.version !== seen) return stop('stale_branch');\n          const next = { ...cur, active: false, active_changed_at: now, version: cur.version + 1 };\n          return isFirst ? stamped(next, cur, revs) : next;\n        });\n        if (w.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };\n        if (w.stop) return fail(db, op, callId, w.stop, w.stop === 'audit_voided' ? {} : { rid, ...(closed.length ? { closed } : {}) });\n        closed.push(rid);\n      }\n      // 2: nothing outside `open` is active — verified on a fresh read, before the brand goes on\n      const bNow = await val(db, `brands/${brandId}`);\n      for (const rid of Object.keys(isObj(bNow) && isObj(bNow.locations) ? bNow.locations : {}).sort()) {\n        if (open.includes(rid) || (bNow.locations[rid] !== 'staged' && bNow.locations[rid] !== 'member')) continue;\n        if ((await val(db, `restaurants/${rid}/identity/active`)) === true) return fail(db, op, callId, 'stale_branch', { rid, ...(closed.length ? { closed } : {}) });\n      }\n      // 3: committed only on the projection_gen observed under the lock — or recognised as this op's own completed write — so a\n      // stale activation can never undo a later deactivation (stale_brand)\n      const brandFirst = first === `brands/${brandId}`;\n      if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        joined = false;\n        if (!isObj(cur)) return stop('brand_not_found');\n        const g = cur.projection_gen || 0; const on = isObj(cur.activation) && cur.activation.state === 'on';\n        const done = g === plan.gen + 1 && on && open.every((rid) => isObj(cur.locations) && cur.locations[rid] === 'member');\n        if (brandFirst) { const why = refusedAt(cur, done); if (why) { joined = done; return stop(why); } }\n        if (isObj(cur.activation) && cur.activation.state === 'legacy') return stop('legacy_cutover_is_o3');\n        const revs = { prior_rev: plan.gen, new_rev: plan.gen + 1 };\n        if (done) return brandFirst && proof && proof.state(cur) !== 'proved' ? stamped({ ...cur }, cur, revs) : undefined;\n        if (g !== plan.gen) return stop('stale_brand');\n        if (on) return stop('brand_already_on');\n        const next = { ...cur, locations: { ...cur.locations }, activation: { state: 'on', since: now }, ever_activated: true, projection_gen: g + 1 };\n        delete next.founding_rid;   // the first activation ends «primera sucursal»\n        for (const rid of open) {\n          if (next.locations[rid] === 'staged') next.locations[rid] = 'member'; else if (next.locations[rid] !== 'member') return stop('not_staged');\n        }\n        if (!validateBrand(brandId, next, cur).ok) return stop('brand_invalid');\n        return brandFirst ? stamped(next, cur, revs) : next;\n      });\n      if (b.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };\n      if (b.stop) return fail(db, op, callId, b.stop, b.stop !== 'audit_voided' && closed.length ? { closed } : {});\n      if (!(await fresh(db, op, callId, clk, 'brand_on'))) return LOST;\n    } else if (proof) {\n      // a joining attempt, the brand already on: its proof goes on the SAME first target, or it is refused there\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const w = await txn(db, first, (cur, stop) => {\n        if (proof.state(cur) === 'void') return stop('audit_voided');\n        const at = first === `brands/${brandId}` ? plan.gen : (plan.seen || {})[first.split('/')[1]];\n        return isObj(cur) && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, { prior_rev: at, new_rev: at + 1 }) : undefined;\n      });\n      if (w.stop) return { ok: false, error: w.stop };   // the op stays for a resume\n    }\n    // 4: open the chosen branches",
+  "was": "r = await activationReadiness(db, brandId, open, now, ctx.readers || {});\n      if (!r.ok) return fail(db, op, callId, r.error, r.extra || {});\n      plan = { seen: r.seen, gen: r.gen, admit: 'pending' };   // gen (always a number) keeps the plan non-empty — RTDB drops an empty seen map\n      if (!(await fresh(db, op, callId, clk, 'ready', plan))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n    if (!(await fresh(db, op, callId, clk))) return LOST;   // renew-and-verify right before the write\n    // committed only on the projection_gen observed under the lock (Codex r3 #2) — or recognised as this op's own completed write —\n    // so a stale activation can never undo a later deactivation (stale_brand)\n    const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n      if (!isObj(cur)) return stop('brand_not_found');\n      if (isObj(cur.activation) && cur.activation.state === 'legacy') return stop('legacy_cutover_is_o3');\n      const g = cur.projection_gen || 0;\n      if (g !== plan.gen) {\n        const done = g === plan.gen + 1 && isObj(cur.activation) && cur.activation.state === 'on' && open.every((rid) => isObj(cur.locations) && cur.locations[rid] === 'member');\n        return done ? undefined : stop('stale_brand');\n      }\n      const next = { ...cur, locations: { ...cur.locations } }; let changed = false;\n      if (!(isObj(cur.activation) && cur.activation.state === 'on')) { next.activation = { state: 'on', since: now }; delete next.founding_rid; changed = true; }   // the first activation ends «primera sucursal»\n      for (const rid of open) {\n        if (next.locations[rid] === 'staged') { next.locations[rid] = 'member'; changed = true; } else if (next.locations[rid] !== 'member') return stop('not_staged');\n      }\n      if (!changed) return undefined;\n      next.projection_gen = (cur.projection_gen || 0) + 1;\n      return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n    });\n    if (b.stop) return fail(db, op, callId, b.stop);\n    if (!(await fresh(db, op, callId, clk, 'brand_on'))) return LOST;",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "if (!(await finish(db, op, callId))) return LOST;\n    return toClose.length ? { ok: true, opened: open, closed: toClose } : { ok: true, opened: open }",
+  "was": "return (await finish(db, op, callId)) ? { ok: true, opened: open } : LOST",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "// G6 S5a: inputs { expected_gen? } (the generation the admin's screen read ⇒ `stale`). ONE write, on the brand record — the op's\n  // audit target (r3 §1): a void there ⇒ audit_voided, nothing written; otherwise the state + this attempt's proof. Its branches\n  // keep their own `active`: a later activation closes the ones it does not open.\n  async deactivate_brand(db, op, callId, clk, ctx = {}) {\n    const brandId = op.brand_id; const now = op.at;\n    const expectedGen = op.inputs && Number.isSafeInteger(op.inputs.expected_gen) ? op.inputs.expected_gen : null;\n    const bound = await boundOf(db, ctx, op);\n    const proof = boundProof(ctx, op, bound)",
+  "was": "async deactivate_brand(db, op, callId, clk) {\n    const brandId = op.brand_id; const now = op.at",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "expectedGen !== null && (brand.projection_gen || 0) !== expectedGen) return fail(db, op, callId, 'stale');\n      if (",
   "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "let joined = false;\n    if (!(await fresh(db, op, callId, clk))) return LOST;\n    const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n      joined = false;\n      if (!isObj(cur)) return stop('brand_not_found');\n      const g = cur.projection_gen || 0;\n      // only this op's own completed write is accepted; anything else changed the brand meanwhile\n      const own = g === plan.gen + 1 && isObj(cur.activation) && cur.activation.state === 'off' && cur.activation.since === now;\n      if ((proof && proof.state(cur) === 'void') || (bound === 'refused' && !own)) { joined = own; return stop('audit_voided'); }\n      const revs = { prior_rev: plan.gen, new_rev: plan.gen + 1 };\n      if (own) return proof && proof.state(cur) !== 'proved' ? proof.stamp({ ...cur }, cur, revs) : undefined;\n      if (g !== plan.gen) return stop('stale_brand');\n      if (!(isObj(cur.activation) && cur.activation.state === 'on')) return stop('not_on');\n      const next = { ...cur, activation: { state: 'off', since: now }, projection_gen: g + 1 };\n      if (!validateBrand(brandId, next, cur).ok) return stop('brand_invalid');\n      return proof ? proof.stamp(next, cur, revs) : next;\n    });\n    if (b.stop === 'audit_voided' && joined) return { ok: false, error: 'audit_voided' };   // the op stays for a resume",
+  "was": "if (!(await fresh(db, op, callId, clk))) return LOST;\n    const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n      if (!isObj(cur)) return stop('brand_not_found');\n      const g = cur.projection_gen || 0;\n      if (g !== plan.gen) {   // only this op's own completed write is accepted; anything else changed the brand meanwhile\n        return g === plan.gen + 1 && isObj(cur.activation) && cur.activation.state === 'off' && cur.activation.since === now ? undefined : stop('stale_brand');\n      }\n      if (!(isObj(cur.activation) && cur.activation.state === 'on')) return stop('not_on');\n      const next = { ...cur, activation: { state: 'off', since: now }, projection_gen: g + 1 };\n      return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n    });",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "// G6 S5a: gathered by the ONE evaluator (branches/readiness.js branchFacts); this is its legacy shape, for planSetActive\nconst ioOf = (db, readers) => ({ val: (p) => val(db, p), liveOrders: (rid) => liveOrders(db, rid), unrevoked, readers });\nconst legacyFacts = (f) => ({ membership: f.membership, brandState: f.brandState, handheldSeen: f.handheldSeen, teamCount: f.teamCount, menuPublished: f.catalog.published });\nasync function readinessFacts(db, rid, brandId, brand, devices, readers) {\n  return legacyFacts(await READY.branchFacts(ioOf(db, readers), { rid, brandId, brand, keys: ['team', 'handheld', 'catalog'], devices }))",
+  "was": "async function readinessFacts(db, rid, brandId, brand, devices, readers) {\n  const teamCount = typeof readers.teamCount === 'function' ? await readers.teamCount(rid) : 0;\n  const menuPublished = typeof readers.menuPublished === 'function' ? (await readers.menuPublished(brandId)) === true : (await val(db, `menus/${brandId}`)) != null;\n  return {\n    membership: isObj(brand) && isObj(brand.locations) ? brand.locations[rid] : undefined,\n    brandState: isObj(brand) && isObj(brand.activation) ? brand.activation.state : undefined,\n    handheldSeen: devices.some((h) => Number.isFinite(h.last_seen)), teamCount, menuPublished,\n  }",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "G6 S5a. readinessPreview = the evaluator's answer, nothing written, no lock (adminGetReadiness; the CLI's dry run).\n// activationTarget = the node an activation attempt's audit row must name: the plan's first write of an op already in flight (a\n// retry joins it), else what the evaluator would choose now — the first open branch outside `open`, or the brand record.\nconst readinessPreview = (db, { brandId, open, now, readers = {} }) => READY.evaluateReadiness(ioOf(db, readers), { brandId, open, now });\nasync function activationTarget(db, brandId, open) {\n  const op = await val(db, lockPath(brandId));\n  if (isObj(op) && op.kind === 'activate_brand' && isObj(op.plan) && typeof op.plan.first === 'string') return op.plan.first;\n  const brand = await val(db, `brands/${brandId}`);\n  const locs = isObj(brand) && isObj(brand.locations) ? brand.locations : {};\n  for (const rid of Object.keys(locs).filter((x) => (locs[x] === 'staged' || locs[x] === 'member') && !(Array.isArray(open) && open.includes(x))).sort()) {\n    if ((await val(db, `restaurants/${rid}/identity/active`)) === true) return `restaurants/${rid}/identity`;\n  }\n  return `brands/${brandId}`;\n}\n\n// `proof` + `proofTarget` = a Sherpa-admin call's audit participant and the node its row names (admin/activation-writes.js); the CLI passes none\nasync function activateBrand(db, { brandId, open = [], expectedGen, now, readers = {}, checkOnly = false, callId = newCallId('activate'), clock, proof, proofTarget }) {\n  if (checkOnly) {   // the CLI's dry run: every check, no write, no lock\n    const r = await readinessPreview(db, { brandId, open, now, readers });\n    if (!r.ok) return { ok: false, error: r.error, ...(r.extra || {}) };\n    return r.ready ? { ok: true, ready: open, closes: r.closes } : { ok: false, error: 'not_ready', branches: r.branches, closing: r.closing };\n  }\n  const inputs = { open, ...(Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}) };\n  return runOp(db, brandId, { kind: 'activate_brand', inputs, at: now }, callId, now, clock, { live: true, readers, proof, proofTarget });\n}\n\nasync function deactivateBrand(db, { brandId, expectedGen, now, callId = newCallId('deactivate'), clock, proof }) {\n  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}, at: now }, callId, now, clock, { live: true, proof",
+  "was": "readiness for every branch being opened (an already-active one needs none); the observed identity versions are the CAS basis\nasync function activationReadiness(db, brandId, open, now, readers) {\n  const brand = await val(db, `brands/${brandId}`);\n  if (!isObj(brand)) return { ok: false, error: 'brand_not_found' };\n  if (isObj(brand.activation) && brand.activation.state === 'legacy') return { ok: false, error: 'legacy_cutover_is_o3' };\n  const locs = isObj(brand.locations) ? brand.locations : {};\n  const bad = open.filter((rid) => locs[rid] !== 'staged' && locs[rid] !== 'member');\n  if (bad.length) return { ok: false, error: 'not_staged', extra: { rids: bad } };\n  const unmet = {}; const gaps = {}; const seen = {};\n  for (const rid of open) {\n    const identity = await val(db, `restaurants/${rid}/identity`);\n    seen[rid] = isObj(identity) ? identity.version : null;\n    if (isObj(identity) && identity.active === true) continue;\n    const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(await val(db, `restaurants/${rid}/handhelds`)), readers);\n    const plan = P.planSetActive({ identity, active: true, facts: { ...facts, brandState: 'on', brandId }, now, expectedVersion: isObj(identity) ? identity.version : undefined });\n    if (!plan.ok) {\n      // O1b T6 (ruling 2026-10-21): `unmet` holds ONLY the six readiness codes — a planner ERROR (stale_branch, noop, …) is returned\n      // top-level with its rid, never inside unmet\n      if (plan.error !== 'not_ready') return { ok: false, error: plan.error, extra: { rid } };\n      unmet[rid] = plan.unmet;\n      if (plan.identity_gaps) gaps[rid] = plan.identity_gaps;\n    }\n  }\n  if (Object.keys(unmet).length) return { ok: false, error: 'not_ready', extra: Object.keys(gaps).length ? { unmet, identity_gaps: gaps } : { unmet } };\n  return { ok: true, seen, gen: brand.projection_gen || 0 };\n}\n\nasync function activateBrand(db, { brandId, open = [], now, readers = {}, checkOnly = false, callId = newCallId('activate'), clock }) {\n  if (checkOnly) {   // the CLI's dry run: every check, no write, no lock\n    const r = await activationReadiness(db, brandId, open, now, readers);\n    return r.ok ? { ok: true, ready: open } : { ok: false, error: r.error, ...(r.extra || {}) };\n  }\n  return runOp(db, brandId, { kind: 'activate_brand', inputs: { open }, at: now }, callId, now, clock, { live: true, readers });\n}\n\nasync function deactivateBrand(db, { brandId, now, callId = newCallId('deactivate'), clock }) {\n  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: {}, at: now }, callId, now, clock, { live: true",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget",
+  "was": "renameBranch, renameBrand, validBrandName, readinessFacts",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": "// G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)\nconst unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };\nconst refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)",
+  "was": "const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''",
   "times": 1
  },
  {
@@ -226,14 +340,14 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branches-admin-core.js",
-  "now": "// B12b: «menú publicado» is the SAME answer on every path — the publication's verdict (branches/readiness-readers.js), as the portal reads it\n    const readers = fs ? { menuPublished: (b) => require('./readiness-readers').menuPublished(fs, rtdb, b) } : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
+  "now": "// G6 S5a: the REAL readers of every readiness item (branches/readiness-readers.js), as the admin endpoint passes them — a\n    // run with no catalog store fails closed on the items it cannot read\n    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
   "was": "const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true",
   "times": 1
  },
  {
   "file": "branches/branches-admin-core.js",
-  "now": "n, now, readers",
-  "was": "n, now",
+  "now": ", readers });\n    if (!r.ok) { log(refusedLine(r)); return 1; }\n    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}${r.closed ? `; closed ${r.closed.join(', ')}` : '",
+  "was": " });\n    if (!r.ok) { log(refusedLine(r)); return 1; }\n    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)",
   "times": 1
  },
  {
@@ -250,8 +364,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/readiness-readers.js",
-  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
-  "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount",
+  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\n// G6 S5a: the catalog's readiness facts from ONE set of reads — the pointer (version + generation), then the verdict's three carriers.\n//   published  = the B12b verdict (above)        certified = the active version record says identity_certified\n//   generation = the active pointer's (what the integrity observation must be OF)\nasync function catalogFacts(fs, db, catalogId) {\n  const { version: activeVersionId, generation } = await require('../catalog/catalog-firestore').getActivePointer(fs, catalogId);\n  if (activeVersionId == null) return { published: false, certified: false, generation: null };\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  const record = rec.exists ? rec.data() : null;\n  return { published: publishedWithPair({ record, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true,\n    certified: isObj(record) && record.identity_certified === true, generation };\n}\nconst menuPublished = async (fs, db, catalogId) => (await catalogFacts(fs, db, catalogId)).published;\n\n// the integrity monitor's observation of the catalog's ACTIVE version (catalog/identity-integrity-state.js applyActive), as the\n// evaluator judges it: which generation it is of, its state, when, and how many violations are still open. No node ⇒ null.\nasync function integrityFacts(db, catalogId) {\n  const n = await val(db, `catalog_integrity/${catalogId}`);\n  const a = isObj(n) && isObj(n.active) ? n.active : null;\n  if (!a) return null;\n  const { obsMs, isObs } = require('../catalog/identity-integrity-state');\n  return { generation: Number.isSafeInteger(a.generation) ? a.generation : null, state: typeof a.state === 'string' ? a.state : null,\n    obs_ms: isObs(a.obs_t) ? obsMs(a.obs_t) : null, open_violations: isObj(n.summary) && Number.isSafeInteger(n.summary.open_violations) ? n.summary.open_violations : null };\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\n// G6 S5a — the readers of a BRAND ACTIVATION (branches/readiness.js): every item from its authority. NO routing reader: the address\n// router's check is G1's — until it exists a brand that was never on answers routing_not_ready.\nconst activationReaders = (db, brandId, fs) => ({ ...portalReaders(db, brandId, fs), catalog: (b) => catalogFacts(fs, db, b), integrity: (b) => integrityFacts(db, b),\n  config: async (rid) => (await require('../platform-config/drift').checkDrift({ fs, db }, rid)).state });\n\nmodule.exports = { teamCount, menuPublished, catalogFacts, integrityFacts, portalReaders, activation",
+  "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount, portal",
   "times": 1
  },
  {
@@ -263,6 +377,18 @@ const HUNKS = Object.freeze([
  {
   "file": "branches/rid-alloc.js",
   "now": "brandIdCandidates, ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-model.js",
+  "now": "ever_activated', '",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-model.js",
+  "now": "// ever_activated (G6 S5a, plan r0 D-7): written `true` by the brand's FIRST activation, in the write that turns it on; never unset.\n  // Absent = never activated. (A legacy brand has none: it was never activated through the op — its cutover is O3.)\n  if (isObj(rec) && own(rec, 'ever_activated')) {\n    if (rec.ever_activated !== true) e.push('ever_activated is true or absent');\n    if (isObj(rec.activation) && rec.activation.state === 'legacy') e.push('ever_activated is written by an activation, never on a legacy brand');\n    if (own(rec, 'founding_rid')) e.push('founding_rid lives only while the brand has never been activated');\n  }\n  if (prev !== undefined && isObj(rec) && isObj(prev) && prev.ever_activated === true && rec.ever_activated !== true) e.push('ever_activated is never unset');\n  ",
   "was": "",
   "times": 1
  },
@@ -676,7 +802,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent;   // G6 S4 (PLAN-5f-G6-B13-admin-cores): a new brand + its owner invite\n",
+  "now": "exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent; exports.adminGetReadiness = require('./admin/functions').adminGetReadiness; exports.adminActivateBrand = require('./admin/functions').adminActivateBrand; exports.adminDeactivateBrand = require('./admin/functions').adminDeactivateBrand;   // G6 S4 (PLAN-5f-G6-B13-admin-cores): a new brand + its owner invite · G6 S5a: readiness + the brand's activation\n",
   "was": "",
   "times": 1
  },
@@ -784,6 +910,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_branch-races.js",
+  "now": "require('./_ready-readers').readyReaders();   // G6 S5a: these cells are the RACES; the readiness rule is admin/admin-activate.test.js\n// G6 S5a: a brand activation exists only from OFF and opens at least one branch. A brand that WAS on and is off again, as its\n// deactivation leaves it: off + ever_activated, its one branch still a member and active (with a handheld that reported)\nasync function offBrand(db, brandId, rid, name) {\n  await db.ref(`brands/${brandId}`).set({ name, active: true, locations: { [rid]: 'member' }, activation: { state: 'off', since: 1 }, ever_activated: true, projection_gen: 1 });\n  await db.ref(`restaurants/${rid}/identity`).set({ name, brand_id: brandId, location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20, hub_lat: 15.6,\n    hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 1 });\n  await db.ref(`restaurants/${rid}/handhelds/h1`).set({ revoked: false, last_seen: 5 });\n  await db.ref(`menus/${brandId}`).set({ v: 1 });\n  await require('./_pricing-live').live(db);\n}",
+  "was": "{ teamCount: async () => 1 };",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
   "now": "RETIRED, never reused (B13 S4, Codex #903)",
   "was": "reusable",
   "times": 1
@@ -792,6 +924,12 @@ const HUNKS = Object.freeze([
   "file": "test/_branch-races.js",
   "now": "false, error: 'id_taken' }, `RACE-F2-SIBLING a deleted brand's id was handed out again (${JSON.stringify(again)})`);\n    const ret = await read('id_claims/rc_three');\n    assert.deepStrictEqual([ret && ret.kind, ret && ret.retired, ret && 'op_id' in ret, await read('brands/rc_three')], ['brand', true, false, null], 'RACE-F2-SIBLING the id is retired on its claim; nothing was created');\n    const other = await S.createBrandWithDraft(db, { brandId: 'rc_three_b', brandName: 'Tres', input: input('rc_three_b', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 2 });\n    assert.strictEqual(other.ok, true, `RACE-F2-SIBLING the freed NAME is usable under a new id (${JSON.stringify(other)})`",
   "was": "true, rid: r1.rid }, 'RACE-F2-SIBLING a removed brand id can be created again'",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "offBrand(db, 'rc_five', rid, 'Cinco');   // G6 S5a: was a brand already ON — the activation now starts from off",
+  "was": "db.ref('brands/rc_five').set({ name: 'Cinco', active: true, locations: { [rid]: 'member' }, activation: { state: 'on', since: 1 }, projection_gen: 1 });\n    await db.ref(`restaurants/${rid}/identity`).set({ name: 'Cinco', brand_id: 'rc_five', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20, hub_lat: 15.6,\n      hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 1 });",
   "times": 1
  },
  {
@@ -814,8 +952,32 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_branch-races.js",
+  "now": "// …while an activation is tried. G6 S5a: a brand whose only branch is a draft can no longer be switched on (was: on with nothing\n    // open) — the attempt is refused and writes nothing, and the removal ends as below either way\n    const act = await S.activateBrand(db, { brandId: 'rc_eight', open: [rid], now: NOW + 1, readers: team });\n    assert.strictEqual(act.ok, false, `RACE-R2-3 a draft-only brand is never switched on (${JSON.stringify(act)})`);\n    assert.notStrictEqual(((await read('brands/rc_eight')) || { activation: {} }).activation.state, 'on', 'RACE-R2-3 the brand is not on');",
+  "was": "await S.activateBrand(db, { brandId: 'rc_eight', open: [], now: NOW + 1, readers: team });   // …while the brand is switched on",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
   "now": "// B13 S4: a removed brand's id is retired — «usable» now means the NAME under a new id\n      assert.deepStrictEqual(again, { ok: false, error: 'id_taken' }, `RACE-R2-3-USABLE a removed brand's id was handed out again (${JSON.stringify(again)})`);\n      const fresh = await S.createBrandWithDraft(db, { brandId: 'rc_eight_n', brandName: 'Ocho', input: input('rc_eight_n', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 6 });\n      assert.strictEqual(fresh.ok, true, `RACE-R2-3-USABLE the removed brand's name cannot be created again under a new id (${JSON.stringify(fresh",
   "was": "assert.strictEqual(again.ok, true, `RACE-R2-3-USABLE a removed brand id cannot be created again (${JSON.stringify(again",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "offBrand(db, 'rc_twelve', 'rc_twelve_c', 'Doce');   // G6 S5a: was a brand already ON with open: [] — an activation now starts from off and opens its branch\n    const g = gated(db);\n    const atBrand = g.pause('transaction', 'brands/rc_twelve');\n    const A = S.activateBrand(g.db, { brandId: 'rc_twelve', open: ['rc_twelve_c'",
+  "was": "db.ref('brands/rc_twelve').set({ name: 'Doce', active: true, locations: { rc_twelve_c: 'member' }, activation: { state: 'on', since: 1 }, projection_gen: 1 });\n    const g = gated(db);\n    const atBrand = g.pause('transaction', 'brands/rc_twelve');\n    const A = S.activateBrand(g.db, { brandId: 'rc_twelve', open: [",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "offBrand(db, 'rc_thirteen', 'rc_thirteen_c', 'Trece');   // G6 S5a: the off brand now has its real branch (open is never empty)\n    const g = gated(db);\n    const atBrand = g.pause('transaction', 'brands/rc_thirteen');\n    const A = S.activateBrand(g.db, { brandId: 'rc_thirteen', open: ['rc_thirteen_c'",
+  "was": "db.ref('brands/rc_thirteen').set({ name: 'Trece', active: true, locations: { rc_thirteen_c: 'member' }, activation: { state: 'off', since: 1 }, projection_gen: 1 });\n    const g = gated(db);\n    const atBrand = g.pause('transaction', 'brands/rc_thirteen');\n    const A = S.activateBrand(g.db, { brandId: 'rc_thirteen', open: [",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "// G6 S5a: no writer switches a draft-only brand on any more (open is never empty, and a draft is not openable) …\n    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'rc_fourteen', open: [], now: NOW + 1, readers: team }), { ok: false, error: 'open_required' }, 'RACE-R3-3 an empty open is refused');\n    // … so the state «an ON brand lists a draft» is written here by hand: the refusal below stays as the fence for it\n    await db.ref('brands/rc_fourteen/activation').set({ state: 'on', since: NOW + 1 }",
+  "was": "assert.strictEqual((await S.activateBrand(db, { brandId: 'rc_fourteen', open: [], now: NOW + 1, readers: team })).ok, true, 'RACE-R3-3 premise: the brand is on'",
   "times": 1
  },
  {
@@ -850,8 +1012,20 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_formless-world.js",
-  "now": "// B12b — A BRAND'S FIRST MENU, PUBLISHED BY THE REAL WRITERS, on any pair of stores (the fakes above or the emulators): the ONE creation\n// step (createBrandCatalog; a catalog that already exists is left as it is), then the editor's own path as `uid` at the branch `loc` —\n// read → stage one section → promote it with one product → save → publish. For suites that need «a published menu» as a fact of the\n// world (branch readiness): a kitchen-list node written by hand is a shape no real writer produces.\nasync function publishFirstMenu({ fs, rtdb, loc, catalogId, uid }) {\n  process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);   // a test secret, as the unit suites state it (the save signs its review token)\n  const made = await BC.createBrandCatalog(fs, catalogId);\n  assert.ok(made && made.ok === true, `first menu — the catalog of ${catalogId}: ${JSON.stringify(made)}`);\n  const h = handleOf({ fs, rtdb, loc, catalogId, uid });\n  const step = async (mutate) => { const g = await h.get(); assert.strictEqual(g.status, 200, `first menu — the read: ${g.status} ${JSON.stringify(g.body).slice(0, 200)}`); const src = clone(g.body.source); mutate(src); const s = await h.save(src, g.body.sourceUpdateTime); assert.strictEqual(s.status, 200, `first menu — the save: ${s.status} ${JSON.stringify(s.body).slice(0, 200)}`); return s; };\n  await step((s) => { s.structure.staged_categories = [{ id: 'platos', name: 'Platos', after: null }]; });\n  const saved = await step((s) => { const e = s.structure.staged_categories[0]; s.structure.categories = [...s.structure.categories, { id: e.id, name: e.name }]; delete s.structure.staged_categories;\n    const r = 'tmp:b12bfeed-0001'; s.items.push({ ref: r, price: 120, display: { cat: e.id, name: 'Plato de la casa', price: 120, desc: 'nuevo' } }); s.structure.item_order.push(r); });\n  const p = await h.publish(saved);\n  assert.deepStrictEqual([p.status, p.body && p.body.first_publication], [200, true], `first menu — the publication: ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);\n  return p.body;\n}\n\nmodule.exports = { formlessWorld, founderWorld, emptyWorld, publishFirstMenu",
+  "now": "// B12b — A BRAND'S FIRST MENU, PUBLISHED BY THE REAL WRITERS, on any pair of stores (the fakes above or the emulators): the ONE creation\n// step (createBrandCatalog; a catalog that already exists is left as it is), then the editor's own path as `uid` at the branch `loc` —\n// read → stage one section → promote it with one product → save → publish. For suites that need «a published menu» as a fact of the\n// world (branch readiness): a kitchen-list node written by hand is a shape no real writer produces.\nasync function publishFirstMenu({ fs, rtdb, loc, catalogId, uid }) {\n  process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);   // a test secret, as the unit suites state it (the save signs its review token)\n  const made = await BC.createBrandCatalog(fs, catalogId);\n  assert.ok(made && made.ok === true, `first menu — the catalog of ${catalogId}: ${JSON.stringify(made)}`);\n  const h = handleOf({ fs, rtdb, loc, catalogId, uid });\n  const step = async (mutate) => { const g = await h.get(); assert.strictEqual(g.status, 200, `first menu — the read: ${g.status} ${JSON.stringify(g.body).slice(0, 200)}`); const src = clone(g.body.source); mutate(src); const s = await h.save(src, g.body.sourceUpdateTime); assert.strictEqual(s.status, 200, `first menu — the save: ${s.status} ${JSON.stringify(s.body).slice(0, 200)}`); return s; };\n  await step((s) => { s.structure.staged_categories = [{ id: 'platos', name: 'Platos', after: null }]; });\n  const saved = await step((s) => { const e = s.structure.staged_categories[0]; s.structure.categories = [...s.structure.categories, { id: e.id, name: e.name }]; delete s.structure.staged_categories;\n    const r = 'tmp:b12bfeed-0001'; s.items.push({ ref: r, price: 120, display: { cat: e.id, name: 'Plato de la casa', price: 120, desc: 'nuevo' } }); s.structure.item_order.push(r); });\n  const p = await h.publish(saved);\n  assert.deepStrictEqual([p.status, p.body && p.body.first_publication], [200, true], `first menu — the publication: ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);\n  return p.body;\n}\n\nmodule.exports = { handleOf, formlessWorld, founderWorld, emptyWorld, publishFirstMenu",
   "was": "module.exports = { formlessWorld, founderWorld",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "require('./_ready-readers').readyReaders();   // G6 S5a: these cells are the GATE's; the readiness rule is admin/admin-activate.test.js",
+  "was": "{ teamCount: async () => 1 };",
+  "times": 1
+ },
+ {
+  "file": "test/_pricing-admit-scenarios.js",
+  "now": "// G6 S5a: a brand activation exists only from OFF and opens at least one branch — so «gated the same way» is shown on a brand that is off\n    const wb = await world(db, 'pa_r1b', { brandOn: false, live: false });\n    const beforeB = await wb.effects();\n    assert.deepStrictEqual(await q(() => S.activateBrand(db, { brandId: 'pa_r1b', open: [wb.rid], now: NOW, callId: 'c3', readers })), NOT_LIVE, '🔴 ADMIT-R1-REFUSED: a brand activation is gated the same way');\n    assert.deepStrictEqual([await wb.effects(), await wb.lock()], [beforeB, null], '🔴 ADMIT-R1-REFUSED: and writes nothing",
+  "was": "assert.deepStrictEqual(await q(() => S.activateBrand(db, { brandId: 'pa_r1', open: [], now: NOW, callId: 'c3', readers })), NOT_LIVE, '🔴 ADMIT-R1-REFUSED: a brand activation is gated the same way",
   "times": 1
  },
  {
@@ -922,6 +1096,18 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "ctivation-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/a",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "audit.js|lastRestaurantChange|once|{}/change\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "owner-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/",
   "was": "",
   "times": 1
@@ -940,19 +1126,25 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "CreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.admin",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "rkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMa",
-  "was": "",
+  "now": "ActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin",
+  "was": "GetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands",
   "times": 1
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
   "now": "ResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.admin",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "ctivation-writes.js|val\": [\n   \"admin/activation-writes.js|activateCore > admin/activation-writes.js|proofAt > admin/activation-writes.js|val\",\n   \"admin/activation-writes.js|deactivateCore > admin/activation-writes.js|proofAt > admin/activation-writes.js|val\",\n   \"admin/activation-writes.js|present > admin/activation-writes.js|val\"\n  ],\n  \"admin/audit-proof.js|settlementOf\": [\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf\",\n   \"branches/branch-store.js|deactivate_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf\",",
+  "was": "udit-proof.js|settlementOf\": [",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "audit.js|lastRestaurantChange\": [\n   \"admin/brand-reads.js|getBrandCore > admin/audit.js|lastRestaurantChange\"\n  ],\n  \"admin/",
   "was": "",
   "times": 1
  },
@@ -970,7 +1162,49 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "-store.js|activate_brand > branches/branch-store.js|liveOrders\",\n   \"branches/branch",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "activation-writes.js|prepare > branches/branch-store.js|activationTarget > branches/branch-store.js|val\",\n   \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|va",
+  "was": "readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|va",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "_brand > branches/branch-store.js|val\",\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|enrich",
+  "was": "_brand > branches/branch-store.js|val\",\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\",\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val\",\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|enrich",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "file > branches/branch-store.js|val\"\n  ],\n",
+  "was": "file > branches/branch-store.js|val\",\n   \"portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > portal/branch-read-model.js|readinessOfRow > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\"\n  ],\n",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > branches/id-claims.js|ownsClaim\",\n   \"",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "integrity > branches/readiness-readers.js|integrityFacts > branches/readiness-readers.js|val\",\n   \"branches/readiness-readers.js|",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode\",\n   \"admin/",
   "was": "",
   "times": 1
  },
@@ -993,7 +1227,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

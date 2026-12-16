@@ -386,6 +386,8 @@
   "branches/branch-store.js#liveOrders>anon": "branches",
   "branches/branch-store.js#setBranchActive>anon": "branches",
   "branches/branches-admin-core.js#locationInput": "branches",
+  "branches/branches-admin-core.js#unmetItems>anon": "branches",
+  "branches/readiness.js#evaluateReadiness>anon": "branches",
   "catalog/add-product-io.js#syncKds": "catalog",
   "catalog/menu-structure-rows.js#applyBootstrapRows": "catalog",
   "catalog/add-product.js#allocateAdditions": "catalog",

@@ -88,6 +88,7 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
+    "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
@@ -693,6 +694,7 @@
     "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
+    "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
@@ -1294,6 +1296,7 @@
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
     "xpizza-functions/address-autofill-recheckout.test.js",
+    "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
@@ -1892,6 +1895,7 @@
     "xpizza-functions/account-delete.test.js",
     "xpizza-functions/addproduct-b-wiring.guard.test.js",
     "xpizza-functions/addproduct-wiring.guard.test.js",
+    "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
@@ -3024,6 +3028,7 @@
   "xpizza-functions/menu-extract.mjs",
   "xpizza-functions/portal/functions.js",
   "xpizza-functions/seed-kitchen-staff.mjs",
+  "xpizza-functions/test/_activation-world.js",
   "xpizza-functions/test/_audience-seed.js",
   "xpizza-functions/test/_c2b-fixture.js",
   "xpizza-functions/test/_code-tables.js",
@@ -3546,10 +3551,12 @@
   "account-lib.js",
   "address-area.js",
   "address-book.js",
+  "admin/activation-writes.js",
   "admin/audit-proof.js",
   "admin/audit.js",
   "admin/branch-writes.js",
   "admin/brand-reads.js",
+  "admin/change-kinds.js",
   "admin/config-writes.js",
   "admin/endpoint.js",
   "admin/functions.js",
@@ -3570,6 +3577,7 @@
   "branches/identity-ownership.js",
   "branches/pricing-admit.js",
   "branches/readiness-readers.js",
+  "branches/readiness.js",
   "branches/rid-alloc.js",
   "brands/brand-model.js",
   "brands/brand-projection.js",
@@ -4087,6 +4095,10 @@
    "pins": [],
    "lifts": []
   },
+  "admin/activation-writes.js": {
+   "pins": [],
+   "lifts": []
+  },
   "admin/audit-proof.js": {
    "pins": [],
    "lifts": []
@@ -4100,6 +4112,10 @@
    "lifts": []
   },
   "admin/brand-reads.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/change-kinds.js": {
    "pins": [],
    "lifts": []
   },
@@ -4184,6 +4200,10 @@
    "lifts": []
   },
   "branches/readiness-readers.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "branches/readiness.js": {
    "pins": [],
    "lifts": []
   },
