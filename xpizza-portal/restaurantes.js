@@ -238,10 +238,15 @@ function openCreate() {
 function headCreate() {
   const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, COPY.create); h1.append(pillAdm());
   left.append(h1, el('p', 'rs-lede', COPY.cLede)); top.append(left);
-  return [backLink(leaveCreate), top];
+  const back = backLink(leaveCreate); back.disabled = unresolvedCreate();
+  return [back, top];
 }
+// codex #917: the ONE rule for a create with no definitive answer yet. Its request and op_id are the only way to finish it (the brand may
+// exist without its owner invite), so every way out asks this: «Restaurantes», canLeave / pending (brand switch, self-update), the tab's close
+const UNRESOLVED = new Set(['sending', 'unknown', 'held', 'offline']);
+const unresolvedCreate = () => !!S.create && UNRESOLVED.has(S.create.phase);
 function leaveCreate() {
-  if (S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) return;   // never abandon an unresolved create
+  if (unresolvedCreate()) return;
   bump(); S.create = null; S.page = 'list'; render(); loadList();
 }
 function steps(cur) {
@@ -1231,9 +1236,14 @@ registerView({
     if (S.host) S.host.replaceChildren();
     S.host = null; S.root = null;
   },
-  canLeave: () => !(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) && !(S.detail && S.detail.phase === 'sending')
+  canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
     && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending'),
-  pending: () => !!(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'),
+  pending: () => unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'),
 });
+
+// closing or reloading the tab (the browser's back included): the browser's own prompt, only while a create is unresolved
+window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return; e.preventDefault(); e.returnValue = ''; });
+// another account signed in: nothing of the previous admin's stays, and its unresolved create never holds the new one's reload
+document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });
 
 export const _restaurantesState = S;   // test-only view of the state (never read by the page)

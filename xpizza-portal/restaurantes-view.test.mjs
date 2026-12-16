@@ -1206,6 +1206,53 @@ test('[S4 REAL] a create in flight holds the page; coming back resumes with the 
   assert.equal(P.state().page, 'detail', 'landed on the restaurant');
   assert.deepEqual([P.reg().canLeave(), P.reg().pending()], [true, false]);
 });
+// Codex #917 P2: the create has no definitive answer in FOUR phases (sending / unknown / held / offline). In every one of them its
+// request and op_id survive every way out — otherwise the brand can exist with no owner invite and nothing left to finish it with
+const unloads = (P) => { const e = new P.w.Event('beforeunload', { cancelable: true }); P.w.dispatchEvent(e); return e.defaultPrevented; };
+const UNRESOLVED = [
+  ['sending', (G) => ({ fault: [() => G.wait()] })],
+  ['unknown', (G) => ({ fault: ['drop', () => G.wait()] })],
+  ['held', () => ({ setup: (w) => w.failCatalog(3) })],
+  ['offline', () => ({ fault: ['afterDrop', 'drop', 'drop'] })],
+];
+for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unresolved create keeps its request and op_id through every exit — «Restaurantes», another page and back, a brand switch, a reload`, async () => {
+  const G = gate(); const { setup, fault } = how(G);
+  const { w, srv, P } = await s4(setup); if (fault) srv.fault.adminCreateBrand = fault;
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, phase, 'premise: the phase');
+  const op = ops(P)[0]; const sent = ops(P).length; const waits = phase === 'held' || phase === 'offline';
+  if (waits) assert.deepEqual(brandsIn(w), ['pizzeria_nueva'], 'premise: the server has the brand');
+  if (phase === 'held') assert.equal(w.db.get('brand_members/pizzeria_nueva/owner_invite'), null, 'premise: without its owner invite');
+  const back = P.host().querySelector('.rs-back'); const shown = back.disabled;
+  back.disabled = false; back.click(); await settle(20);   // the handler itself, not only the look
+  assert.deepEqual([P.state().page, P.state().create && P.state().create.draft.opId], ['create', op], '«Restaurantes» never drops it');
+  assert.equal(shown, true, '«Restaurantes» reads as off while it would do nothing');
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave()], [false, true, false], 'the reload guard holds');
+  assert.equal(P.mods.shell.select({ brand_id: 'otra', scope: 'all' }), false, 'a brand switch is refused');
+  assert.equal(unloads(P), true, 'closing or reloading the tab (the browser\'s back included) asks first');
+  if (waits) {
+    await leaveView(P);
+    assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [true, false, true], 'still held from another page');
+    await P.open(); await settle(60);
+    assert.deepEqual([P.state().create.phase, P.state().create.draft.opId, ops(P).length], [phase, op, sent], 'back on the same box; nothing is sent by itself');
+    P.btn('Reintentar').click();
+  } else G.open();
+  await settle(160);
+  assert.deepEqual([new Set(P.n('adminCreateBrand').map((c) => JSON.stringify(c.body))).size, ops(P)[0], brandsIn(w)], [1, op, ['pizzeria_nueva']], 'one request, one restaurant');
+  assert.equal(globalThis.__mail.length, 1); assert.equal(globalThis.__mail[0].inviteId, w.db.get('brand_members/pizzeria_nueva/owner_invite/current'), 'the owner has the invite');
+  assert.deepEqual([P.state().page, P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], ['detail', true, false, true, false], 'a definitive answer releases everything');
+});
+test('[S4 REAL] #917 P2: an unresolved create belongs to its admin — the same one finds it after signing in again; another account never sees it and is never held by it', async () => {
+  const { P } = await s4((w) => w.failCatalog(3));
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, 'held', 'premise'); const op = ops(P)[0];
+  const auth = async (uid) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid } })); await settle(10); };
+  await auth(null); await auth('uAdmin');
+  assert.deepEqual([P.state().create && P.state().create.draft.opId, P.reg().pending()], [op, true], 'the same admin');
+  await auth(null); await auth('uOther');
+  assert.equal(P.state().create, null); assert.equal(JSON.stringify(P.state()).includes(OWNER_EMAIL), false, 'no personal data crosses accounts');
+  assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [false, true, false], 'the next account\'s reload is free');
+});
 test('[S4 REAL] a replay after the owner already accepted (no invite in the answer) never says the invitation failed', async () => {
   const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', async () => { await w.accept(w.db.get('brand_members/pizzeria_nueva/owner_invite/current'), 'ownerN1', OWNER_EMAIL); }];
   await fillCreate(P); await sendCreate(P);
