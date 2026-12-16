@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { startAceptar, ledeOf, cleanUrl, RETRY_MS } from './aceptar.js';
 import * as ACEPTAR from './aceptar.js';
+import { realWorld } from './restaurantes-s1-world.mjs';
 const LOAD_DEADLINE_MS = ACEPTAR.LOAD_DEADLINE_MS;
 const require = createRequire(new URL('../xpizza-functions/x.js', import.meta.url));
 const { JSDOM } = require('jsdom');
@@ -355,4 +356,20 @@ test('r2 P2 — invite «Reintentar» after a deadline: the loading line again, 
   assert.deepStrictEqual(r.visible(), ['st-error']);
   release2(); await tick();
   assert.deepStrictEqual(r.visible(), ['st-error'], 'the late second answer is dropped');
+});
+
+// G6-e E1 (PeQYB4Ni, owner 11-29): the owner invite a Sherpa-admin create makes (5f S4 cc6926cbe), read through the REAL preview
+test('G6-e: the owner invite of a real create reads «Te invitaron a administrar {marca} en Sherpa.» — never the manager line; the manager lede is unchanged', async () => {
+  const w = realWorld(); await w.seed();
+  const day = { open: true, start: '11:00', end: '22:00' };
+  const made = await w.call('adminCreateBrand', { op_id: 'aceptar-op-1', name: 'Pizzería Nueva', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: { sun: day, mon: day, tue: day, wed: day, thu: day, fri: day, sat: day }, prep_default_min: 20 }, owner: { name: 'Ana Reyes', email: 'duena@ejemplo.test' } });
+  assert.strictEqual(made.status, 200, JSON.stringify(made.body));
+  const preview = await w.preview(made.body.invite.invite_id);
+  assert.deepStrictEqual(preview, { ok: true, kind: 'owner', state: 'open', brand_name: 'Pizzería Nueva' }, 'premise: the real owner preview');
+  const r = rig({ preview }); await r.start();
+  assert.deepStrictEqual(r.visible(), ['st-email']);
+  assert.strictEqual(r.$('invite-lede').textContent, 'Te invitaron a administrar Pizzería Nueva en Sherpa.');
+  assert.strictEqual(r.$('restname').textContent, 'Pizzería Nueva');
+  assert.strictEqual(ledeOf({ kind: 'owner', state: 'open', brand_name: null }), 'Te invitaron a administrar un restaurante en Sherpa.', 'the brand name could not be read');
+  assert.strictEqual(ledeOf({ ...OPEN, kind: 'manager' }), 'Marcela Pineda te invitó a Pizzería Del Valle como Gerente de sucursal (Bulevar del Norte).');
 });

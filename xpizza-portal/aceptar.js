@@ -30,6 +30,7 @@ export const CARD_FOR = Object.freeze({ already_used: 'used', expired: 'used', s
 
 export function ledeOf(p) {
   const brand = p && typeof p.brand_name === 'string' && p.brand_name ? p.brand_name : null;
+  if (p && p.kind === 'owner') return `Te invitaron a administrar ${brand || 'un restaurante'} en Sherpa.`;   // G6-e E1: the owner a Sherpa-admin create invites
   const branches = p && Array.isArray(p.branch_names) && p.branch_names.length ? ` (${p.branch_names.join(', ')})` : '';
   const role = `como Gerente de sucursal${branches}.`;
   const inviter = p && typeof p.inviter_name === 'string' && p.inviter_name ? p.inviter_name : null;
