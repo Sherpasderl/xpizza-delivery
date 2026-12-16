@@ -86,7 +86,7 @@ const EXPECTED = [
   'catalog/catalog-build.js',   // B12: the form-free builder (pure). It REPLACES catalog/form-menu-source.js, catalog/menu-structure-rows.js and tools/migrations/2026-10-26-menu-structure.json here: the live path no longer loads the order-form reader
   'catalog/redeem-source.js', 'catalog/exposure-source.js', 'catalog/extras-exposure.js', 'catalog/extras-projection.js', 'catalog/exposure-transitions.js', 'catalog/extras-eligibility.js',   /* S2-core: the build's consumer projection + the writer's effectiveGroups / group order (pure) */ 'menu-pricing.js', 'price-valid.js', 'rewards-redeem-config.js',
   /* ORCHESTRATION O1b T8: E1+'s additive read model (readiness via the O1a writers' own facts + planner) */
-  'portal/branch-read-model.js', 'branches/branch-ops.js', 'branches/branch-store.js', 'admin/audit-proof.js' /* G6 S2: the audit proof leaf branch-store binds a resumed op with */, 'branches/drafts.js', 'branches/readiness-readers.js', 'branches/rid-alloc.js', 'sweep-pending.js',
+  'portal/branch-read-model.js', 'branches/branch-ops.js', 'branches/branch-store.js', 'admin/audit-proof.js' /* G6 S2: the audit proof leaf branch-store binds a resumed op with */, 'branches/drafts.js', 'branches/readiness-readers.js', 'branches/readiness.js' /* G6 S5a: the ONE readiness evaluator (pure) */, 'branches/rid-alloc.js', 'sweep-pending.js',
   /* ORCHESTRATION O1b T7/T9: the lifecycle endpoints E6 / E7 / E8 / E10 (cores, Q10 phone, the fenced publish) */
   'portal/branch-lifecycle-core.js', 'portal/branch-phone.js', 'brands/brand-store.js', 'brands/brand-projection.js',
   /* S4 C′: branch-ops.js now requires the ONE hours grammar (hours7Errors MOVED there, re-exported); a pure leaf, no requires */

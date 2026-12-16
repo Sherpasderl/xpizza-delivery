@@ -5,7 +5,7 @@
 // their facts through branchFacts and judge them with the item functions below.
 //
 // PURE DECISIONS + INJECTED READS. This module requires no store. `io` = { val(path), liveOrders(rid), unrevoked(handhelds),
-// readers } is handed in by the writer (branches/branch-store.js), `readers` by the endpoint (branches/readiness-readers.js):
+// readers } is handed in by the writer (branches/branch-store.js), `readers` by the endpoint (branches/activation-readers.js):
 //   teamCount(rid) → number                      catalog(brandId) → { published, certified, generation }
 //   integrity(brandId) → { generation, state, obs_ms, open_violations } | null
 //   config(rid) → the drift state                routing(brandId, rid) → boolean          menuPublished(brandId) → boolean

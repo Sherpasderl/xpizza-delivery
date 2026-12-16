@@ -12,10 +12,11 @@ const ROOT = join(__dirname, '..');
 const NAME = '_ready-readers';
 const REAL_PROOF = ['admin/admin-activate.test.js', 'test/_activation-world.js'];
 const SELF = 'tools/ready-readers.guard.test.js';
+const GENERATED = 'tools/b12b-module-inverse.js';   // the lane's generated, test-only inverse: it quotes the changed test helpers' text
 const isTestFile = (rel) => /\.test\.(js|mjs)$/.test(rel) || rel.startsWith('test/') || /(^|\/)_[^/]+\.js$/.test(rel);
 // → the offences of one file: [rel, why]
 function judge(rel, text) {
-  if (rel === SELF || rel === `test/${NAME}.js`) return [];
+  if (rel === SELF || rel === `test/${NAME}.js` || rel === GENERATED) return [];
   if (!text.includes(NAME)) return [];
   if (REAL_PROOF.includes(rel)) return [[rel, 'the readiness rule is proven from the real writers only']];
   if (!isTestFile(rel)) return [[rel, 'a production module']];
@@ -30,7 +31,7 @@ function walk(dir, out = []) {
   return out;
 }
 const files = walk(ROOT).map((p) => relative(ROOT, p).split(sep).join('/'));
-const users = files.filter((rel) => rel !== SELF && rel !== `test/${NAME}.js` && readFileSync(join(ROOT, rel), 'utf8').includes(NAME));
+const users = files.filter((rel) => rel !== SELF && rel !== GENERATED && rel !== `test/${NAME}.js` && readFileSync(join(ROOT, rel), 'utf8').includes(NAME));
 const bad = files.flatMap((rel) => judge(rel, readFileSync(join(ROOT, rel), 'utf8')));
 assert.deepStrictEqual(bad, [], `🔴 READY-READERS-SCOPE: ${JSON.stringify(bad)}`);
 assert.ok(users.length >= 1 && files.includes(`test/${NAME}.js`) && REAL_PROOF.every((f) => files.includes(f)), '🔴 READY-READERS-SCOPE: the helper, its users and the real-writer proof are all present (a rename must move this guard)');

@@ -30,7 +30,7 @@
 // Ids, field names and numbers only ever enter the audit.
 const S = require('../branches/branch-store');
 const AUDIT = require('./audit');
-const { activationReaders } = require('../branches/readiness-readers');
+const { activationReaders } = require('../branches/activation-readers');
 const { publishAfterCommit } = require('../portal/projection-publish');
 const { RID_RE } = require('../platform-config/source');
 const { isBrandId } = require('../brands/brand-model');

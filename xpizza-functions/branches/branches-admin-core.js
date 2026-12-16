@@ -183,9 +183,9 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
 
   if (op === 'activate-brand') {
     const open = opts.open || [];
-    // G6 S5a: the REAL readers of every readiness item (branches/readiness-readers.js), as the admin endpoint passes them — a
+    // G6 S5a: the REAL readers of every readiness item (branches/activation-readers.js), as the admin endpoint passes them — a
     // run with no catalog store fails closed on the items it cannot read
-    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};
+    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};
     const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers });
     if (!check.ok) { log(refusedLine(check)); return 1; }
     log(show(`activate-brand ${id}`, apply, { state: 'on', open }));

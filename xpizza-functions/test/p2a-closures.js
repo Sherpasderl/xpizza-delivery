@@ -17,6 +17,7 @@ const EXPECTED = {
     'branches/id-claims.js',
     'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
+    'branches/readiness.js',   // G6 S5a: the ONE readiness evaluator (pure; the single-branch open asks it for today's four facts)
     'branches/rid-alloc.js',
     'brands/brand-model.js',
     'brands/brand-projection.js',
@@ -90,6 +91,7 @@ const EXPECTED = {
     'branches/id-claims.js',
     'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
+    'branches/readiness.js',   // G6 S5a: the ONE readiness evaluator (pure; the single-branch open asks it for today's four facts)
     'branches/rid-alloc.js',
     'brands/brand-model.js',
     'brands/brand-projection.js',

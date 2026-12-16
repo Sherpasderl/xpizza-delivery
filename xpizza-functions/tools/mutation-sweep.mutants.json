@@ -58638,8 +58638,8 @@
   "slice": "b12b-3",
   "label": "readiness says published with no active version",
   "file": "branches/readiness-readers.js",
-  "from": "  if (activeVersionId == null) return { published: false, certified: false, generation: null };\n",
-  "to": "  if (activeVersionId == null) return { published: true, certified: false, generation: null };\n",
+  "from": "  if (activeVersionId == null) return false;",
+  "to": "  if (activeVersionId == null) return true;",
   "command": [
    "node",
    "catalog/first-menu.test.js"
@@ -58683,7 +58683,7 @@
   "slice": "b12b-3",
   "label": "the command-line activation keeps the old menu default",
   "file": "branches/branches-admin-core.js",
-  "from": "    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};",
+  "from": "    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};",
   "to": "    const readers = {};",
   "command": [
    "node",
