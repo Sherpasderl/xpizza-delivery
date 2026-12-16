@@ -394,7 +394,7 @@ const managerInvite = async (w, rid) => {   // the REAL manager invite of the sa
 const cardOf = (r) => ({ visible: r.visible(), title: r.$('err-title').textContent, text: r.$('err-text').textContent, portal: !r.$('err-portal').hidden, action: !r.$('err-action').hidden });
 const USED = (text) => ({ visible: ['st-error'], title: 'Este enlace ya se usó o venció', text, portal: true, action: false });
 const INACTIVE = (text) => ({ visible: ['st-error'], title: 'Esta invitación ya no está activa', text, portal: true, action: false });
-const SAYS = { owner: { used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más reciente.' },
+const SAYS = { owner: { used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más\u00a0reciente.' },   // 16b: «reciente.» never alone on the last line (SBS 12-16)
   manager: { used: 'Pedile al dueño que te reenvíe la invitación.', inactive: 'El dueño la canceló o envió una nueva. Revisá tu correo más reciente.' } };
 const REACH = {   // how each state comes to be, on the real records
   used: async (w, id, who) => { const r = await w.accept(id, who === 'owner' ? 'ownerN1' : 'mgrN001', who === 'owner' ? 'duena@ejemplo.test' : 'gerente@ejemplo.test'); assert.strictEqual(r.ok, true, JSON.stringify(r)); },

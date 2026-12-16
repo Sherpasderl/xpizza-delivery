@@ -24,7 +24,7 @@ export const ERR = Object.freeze({
   failed: { title: 'No pudimos completar la invitación', text: 'Revisá tu conexión e intentá de nuevo.', action: 'Reintentar', neutral: true },
 });
 // an OWNER invite comes from Sherpa, never from a «dueño» (owner decision 12-16, amends G6-e E1 note 3); titles and buttons are the same
-const OWNER_TEXT = Object.freeze({ used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más reciente.' });
+const OWNER_TEXT = Object.freeze({ used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más\u00a0reciente.' });
 // server acceptance code → card (PLAN §3 step 2)
 export const CARD_FOR = Object.freeze({ already_used: 'used', expired: 'used', superseded: 'inactive', cancelled: 'inactive', email_mismatch: 'mismatch',
   // codex T-c build r1: the inviter lost authority / the branch or brand is gone → «ya no está activa», never a retry
