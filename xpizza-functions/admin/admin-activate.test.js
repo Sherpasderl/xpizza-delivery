@@ -353,6 +353,24 @@ async function republish(w, brandId, rid) {
     assert.deepStrictEqual([stale.status, stale.body.error, unmetOf((stale.body.branches || [{ items: [] }])[0].items)], [409, 'not_ready', ['catalog_integrity:integrity_stale']], `🔴 ${L}: judged at the resume's time — ${JSON.stringify(stale.body)}`);
   });
 
+  await cell('AA-RESUME: a reader-less resume of a plan saved before admission ⇒ interrupted, nothing written, the op released; the retry asks again', async (L) => {
+    const w = await world({ routing: true });
+    const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;
+    const body = { brand_id: b, open: [rid], expected_generation: w.gen(b) };
+    const at = w.tick(); const v = identity(w, rid).version; const brandBefore = JSON.stringify(w.db.get(`brands/${b}`));
+    w.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test): before the pricing admission'); };
+    const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
+    assert.strictEqual(crashed.status, 503, `premise: the crash is an outage — ${JSON.stringify(crashed.body)}`);
+    assert.strictEqual(w.db.get(`brand_ops/${b}/plan/admit`), 'pending', 'premise: the plan is saved, admission pending');
+    const later = at + S.LEASE_MS + MIN;
+    // the owner's `branches-admin resume` path: no caller, no readers — it cannot ask the facts again
+    const r = await S.resumeBranchOp(w.db, { brandId: b, now: later, callId: 'resume1' });
+    assert.deepStrictEqual(r, { ok: false, error: 'interrupted' }, `🔴 ${L}: the saved plan is not carried forward — ${JSON.stringify(r)}`);
+    assert.deepStrictEqual([JSON.stringify(w.db.get(`brands/${b}`)), identity(w, rid).active, identity(w, rid).version, w.db.get(`brand_ops/${b}`)], [brandBefore, false, v, null], `🔴 ${L}: the brand record and the branch unchanged, the op released`);
+    const again = await w.call('adminActivateBrand', body, later + 1);
+    assert.deepStrictEqual([again.status, again.body.opened], [200, [rid]], `🔴 ${L}: the retry asks the facts again and commits — ${JSON.stringify(again.body)}`);
+  });
+
   await cell('AA-VOID: the sweep voids before the first write ⇒ audit_voided, nothing changed, one refused record — on the brand record and on a closed branch', async (L) => {
     for (const closing of [false, true]) {
       const w = await world({ routing: true });

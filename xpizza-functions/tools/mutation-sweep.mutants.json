@@ -57621,17 +57621,17 @@
  {
   "id": "b5pp-138",
   "slice": "b5-pricing-pair",
-  "label": "a RESUMED op with a saved plan skips the admit",
+  "label": "a RESUMED op with a saved plan skips the admit (the plan of a revision that had no gate goes through)",
   "file": "branches/branch-store.js",
   "from": "      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;\n    }\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write\n",
   "to": "      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;\n    { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }\n    }\n",
   "command": [
    "node",
    "branches/pricing-admit.test.js",
-   "C5"
+   "a saved plan from a revision"
   ],
   "kills_with": [
-   "🔴 ADMIT-C5-SAVED-PLAN-ADMITS"
+   "🔴 ADMIT-OLD-PLAN"
   ]
  },
  {
@@ -59957,6 +59957,21 @@
   "to": "    if (!plan) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
   "kills_with": [
    "AA-E8-RETRY: the retry asks the facts again"
+  ]
+ },
+ {
+  "id": "b13s5a-36",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "a reader-less resume of a brand activation saved before admission evaluates with no readers instead of ending interrupted",
+  "file": "branches/branch-store.js",
+  "from": "    if (!plan || resumedBeforeEffect) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');\n",
+  "to": "    if (!plan || resumedBeforeEffect) {\n",
+  "kills_with": [
+   "AA-RESUME: the saved plan is not carried forward"
   ]
  }
 ]

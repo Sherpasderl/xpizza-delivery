@@ -221,7 +221,10 @@ const SCENARIOS = [
     assert.deepStrictEqual([(await w.read(`restaurants/${r1}/identity`)).active_changed_at, (await w.read(`restaurants/${r2}/identity`)).active_changed_at, await w.lock()], [NOW, NOW, null]);
   }],
 
-  ['C4: crashed after the admit and before its checkpoint, revoked → the resume is refused and released: no effect, the stamp stays', async (db) => {
+  // G6 S5a (Codex #912, advisor 12-16 option A): a plan saved BEFORE admission is never carried forward. A reader-less resume (the
+  // owner's `branches-admin resume`) cannot ask the facts again, so it ends `interrupted` — nothing written, the op released, the
+  // floor stamp left as it is. The caller's own retry is a live attempt: it asks the facts again and meets the admission as before.
+  ['C4: crashed after the admit and before its checkpoint, revoked → the resume is interrupted and released (no effect, the stamp stays); the retry is refused', async (db) => {
     const w = await world(db, 'pa_c4');
     const before = await w.effects();
     const g = gated(db);
@@ -230,20 +233,24 @@ const SCENARIOS = [
     assert.deepStrictEqual([await w.node(), (await w.lock()).plan.admit, await w.effects()], [{ live: true, floor: { at: FIRST } }, 'pending', before], 'premise: stamped, the admission not yet recorded on the op, no effect');
     const rv = await w.revoke();
     assert.deepStrictEqual([rv.floor, rv.pass], [true, false], 'the stamp refuses the rollback (the safe direction)');
-    assert.deepStrictEqual(await q(() => S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' })), NOT_LIVE, '🔴 ADMIT-C4-PENDING-READMITS: an op whose admission was never recorded admits AGAIN — revoked ⇒ refused');
+    assert.deepStrictEqual(await q(() => S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' })), { ok: false, error: 'interrupted' }, '🔴 ADMIT-C4-INTERRUPTED: a plan saved before admission is not carried forward by a reader-less resume');
+    assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false, floor: { at: FIRST } }], '🔴 ADMIT-C4-INTERRUPTED: no effect, released, the stamp stays');
+    assert.deepStrictEqual(await q(() => S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers })), NOT_LIVE, '🔴 ADMIT-C4-PENDING-READMITS: the retry meets the admission AGAIN — revoked ⇒ refused');
     assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false, floor: { at: FIRST } }], '🔴 ADMIT-C4-PENDING-READMITS: no effect, released, the stamp stays');
   }],
 
-  ['C4b: the same crash with NO revocation → the resume admits again and completes; the floor keeps its first stamp', async (db) => {
+  ['C4b: the same crash with NO revocation → the resume is interrupted and released; the retry admits again and completes; the floor keeps its first stamp', async (db) => {
     const w = await world(db, 'pa_c4b');
     const g = gated(db);
     S.setBranchActive(g.db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: NOW, callId: 'c1', readers }).catch(() => {});
     await crashAfter(g, g.pause('transaction', PA.NODE), 'pa_c4b');
-    assert.deepStrictEqual(await S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' }), { ok: true, rid: w.rid, state: 'active' }, '🔴 ADMIT-C4B: still live ⇒ the resume admits and completes');
+    assert.deepStrictEqual(await S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' }), { ok: false, error: 'interrupted' }, '🔴 ADMIT-C4B-INTERRUPTED: the reader-less resume carries no plan forward');
+    assert.deepStrictEqual([await activeOf(w), await w.lock(), await w.node()], [[[false, 0]], null, { live: true, floor: { at: FIRST } }], '🔴 ADMIT-C4B-INTERRUPTED: nothing opened, released, the stamp stays');
+    assert.deepStrictEqual(await S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers }), { ok: true, rid: w.rid, state: 'active' }, '🔴 ADMIT-C4B: still live ⇒ the retry admits and completes');
     assert.deepStrictEqual([await w.node(), await activeOf(w), await w.lock()], [{ live: true, floor: { at: FIRST } }, [[true, 1]], null], '🔴 ADMIT-FLOOR-ONCE: the floor is written once — the second admission does not re-stamp it');
   }],
 
-  ['C5: crashed after planning and before the admit, revoked → the resume is refused and released: no stamp, no effect', async (db) => {
+  ['C5: crashed after planning and before the admit, revoked → the resume is interrupted and released (no stamp, no effect); the retry is refused', async (db) => {
     const w = await world(db, 'pa_c5');
     const before = await w.effects();
     const g = gated(db);
@@ -253,7 +260,9 @@ const SCENARIOS = [
     { const rec = await w.lock(); assert.deepStrictEqual([rec.step, rec.plan.admit], ['planned', 'pending'], 'premise: planned, never admitted'); }
     const rv = await w.revoke();
     assert.deepStrictEqual([rv.floor, rv.pass], [false, true]);
-    assert.deepStrictEqual(await q(() => S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' })), NOT_LIVE, '🔴 ADMIT-C5-SAVED-PLAN-ADMITS: a saved plan does not skip the admit');
+    assert.deepStrictEqual(await q(() => S.resumeBranchOp(db, { rid: w.rid, now: LATER, callId: 'r1' })), { ok: false, error: 'interrupted' }, '🔴 ADMIT-C5-INTERRUPTED: a plan saved before admission is not carried forward by a reader-less resume');
+    assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false }], '🔴 ADMIT-C5-INTERRUPTED: no stamp, no effect, released');
+    assert.deepStrictEqual(await q(() => S.setBranchActive(db, { rid: w.rid, active: true, expectedVersion: w.versions[w.rid], now: LATER + 1, callId: 'c2', readers })), NOT_LIVE, '🔴 ADMIT-C5-SAVED-PLAN-ADMITS: the retry does not skip the admit');
     assert.deepStrictEqual([await w.effects(), await w.lock(), await w.node()], [before, null, { live: false }], '🔴 ADMIT-C5-SAVED-PLAN-ADMITS: no stamp, no effect, released');
   }],
 
