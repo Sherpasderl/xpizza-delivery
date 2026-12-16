@@ -121,6 +121,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "branches/activation-readers.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "branches/branch-check.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1587,6 +1591,9 @@
    "index.js|exports.sweepPendingOrders > sequencing/writer.js|planForWriter > sequencing/plan-stack.js|planStack > assign-hub.js|hubForFresh > assign-hub.js|readHubFresh",
    "index.js|hubFor > assign-hub.js|hubForFresh > assign-hub.js|readHubFresh"
   ],
+  "branches/activation-readers.js|val": [
+   "branches/activation-readers.js|integrity > branches/activation-readers.js|integrityFacts > branches/activation-readers.js|val"
+  ],
   "branches/branch-check.js|val": [
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
@@ -1661,7 +1668,6 @@
    "branches/pricing-admit.js|read"
   ],
   "branches/readiness-readers.js|val": [
-   "branches/readiness-readers.js|integrity > branches/readiness-readers.js|integrityFacts > branches/readiness-readers.js|val",
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"
   ],
   "brands/brand-store.js|readNode": [

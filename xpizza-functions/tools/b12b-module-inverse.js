@@ -340,7 +340,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branches-admin-core.js",
-  "now": "// G6 S5a: the REAL readers of every readiness item (branches/readiness-readers.js), as the admin endpoint passes them — a\n    // run with no catalog store fails closed on the items it cannot read\n    const readers = fs ? require('./readiness-readers').activationReaders(rtdb, id, fs) : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
+  "now": "// G6 S5a: the REAL readers of every readiness item (branches/activation-readers.js), as the admin endpoint passes them — a\n    // run with no catalog store fails closed on the items it cannot read\n    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
   "was": "const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true",
   "times": 1
  },
@@ -364,8 +364,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/readiness-readers.js",
-  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\n// G6 S5a: the catalog's readiness facts from ONE set of reads — the pointer (version + generation), then the verdict's three carriers.\n//   published  = the B12b verdict (above)        certified = the active version record says identity_certified\n//   generation = the active pointer's (what the integrity observation must be OF)\nasync function catalogFacts(fs, db, catalogId) {\n  const { version: activeVersionId, generation } = await require('../catalog/catalog-firestore').getActivePointer(fs, catalogId);\n  if (activeVersionId == null) return { published: false, certified: false, generation: null };\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  const record = rec.exists ? rec.data() : null;\n  return { published: publishedWithPair({ record, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true,\n    certified: isObj(record) && record.identity_certified === true, generation };\n}\nconst menuPublished = async (fs, db, catalogId) => (await catalogFacts(fs, db, catalogId)).published;\n\n// the integrity monitor's observation of the catalog's ACTIVE version (catalog/identity-integrity-state.js applyActive), as the\n// evaluator judges it: which generation it is of, its state, when, and how many violations are still open. No node ⇒ null.\nasync function integrityFacts(db, catalogId) {\n  const n = await val(db, `catalog_integrity/${catalogId}`);\n  const a = isObj(n) && isObj(n.active) ? n.active : null;\n  if (!a) return null;\n  const { obsMs, isObs } = require('../catalog/identity-integrity-state');\n  return { generation: Number.isSafeInteger(a.generation) ? a.generation : null, state: typeof a.state === 'string' ? a.state : null,\n    obs_ms: isObs(a.obs_t) ? obsMs(a.obs_t) : null, open_violations: isObj(n.summary) && Number.isSafeInteger(n.summary.open_violations) ? n.summary.open_violations : null };\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\n// G6 S5a — the readers of a BRAND ACTIVATION (branches/readiness.js): every item from its authority. NO routing reader: the address\n// router's check is G1's — until it exists a brand that was never on answers routing_not_ready.\nconst activationReaders = (db, brandId, fs) => ({ ...portalReaders(db, brandId, fs), catalog: (b) => catalogFacts(fs, db, b), integrity: (b) => integrityFacts(db, b),\n  config: async (rid) => (await require('../platform-config/drift').checkDrift({ fs, db }, rid)).state });\n\nmodule.exports = { teamCount, menuPublished, catalogFacts, integrityFacts, portalReaders, activation",
-  "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount, portal",
+  "now": "B12b (PLAN-5f-B12b-server r3 §2.2) — the readiness fact «menú publicado», READ from the publication (nothing is stamped): the ONE\n// verdict publishedWithPair over the catalog's three carriers, the same reads the pricing-pair preflight makes. `catalogId` is the\n// brand's catalog. No active pointer ⇒ false. A read failure THROWS (the caller refuses `unavailable`, never menu_not_published).\nconst { publishedWithPair } = require('../catalog/pricing-carriers');   // pure; loaded with this module, so a group's load graph is its static closure\nasync function menuPublished(fs, db, catalogId) {\n  const activeVersionId = await require('../catalog/catalog-firestore').getActiveVersionId(fs, catalogId);\n  if (activeVersionId == null) return false;\n  const base = fs.collection('restaurants').doc(catalogId);\n  const [rec, snap, mir] = await Promise.all([base.collection('versions').doc(activeVersionId).get(), base.collection('meta').doc('active_snapshot').get(), db.ref(`catalog_snapshot/${catalogId}`).once('value')]);\n  return publishedWithPair({ record: rec.exists ? rec.data() : null, snapshot: snap.exists ? snap.data() : null, mirror: mir.val(), activeVersionId }).ok === true;\n}\n\n// the readers object the O1a writers take: { teamCount(rid), menuPublished(brandId) }. `fs` (the catalog store) is what the deployed\n// endpoints pass; without it the menu fact keeps branch-store's own default.\nconst portalReaders = (db, brandId, fs = null) => ({ teamCount: (rid) => teamCount(db, brandId, rid), ...(fs ? { menuPublished: (b) => menuPublished(fs, db, b) } : {}) });\n\nmodule.exports = { teamCount, menuPublished",
+  "was": "the readers object the O1a writers take: { teamCount(rid) }\nconst portalReaders = (db, brandId) => ({ teamCount: (rid) => teamCount(db, brandId, rid) });\n\nmodule.exports = { teamCount",
   "times": 1
  },
  {
@@ -1036,6 +1036,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/p2a-closures.js",
+  "now": "eadiness.js',   // G6 S5a: the ONE readiness evaluator (pure; the single-branch open asks it for today's four facts)\n    'branches/r",
+  "was": "",
+  "times": 2
+ },
+ {
+  "file": "test/p2a-closures.js",
   "now": "carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)\n    'catalog/pricing-",
   "was": "",
   "times": 2
@@ -1114,6 +1120,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "activation-readers.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"branches/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": ",\n   \"admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|val\"",
   "was": "",
   "times": 1
@@ -1162,6 +1174,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "activation-readers.js|val\": [\n   \"branches/activation-readers.js|integrity > branches/activation-readers.js|integrityFacts > branches/activation-readers.js|val\"\n  ],\n  \"branches/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "-store.js|activate_brand > branches/branch-store.js|liveOrders\",\n   \"branches/branch",
   "was": "",
   "times": 1
@@ -1193,12 +1211,6 @@ const HUNKS = Object.freeze([
  {
   "file": "tools/rtdb-gate-manifest.json",
   "now": "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > branches/id-claims.js|ownsClaim\",\n   \"",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "integrity > branches/readiness-readers.js|integrityFacts > branches/readiness-readers.js|val\",\n   \"branches/readiness-readers.js|",
   "was": "",
   "times": 1
  },

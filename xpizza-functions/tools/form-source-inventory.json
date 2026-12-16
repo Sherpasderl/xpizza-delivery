@@ -3568,6 +3568,7 @@
   "assign-hub.js",
   "assignment-conflict.js",
   "availability-gate.js",
+  "branches/activation-readers.js",
   "branches/branch-check.js",
   "branches/branch-ops.js",
   "branches/branch-store.js",
@@ -4162,6 +4163,10 @@
    "lifts": []
   },
   "availability-gate.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "branches/activation-readers.js": {
    "pins": [],
    "lifts": []
   },
