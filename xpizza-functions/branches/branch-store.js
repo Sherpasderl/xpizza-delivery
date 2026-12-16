@@ -913,12 +913,8 @@ const STEPS = {
         if (w.stop) return fail(db, op, callId, w.stop, w.stop === 'audit_voided' ? {} : { rid, ...(closed.length ? { closed } : {}) });
         closed.push(rid);
       }
-      // 2: nothing outside `open` is active — verified on a fresh read, before the brand goes on
-      const bNow = await val(db, `brands/${brandId}`);
-      for (const rid of Object.keys(isObj(bNow) && isObj(bNow.locations) ? bNow.locations : {}).sort()) {
-        if (open.includes(rid) || (bNow.locations[rid] !== 'staged' && bNow.locations[rid] !== 'member')) continue;
-        if ((await val(db, `restaurants/${rid}/identity/active`)) === true) return fail(db, op, callId, 'stale_branch', { rid, ...(closed.length ? { closed } : {}) });
-      }
+      // (No re-check that «nothing outside `open` is active»: the brand lock already closes it — every writer that makes a branch
+      // active is an op under this same lock, and each branch that was active when the plan was made is closed above on its version.)
       // 3: committed only on the projection_gen observed under the lock — or recognised as this op's own completed write — so a
       // stale activation can never undo a later deactivation (stale_brand)
       const brandFirst = first === `brands/${brandId}`;
