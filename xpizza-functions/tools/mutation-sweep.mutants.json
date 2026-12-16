@@ -59456,7 +59456,7 @@
   "from": "for (const rid of toClose) {",
   "to": "for (const rid of []) {",
   "kills_with": [
-   "AA-CLOSE: committed"
+   "AA-CLOSE: the excluded branch is closed first, then the brand goes on"
   ]
  },
  {
@@ -59471,7 +59471,7 @@
   "from": "const next = { ...cur, active: false, active_changed_at: now, version: cur.version + 1 };\n          return isFirst ? stamped(next, cur, revs) : next;",
   "to": "const next = { ...cur, active: true, active_changed_at: now, version: cur.version + 1 };\n          return isFirst ? stamped(next, cur, revs) : next;",
   "kills_with": [
-   "AA-CLOSE: committed"
+   "AA-CLOSE: A open, B closed, the brand on"
   ]
  },
  {
