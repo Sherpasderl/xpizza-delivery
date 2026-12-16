@@ -88,7 +88,11 @@ try {
       : e.isDirectory() ? walk(path.join(dir, e.name)) : /\.(c?js|mjs)$/.test(e.name) ? [path.join(dir, e.name)] : []));
     const importers = walk(ROOT).map((f) => path.relative(ROOT, f)).filter((f) => !/\.test\.|^test\/|^tools\//.test(f))
       .filter((f) => /require\(['"][./]*(catalog\/)?identity-integrity(-state|-monitor)?['"]\)/.test(read(f))).sort();
-    assert.deepStrictEqual(importers, ['catalog/identity-integrity-monitor.js', 'index.js'], '🔴 only index.js (its d4c2b block) and the monitor itself load the integrity modules — never a request path');
+    // G6 S5a: ONE reader besides them — the Sherpa-admin brand activation reads the monitor's stored observation and needs the state
+    // module's two pure time helpers to judge its age. It may take exactly those two names, from the state module only, and nothing else.
+    assert.deepStrictEqual(importers, ['branches/activation-readers.js', 'catalog/identity-integrity-monitor.js', 'index.js'], '🔴 only index.js (its d4c2b block), the monitor itself and the activation reader load the integrity modules — never another request path');
+    const uses = [...strip(read('branches/activation-readers.js')).matchAll(/(?:const\s+(\{[^}]*\}|\w+)\s*=\s*)?require\(['"][./]*(?:catalog\/)?identity-integrity(-state|-monitor)?['"]\)/g)].map((m) => [String(m[1]).replace(/\s+/g, ' '), m[2] || '']);
+    assert.deepStrictEqual(uses, [['{ obsMs, isObs }', '-state']], '🔴 the activation reader takes only the two pure time helpers of the state module');
     const idx = read('index.js');
     const block = idx.slice(idx.indexOf('/* d4c2b:begin */'), idx.indexOf('/* d4c2b:end */'));
     assert.ok(/maxInstances: 1, concurrency: 1, retryCount: 0/.test(block), 'one instance, one concurrent invocation, NO platform retry');
