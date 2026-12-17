@@ -36,6 +36,8 @@ export const LEGEND = [['Borrador', 'recién creado, Sherpa lo está configurand
 // branch rows (detail): the branch read model's lifecycle (5f 12-02 #4) → the same four pastel families
 const BRANCH_CHIP = Object.freeze({ draft: 'draft', staged: 'pending', active: 'active', inactive: 'off' });
 export const branchChipOf = (lifecycle) => chipOf(BRANCH_CHIP[lifecycle]);
+// switching a brand off leaves its branches' own state as it was (5f S5a): an open branch of a brand that is off receives nothing
+export const shownLifecycle = (b, brand) => (b.lifecycle === 'active' && brand.chip !== 'active' ? 'inactive' : b.lifecycle);
 export function branchSub(b) {
   if (!isObj(b)) return '';
   if (b.lifecycle === 'active') return 'Abierta · recibe pedidos';
@@ -229,7 +231,7 @@ export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
 // ── readiness (r3 §3 + §7 a + §8 c) ─────────────────────────────────────────────────────────────────────────────────────────
-// ONE row per key, in this order; `closing` rows come per branch the commit would close. fix → the link target (null = Sherpa-side).
+// ONE row per key, in this order; a branch the commit would close has its own `closing` item (closingRows). fix → the link target (null = Sherpa-side).
 export const KEYS = Object.freeze(['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing']);
 export const KEY_LABEL = Object.freeze({ catalog: 'Menú publicado y certificado', catalog_integrity: 'Integridad del menú', config: 'Configuración de plataforma al día',
   identity: 'Datos de la sucursal', team: 'Equipo: dueño o gerente', handheld: 'Handheld emparejado', routing: 'Ruteo de pedidos por dirección', closing: 'Pedidos activos' });
@@ -256,29 +258,32 @@ export const HINTS = Object.freeze({
 });
 export const closingLine = (name) => `${name} tiene pedidos activos o programados. Resolvelos desde Central antes de activar.`;
 // one branch's checklist → rows { key, label, state: 'ok'|'bad'|'pending', reason, fix }. Unknown hints show the family copy.
-export function checklist(items, branchName) {
+export function checklist(items) {
   const byKey = new Map();
   for (const it of Array.isArray(items) ? items : []) if (isObj(it) && typeof it.key === 'string') byKey.set(it.key, it);
   const rows = [];
-  for (const key of [...KEYS, 'closing']) {
+  for (const key of KEYS) {
     const it = byKey.get(key);
-    if (!it) { if (key !== 'closing') rows.push({ key, label: KEY_LABEL[key], state: 'unknown', reason: 'Sin dato todavía.', fix: null }); continue; }
+    if (!it) { rows.push({ key, label: KEY_LABEL[key], state: 'unknown', reason: 'Sin dato todavía.', fix: null }); continue; }
     if (it.ok === true) { rows.push({ key, label: KEY_LABEL[key], state: 'ok', reason: null, fix: null }); continue; }
     const h = own(HINTS, it.fix_hint) ? HINTS[it.fix_hint] : null;
-    const reason = key === 'closing' ? closingLine(branchName) : h ? h[0] : 'Falta resolver este punto.';
-    rows.push({ key, label: KEY_LABEL[key], state: h && h[2] === 'pending' ? 'pending' : 'bad', reason, fix: h ? h[1] : null });
+    rows.push({ key, label: KEY_LABEL[key], state: h && h[2] === 'pending' ? 'pending' : 'bad', reason: h ? h[0] : 'Falta resolver este punto.', fix: h ? h[1] : null });
   }
   return rows;
 }
 export const unmetCount = (rows) => rows.filter((r) => r.state !== 'ok').length;
-// readiness answer (PROVISIONAL wire): { generation, branches: [{ rid, items }], closes: [rid] }
+// the readiness list (5f S5a): { branches: [{ rid, items }], closing: [{ rid, key: 'closing', ok, fix_hint? }] } — the branches that would
+// OPEN, and those the commit would CLOSE, each with its own item. The preview (200) and not_ready (409) carry the same two lists; a
+// not_ready raised while closing carries only `closing` ⇒ null: not a whole list, the page reads it again.
 export function parseReadiness(body) {
-  if (!isObj(body) || !int(body.generation) || !Array.isArray(body.branches)) return null;
+  if (!isObj(body) || !Array.isArray(body.branches) || !Array.isArray(body.closing)) return null;
   const branches = [];
   for (const b of body.branches) { if (!isObj(b) || typeof b.rid !== 'string' || !Array.isArray(b.items)) return null; branches.push({ rid: b.rid, items: b.items }); }
-  const closes = Array.isArray(body.closes) ? body.closes.filter((r) => typeof r === 'string') : [];
-  return { generation: body.generation, branches, closes };
+  for (const c of body.closing) if (!isObj(c) || typeof c.rid !== 'string') return null;
+  return { branches, closing: body.closing };
 }
+// the one row of a branch that would close and cannot yet (G6-e E2); nothing pending there ⇒ no row
+export const closingRows = (item, name) => (item.ok === true ? [] : [{ key: 'closing', label: KEY_LABEL.closing, state: 'bad', reason: closingLine(name), fix: null }]);
 // the activation ticks: the FIRST branch is always in `open` and cannot be unticked (r1 §2.7)
 // the branches the admin chose to open, each once (codex #635-5: no branch is implied — S1 gives no founding-branch field yet)
 export function openSet(ticked) {

@@ -115,3 +115,30 @@ export function realWorld() {
   };
   return w;
 }
+
+// G6 S5a — the ACTIVATION cells' world: 5f's own (test/_activation-world.js: every readiness fact from its real writer; the one stub is
+// the address router, as there), wearing the portal's transport. `routing: false` = exactly the deployed endpoints.
+const ACTIVATION = require('./test/_activation-world');
+export async function activationWorld({ routing = true } = {}) {
+  const a = await ACTIVATION.world({ routing });
+  const FNS = ['adminListBrands', 'adminGetBrand', 'adminGetReadiness', 'adminActivateBrand', 'adminDeactivateBrand'];
+  const on = async (brandId, open) => must200(await a.call('adminActivateBrand', { brand_id: brandId, open, expected_generation: a.gen(brandId) }), 'on');
+  const off = async (brandId) => must200(await a.call('adminDeactivateBrand', { brand_id: brandId, expected_generation: a.gen(brandId) }), 'off');
+  return {
+    a, FNS, on, off,
+    // two ready branches, activated together and then switched off: re-opening with one of them CLOSES the other
+    async twoOff(name) { const c = await a.readyBrand(name); const B = await a.secondBranch(c.brandId, 'Norte'); await a.readyBranch(B); await on(c.brandId, [c.rid, B]); await off(c.brandId); return { b: c.brandId, A: c.rid, B }; },
+    state: (brandId) => a.db.get(`brands/${brandId}/activation/state`),
+    active: (rid) => a.db.get(`restaurants/${rid}/identity`).active,
+    order: (id, rid, status) => a.db.ref(`orders/${id}`).set({ restaurant_id: rid, status }),
+    // an order that lands AFTER the server's plan, before it closes the branch (admin-activate.test.js AA-ORDERS' interleaving)
+    orderAfterPlan(brandId, rid) {
+      const ref = a.db.ref; let armed = true;
+      a.db.ref = (path) => { const r = ref(path); if (armed && path === `brand_ops/${brandId}`) { const tx = r.transaction.bind(r);
+        r.transaction = async (fn) => { const out = await tx(fn); const cur = a.db.get(`brand_ops/${brandId}`); if (armed && cur && cur.step === 'ready' && cur.plan && cur.plan.admit === 'done') { armed = false; a.db.root.orders = { ...(a.db.root.orders || {}), o_late: { restaurant_id: rid, status: 'scheduled' } }; } return out; }; } return r; };
+      return () => { a.db.ref = ref; return !armed; };
+    },
+    call: (fn, body) => a.call(fn, body),
+  };
+}
+function must200(r, what) { if (r.status !== 200) throw new Error(`activation world — ${what}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`); return r.body; }

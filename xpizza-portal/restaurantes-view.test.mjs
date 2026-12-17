@@ -1,6 +1,6 @@
 // «Restaurantes» (G6-a; mockup QQRBFoS9 v5) — the PAGE over the shipped index.html with the REAL app.js, ventas.js, shell.js and
-// restaurantes.js. ⚠ [PROVISIONAL]: the server is restaurantes-contract-fake.mjs (5f's admin cores are not built yet). Every cell here is
-// RE-PINNED to 5f's REAL handlers (S1 / S4 / S5) before any slot, final 31b proof or Codex (advisor 12-02). The invite mailer is a stub
+// restaurantes.js. [… REAL] cells run on 5f's real endpoints (S1–S4 and, since 00072dea1, S5a activation). ⚠ [PROVISIONAL]
+// cells run on restaurantes-contract-fake.mjs; of the writes, «Eliminar borrador» stays there until 5f S5b, then it is re-pinned. The invite mailer is a stub
 // (invite-mail.js calls Firebase); it records what the page asked it to send.
 // Run: node --test xpizza-portal/restaurantes-view.test.mjs
 import { test } from 'node:test';
@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
-import { realWorld } from './restaurantes-s1-world.mjs';
+import { realWorld, activationWorld } from './restaurantes-s1-world.mjs';
 import { hoursSummary, dateText } from './restaurantes-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
@@ -152,27 +152,94 @@ test('[PROVISIONAL] frame 2: the empty state — the card\'s button is the scree
   assert.ok(P.host().querySelector('.rs-empty button'));
 });
 
-test('[PROVISIONAL] frames 9 → 12: per-branch checklist; «Activar» stays off while anything fails; not_ready marks the item that turned', async () => {
-  const srv = server(seedThree);
-  srv.f.seed.unmet('pdv', 'pdv_c', { identity: 'identity_hours', team: 'no_owner_or_manager' });
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  P.host().querySelector('.rs-q').click(); await settle(60);
-  assert.ok(P.text().includes('Faltan 2 puntos'));
+// ── activation on S5a's REAL endpoints (5f 00072dea1), every fact from its real writer (restaurantes-s1-world activationWorld) ──────
+async function openBrand(P, name) { [...P.host().querySelectorAll('.rs-q')].find((q) => q.textContent.includes(name)).click(); await settle(80); }
+const backIn = async (P, name) => { P.host().querySelector('.rs-back').click(); await settle(40); await openBrand(P, name); };
+const tickOf = (P, name) => P.host().querySelector(`.rs-cb[aria-label="${name}"]`);
+const bodies = (P, fn) => P.n(fn).map((c) => c.body);
+
+test('[S5a REAL] frames 9 → 12: the seven real items; «Activar» stays off while one fails; not_ready (no generation) draws the list it carries and marks the item that turned; then it activates', async () => {
+  const w = await activationWorld(); const c = await w.a.create('Pizzería Del Valle'); await w.a.materialize(c.rid, c.draftToken);
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const bad = () => [...P.host().querySelectorAll('.rs-ci:not(.rs-ok) .rs-l')].map((e) => e.firstChild.textContent);
+  assert.deepEqual(bad(), ['Menú publicado y certificado', 'Integridad del menú', 'Configuración de plataforma al día', 'Equipo: dueño o gerente', 'Handheld emparejado']);
   assert.equal(P.btn('Activar restaurante').disabled, true);
-  assert.ok(!P.text().includes('Primera sucursal'), 'no founding branch is inferred (codex #635-5)');
-  assert.equal(P.host().querySelector('.rs .rs-tick .rs-cb').getAttribute('aria-pressed'), 'true', 'the ONE openable branch is pre-ticked');
-  srv.f.seed.unmet('pdv', 'pdv_c', {});
-  P.host().querySelector('.rs-back').click(); await settle(30); P.host().querySelector('.rs-q').click(); await settle(60);
-  assert.equal(P.btn('Activar restaurante').disabled, false, 'every item passes');
+  assert.equal(tickOf(P, 'Centro').getAttribute('aria-pressed'), 'true', 'the first branch is always included');
+  await w.a.acceptOwner(c.inviteId); await w.a.publishMenu(c.brandId, c.rid); await w.a.certify(c.brandId); await w.a.config(c.rid); const dev = await w.a.handheld(c.rid); await w.a.observe(c.brandId);
+  await backIn(P, 'Pizzería Del Valle');
+  assert.deepEqual(bad(), []); assert.equal(P.btn('Activar restaurante').disabled, false, 'every item passes');
   P.btn('Activar restaurante').click(); await settle(5);
   assert.ok(P.text().includes('Vas a activar Pizzería Del Valle:'));
-  srv.f.seed.unmet('pdv', 'pdv_c', { handheld: 'no_handheld_online' });   // between the review and the write
-  P.btn('Activar').click(); await settle(60);
+  await w.a.revokeHandheld(c.rid, dev);   // between the review and the write
+  const reads = [P.n('adminGetBrand').length, P.n('adminGetReadiness').length];
+  P.btn('Activar').click(); await settle(80);
   assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
-  assert.ok(P.host().querySelector('.rs-ci.rs-bad.rs-chg'), 'the turned item is marked');
+  assert.deepEqual([bad(), P.host().querySelectorAll('.rs-ci.rs-chg').length], [['Handheld emparejado'], 1], 'the turned item, marked');
+  assert.deepEqual([P.n('adminGetBrand').length, P.n('adminGetReadiness').length], reads, 'the refusal\'s own list is drawn: nothing is read again');
   assert.equal(P.btn('Activar restaurante').disabled, true);
-  assert.equal(srv.f.seed.brandOf('pdv').activation, 'off', 'nothing written');
+  assert.equal(w.state(c.brandId), 'off', 'nothing written');
+  await w.a.handheld(c.rid); await backIn(P, 'Pizzería Del Valle');
+  P.btn('Activar restaurante').click(); await settle(5); P.btn('Activar').click(); await settle(80);
+  assert.deepEqual([w.state(c.brandId), w.active(c.rid)], ['on', true]);
+  assert.ok(P.text().includes('Activo: recibe pedidos en Centro.') && /Activado por Sherpa/.test(P.text()), P.text().slice(0, 400));
+  for (const b of bodies(P, 'adminActivateBrand')) assert.deepEqual(Object.keys(b).sort(), ['brand_id', 'expected_generation', 'open']);
+});
+
+test('[S5a REAL] «Desactivar» sends the brand and its generation, nothing else; the brand goes off and its branches keep their state', async () => {
+  const w = await activationWorld(); const c = await w.a.readyBrand('Pizzería Del Valle'); await w.on(c.brandId, [c.rid]);
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const gen = w.a.gen(c.brandId);
+  P.btn('Desactivar').click(); await settle(5); P.btn('Desactivar').click(); await settle(80);
+  assert.deepEqual(bodies(P, 'adminDeactivateBrand'), [{ brand_id: c.brandId, expected_generation: gen }]);
+  assert.deepEqual([w.state(c.brandId), w.active(c.rid)], ['off', true]);
+  assert.ok(P.text().includes('Desactivado: no recibe pedidos en ninguna sucursal.') && /Desactivado por Sherpa/.test(P.text()), P.text().slice(0, 400));
+  const row = [...P.host().querySelectorAll('.rs-row')].find((r) => r.querySelector('b').textContent === 'Centro');
+  assert.deepEqual([row.querySelector('s').textContent, row.querySelector('.rs-chip').textContent], ['No recibe pedidos', 'Desactivado'], 'an open branch of a brand that is off never reads «recibe pedidos»');
+});
+
+const NORTE = 'Norte tiene pedidos activos o programados. Resolvelos desde Central antes de activar.';
+const reasons = (P) => [...P.host().querySelectorAll('.rs-ck s')].map((e) => e.textContent);
+test('[S5a REAL] G6-e E2: an unfinished order on the branch that would close is the ONLY blocker — its reason shows in the preview and in not_ready, and «Activar» is off', async () => {
+  const w = await activationWorld(); const { b, A, B } = await w.twoOff('Pizzería Del Valle'); await w.order('o1', B, 'scheduled');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  tickOf(P, 'Centro').click(); await settle(60);
+  assert.deepEqual(reasons(P), [NORTE], 'the preview names the branch and why');
+  assert.equal(P.btn('Activar restaurante').disabled, true, 'never offered as ready');
+  assert.ok(P.text().includes('Norte queda cerrada.') && !P.text().includes('Todo listo en Centro'), P.text());
+  await w.order('o1', B, 'delivered'); await backIn(P, 'Pizzería Del Valle'); tickOf(P, 'Centro').click(); await settle(60);
+  assert.deepEqual(reasons(P), [], 'a closing branch with nothing pending adds no row'); assert.equal(P.btn('Activar restaurante').disabled, false);
+  P.btn('Activar restaurante').click(); await settle(5);
+  await w.order('o2', B, 'pending');   // between the review and the write
+  P.btn('Activar').click(); await settle(80);
+  assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
+  assert.deepEqual([reasons(P), P.host().querySelectorAll('.rs-ci.rs-chg').length, P.btn('Activar restaurante').disabled], [[NORTE], 1, true]);
+  assert.deepEqual([w.state(b), w.active(A), w.active(B)], ['off', true, true], 'nothing written');
+});
+
+test('[S5a REAL] not_ready that carries ONLY the closing branch (an order landed after the server\'s plan): the page reads the brand and the list again, once each, and shows the reason', async () => {
+  const w = await activationWorld(); const { b, B } = await w.twoOff('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  tickOf(P, 'Centro').click(); await settle(60); P.btn('Activar restaurante').click(); await settle(5);
+  const reads = [P.n('adminGetBrand').length, P.n('adminGetReadiness').length];
+  const restore = w.orderAfterPlan(b, B); P.btn('Activar').click(); await settle(100);
+  assert.equal(restore(), true, 'premise: the order landed after the plan');
+  assert.deepEqual([P.n('adminGetBrand').length, P.n('adminGetReadiness').length], reads.map((n) => n + 1), 'one re-read of each');
+  assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
+  assert.deepEqual([reasons(P), P.host().querySelectorAll('.rs-ci.rs-chg').length, P.btn('Activar restaurante').disabled], [[NORTE], 1, true]);
+  assert.equal(w.state(b), 'off');
+});
+
+test('[S5a REAL] another admin activated it meanwhile: the preview\'s brand_already_on re-reads the page, which shows it active', async () => {
+  const w = await activationWorld(); const { b, A } = await w.twoOff('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  await w.on(b, [A]); tickOf(P, 'Centro').click(); await settle(80);
+  assert.ok(P.text().includes('Activo: recibe pedidos en Centro.'), P.text().slice(0, 400));
+});
+
+test('[S5a REAL] as deployed today (no address router yet): a complete brand still shows «Ruteo de pedidos por dirección» as the one thing missing', async () => {
+  const w = await activationWorld({ routing: false }); await w.a.readyBrand('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  assert.deepEqual([reasons(P), P.btn('Activar restaurante').disabled], [['El ruteo por dirección todavía no está listo.'], true]);
 });
 
 test('[S5a REAL] last_change: the detail\'s line comes from what the admin endpoints recorded — none before any, then «Creado» (an invite-sent mark moves nothing), «Renombrado», and «Cambiado»', async () => {

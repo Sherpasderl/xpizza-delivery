@@ -4,7 +4,7 @@
   "units": 843,
   "sites": 5731,
   "mapped": 1953,
-  "exempt": 3778,
+  "exempt": 3775,
   "byR": {
    "R9": 66,
    "R8": 133,
@@ -48,8 +48,8 @@
    "server seed": 2,
    "server fixtures": 5,
    "server support": 5,
-   "unreachable-on-surface": 355,
-   "page-fn": 723,
+   "unreachable-on-surface": 354,
+   "page-fn": 721,
    "form-account-profile": 14,
    "form-composer": 59,
    "portal-marketing": 56
@@ -63172,7 +63172,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#adminGetBrand#status#0",
-   "line": 72,
+   "line": 70,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63184,18 +63184,8 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/restaurantes-contract-fake.mjs#adminActivateBrand>anon#items#0",
-   "line": 88,
-   "kind": "member",
-   "facts": [
-    "ITEMS"
-   ],
-   "rule": "unreachable-on-surface",
-   "exempt": true
-  },
-  {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#brand#status#0",
-   "line": 170,
+   "line": 148,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63208,7 +63198,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#listCount#total#0",
-   "line": 52,
+   "line": 54,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -63220,7 +63210,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#listCount#total#1",
-   "line": 52,
+   "line": 54,
    "kind": "member",
    "facts": [
     "MONEY",
@@ -63232,19 +63222,6 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#classify#status#0",
-   "line": 188,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/restaurantes-logic.js#classify#status#1",
    "line": 190,
    "kind": "member",
    "facts": [
@@ -63257,8 +63234,21 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/restaurantes-logic.js#classify#status#1",
+   "line": 192,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/restaurantes-logic.js#classify#status#2",
-   "line": 191,
+   "line": 193,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63271,7 +63261,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#classify#status#3",
-   "line": 194,
+   "line": 196,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63284,7 +63274,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#classify#status#4",
-   "line": 194,
+   "line": 196,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63297,7 +63287,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#parseReadiness#items#0",
-   "line": 278,
+   "line": 281,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63307,7 +63297,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#parseReadiness#items#1",
-   "line": 278,
+   "line": 281,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63317,7 +63307,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#0",
-   "line": 337,
+   "line": 342,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63330,7 +63320,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#1",
-   "line": 338,
+   "line": 343,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63343,7 +63333,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#2",
-   "line": 339,
+   "line": 344,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63356,7 +63346,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#canResend#status#0",
-   "line": 342,
+   "line": 347,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63369,7 +63359,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#canResend#status#1",
-   "line": 342,
+   "line": 347,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63379,6 +63369,30 @@
    ],
    "rule": "page-fn",
    "exempt": true
+  },
+  {
+   "id": "xpizza-portal/restaurantes-s1-world.mjs#must200#status#0",
+   "line": 144,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": null
+  },
+  {
+   "id": "xpizza-portal/restaurantes-s1-world.mjs#must200#status#1",
+   "line": 144,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": null
   },
   {
    "id": "xpizza-portal/restaurantes.js#render#status#0",
@@ -63433,18 +63447,8 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/restaurantes.js#changedKeys#items#0",
-   "line": 477,
-   "kind": "member",
-   "facts": [
-    "ITEMS"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
    "id": "xpizza-portal/restaurantes.js#rowsMap#items#0",
-   "line": 480,
+   "line": 482,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63454,7 +63458,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderDetail#status#0",
-   "line": 491,
+   "line": 496,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63467,7 +63471,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderDetail#status#1",
-   "line": 492,
+   "line": 497,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63480,7 +63484,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#cardOwner#status#0",
-   "line": 538,
+   "line": 544,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63492,18 +63496,17 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/restaurantes.js#cardActivate#items#0",
-   "line": 604,
+   "id": "xpizza-portal/restaurantes.js#cardActivate>anon#items#0",
+   "line": 610,
    "kind": "member",
    "facts": [
     "ITEMS"
    ],
-   "rule": "page-fn",
-   "exempt": true
+   "rule": null
   },
   {
    "id": "xpizza-portal/restaurantes.js#pfootDelete#status#0",
-   "line": 688,
+   "line": 697,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63516,7 +63519,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#0",
-   "line": 751,
+   "line": 760,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63529,7 +63532,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#1",
-   "line": 751,
+   "line": 760,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63542,7 +63545,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#2",
-   "line": 751,
+   "line": 760,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63555,7 +63558,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#3",
-   "line": 751,
+   "line": 760,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63568,7 +63571,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#4",
-   "line": 751,
+   "line": 760,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63581,7 +63584,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderConfig#items#0",
-   "line": 970,
+   "line": 979,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -66024,7 +66027,7 @@
    "file": "xpizza-portal/restaurantes-contract-fake.mjs",
    "fn": "keysAre",
    "base": "o",
-   "line": 46,
+   "line": 44,
    "how": "Object.keys",
    "rule": "page-fn"
   },

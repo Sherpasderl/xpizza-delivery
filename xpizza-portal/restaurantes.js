@@ -433,7 +433,7 @@ function openDetail(brandId, banner = null) {
   S.page = 'detail'; S.list.foot = null; render(); loadDetail();
 }
 function leaveDetail() { bump(); S.detail = null; S.page = 'list'; render(); loadList(); }
-async function loadDetail({ keepRefusal = false } = {}) {
+async function loadDetail({ keepRefusal = false, prevRows = null } = {}) {   // prevRows: the list as reviewed, to mark what turned
   const d = S.detail; if (!d) return;
   const g = snap();
   let res; try { res = await call('adminGetBrand', g, { body: { brand_id: d.brandId } }); } catch (_) { return; }
@@ -450,7 +450,7 @@ async function loadDetail({ keepRefusal = false } = {}) {
   for (const b of data.branches) if (founding(b)) d.ticked.add(b.rid);   // «Primera sucursal · siempre incluida»: always in the open set
   if (!d.ticked.size) { const o = data.branches.filter(openable); if (o.length === 1) d.ticked.add(o[0].rid); }
   render();
-  if (data.brand.chip !== 'active') loadReadiness();
+  if (data.brand.chip !== 'active') loadReadiness(prevRows);
 }
 // codex #635-5: S1 sorts branches by rid, so array order says nothing about which branch came first. The founding branch is the
 // server's is_founding (5f S2: the brand record's founding_rid, until the first activation) — locked and ticked (frames 9/10/12) once
@@ -466,7 +466,7 @@ async function loadReadiness(prevRows = null) {
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
-  if (k.kind === 'refused' && k.code === 'stale') { loadDetail(); return; }
+  if (k.kind === 'refused' && (k.code === 'stale' || k.code === 'brand_already_on')) { loadDetail(); return; }
   const parsed = k.kind === 'committed' ? L.parseReadiness(k.body) : null;
   d.ready = parsed ? { ...parsed, open } : null; d.readyFailed = !parsed;
   d.changed = prevRows ? changedKeys(prevRows, parsed) : new Set();
@@ -474,10 +474,15 @@ async function loadReadiness(prevRows = null) {
 }
 function changedKeys(prev, parsed) {   // frame 12: the item that turned since the admin reviewed is marked
   const out = new Set(); if (!parsed) return out;
-  for (const b of parsed.branches) for (const it of b.items) { const was = prev.get(`${b.rid}/${it.key}`); if (was === true && it.ok !== true) out.add(`${b.rid}/${it.key}`); }
+  for (const [k, ok] of rowsMap(parsed)) if (prev.get(k) === true && !ok) out.add(k);
   return out;
 }
-function rowsMap(ready) { const m = new Map(); if (ready) for (const b of ready.branches) for (const it of b.items) m.set(`${b.rid}/${it.key}`, it.ok === true); return m; }
+function rowsMap(ready) {
+  const m = new Map(); if (!ready) return m;
+  for (const b of ready.branches) for (const it of b.items) m.set(`${b.rid}/${it.key}`, it.ok === true);
+  for (const c of ready.closing) m.set(`${c.rid}/closing`, c.ok === true);
+  return m;
+}
 function headDetail(data) {
   const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, data.brand.name); const c = chip(L.chipOf(data.brand.chip), true); if (c) h1.append(c);
   const lede = el('p', 'rs-lede'); lede.append(document.createTextNode('Identificador '), el('span', 'rs-mono', data.brand.brand_id || S.detail.brandId), document.createTextNode(' · asignado por Sherpa al crear.'));
@@ -524,8 +529,9 @@ function entry(iconKey, title, sub, onClick = null) {
 function cardBranches(data) {
   const rows = el('div', 'rs-rows');
   for (const b of data.branches) {
-    const r = el('div', 'rs-row'); const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, L.branchSub(b)));
-    r.append(t); const c = chip(L.branchChipOf(b.lifecycle)); if (c) r.append(c); r.append(act('Ubicación', null, 'act', 'chev'));
+    const shown = L.shownLifecycle(b, data.brand);
+    const r = el('div', 'rs-row'); const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, L.branchSub({ lifecycle: shown })));
+    r.append(t); const c = chip(L.branchChipOf(shown)); if (c) r.append(c); r.append(act('Ubicación', null, 'act', 'chev'));
     rows.append(r);
   }
   const add = button('rs-dash', null, null); add.append(ic('plus'), document.createTextNode('Agregar sucursal'));
@@ -599,10 +605,11 @@ function cardActivate(data) {
   c.append(el('p', 'rs-help', 'Elegí qué sucursales abren. Cada una tiene su propia lista; «Activar» se habilita cuando todas las elegidas están completas.'), ticks(data));
   const ready = d.ready; let allOk = false; let help = 'Revisando la lista…';
   if (ready) {
-    const names = new Map(data.branches.map((b) => [b.rid, b.name]));
+    const names = new Map(data.branches.map((b) => [b.rid, b.name])); const nameOf = (rid) => names.get(rid) || rid;
     let totalUnmet = 0; let worst = null;
-    for (const b of ready.branches) { const rowsArr = L.checklist(b.items, names.get(b.rid) || b.rid); const u = L.unmetCount(rowsArr); totalUnmet += u; if (u && !worst) worst = [u, names.get(b.rid) || b.rid]; c.append(checkList(names.get(b.rid) || b.rid, b.rid, rowsArr)); }
-    if (ready.closes.length) { const cl = el('div', 'rs-closes'); cl.append(ic('info'), el('span', null, `${ready.closes.map((r) => names.get(r) || r).join(', ')} ${ready.closes.length === 1 ? 'queda cerrada' : 'quedan cerradas'}.`)); c.append(cl); }
+    const lists = [...ready.branches.map((b) => [b.rid, L.checklist(b.items)]), ...ready.closing.map((x) => [x.rid, L.closingRows(x, nameOf(x.rid))]).filter(([, rowsArr]) => rowsArr.length)];
+    for (const [rid, rowsArr] of lists) { const u = L.unmetCount(rowsArr); totalUnmet += u; if (u && !worst) worst = [u, nameOf(rid)]; c.append(checkList(nameOf(rid), rid, rowsArr)); }
+    if (ready.closing.length) { const cl = el('div', 'rs-closes'); cl.append(ic('info'), el('span', null, `${ready.closing.map((x) => nameOf(x.rid)).join(', ')} ${ready.closing.length === 1 ? 'queda cerrada' : 'quedan cerradas'}.`)); c.append(cl); }
     allOk = totalUnmet === 0;
     help = allOk ? `Todo listo en ${ready.open.map((r) => names.get(r) || r).join(' y ')}. Al activar, el restaurante aparece en la app y empieza a recibir pedidos.`
       : `${L.missingText(worst[0])} en ${worst[1]}. Cuando estén, volvé acá: la lista se revisa de nuevo.`;
@@ -635,8 +642,11 @@ async function doActivate() {
   if (k.kind === 'committed' || k.kind === 'deferred') { d.ticked = new Set(); d.ready = null; loadDetail(); return; }
   if (k.kind === 'refused') {   // frame 12: the refusal inline, then the list exactly as the server now sees it
     d.refusal = k.code;
-    if (k.code === 'not_ready' && L.parseReadiness(k.body)) { const parsed = L.parseReadiness(k.body); d.changed = changedKeys(prev, parsed); d.ready = { ...parsed, open: d.ready.open }; render(); return; }
-    render(); await loadDetail({ keepRefusal: true }); if (S.detail === d) loadReadiness(prev); return;
+    // not_ready has no generation and needs none: the server refuses `stale` first, so its list is of the generation this page sent. Its
+    // whole list is drawn as it came; one that is not whole (only the closing branch) or any other refusal ⇒ the page reads again, once
+    const parsed = k.code === 'not_ready' ? L.parseReadiness(k.body) : null;
+    if (parsed) { d.changed = changedKeys(prev, parsed); d.ready = { ...parsed, open: d.ready.open }; render(); return; }
+    render(); loadDetail({ keepRefusal: true, prevRows: prev }); return;
   }
   loadDetail();   // unknown / retry: never re-sent blind — the fresh read shows whether it activated
 }
@@ -668,8 +678,7 @@ async function doDeactivate() {
   const d = S.detail; if (!d || d.phase === 'sending') return;
   d.phase = 'sending'; render();
   const g = snap();
-  const open = d.data.branches.filter((b) => b.lifecycle === 'active').map((b) => b.rid);
-  let res; try { res = await call('adminDeactivateBrand', g, { body: { brand_id: d.brandId, open, expected_generation: d.data.brand.generation } }); } catch (_) { return; }
+  let res; try { res = await call('adminDeactivateBrand', g, { body: { brand_id: d.brandId, expected_generation: d.data.brand.generation } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   d.phase = null; d.confirm = null;
