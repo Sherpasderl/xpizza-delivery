@@ -326,23 +326,28 @@ async function republish(w, brandId, rid) {
   // Codex #912 P2-2: an op that resumes BEFORE its first effect (plan saved, pricing admission still pending) is evaluated again, at
   // the current time. The first effect = the first write on a branch identity or the brand record; it exists only after admission.
   await cell('AA-RETRY: interrupted before admission, an integrity violation meanwhile ⇒ the retry is not_ready, nothing opened', async (L) => {
-    const w = await world({ routing: true });
-    const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;
-    const body = { brand_id: b, open: [rid], expected_generation: w.gen(b) };
-    const at = w.tick();
-    w.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test): before the pricing admission'); };
-    const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
-    assert.strictEqual(crashed.status, 503, `premise: the crash is an outage — ${JSON.stringify(crashed.body)}`);
-    const op = w.db.get(`brand_ops/${b}`);
-    assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, w.db.get(`brands/${b}/activation/state`), identity(w, rid).active], ['activate_brand', 'pending', 'off', false], 'premise: the plan is saved, admission pending, no effect');
-    await w.observe(b, { state: 'violation', at: at + MIN });
-    await quiet(() => w.sweep(at + S.LEASE_MS));
-    const later = at + S.LEASE_MS + MIN;
-    assert.deepStrictEqual(unmetOf((await w.call('adminGetReadiness', body, later)).body.branches[0].items), ['catalog_integrity:integrity_red'], 'premise: the preview says red');
-    const retry = await w.call('adminActivateBrand', body, later + 1);
-    assert.deepStrictEqual([retry.status, retry.body.error], [409, 'not_ready'], `🔴 ${L}: the retry evaluates again — ${JSON.stringify(retry.body)}`);
-    assert.deepStrictEqual(unmetOf(retry.body.branches[0].items), ['catalog_integrity:integrity_red'], `🔴 ${L}: it names the violation`);
-    assert.deepStrictEqual([w.db.get(`brands/${b}/activation/state`), identity(w, rid).active, w.db.get(`brand_ops/${b}`)], ['off', false, null], `🔴 ${L}: the brand off, the branch closed, the op released`);
+    // two crash points, both BEFORE the first effect: at the pricing admission (plan admit 'pending'), and right before the first
+    // business write, the admission already checkpointed (plan admit 'done' — Codex #914: admitted is not «has an effect»)
+    for (const [point, admit] of [['platform_config/pricing_meta', 'pending'], ['brands/taqueria_sol', 'done']]) {
+      const w = await world({ routing: true });
+      const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;
+      const body = { brand_id: b, open: [rid], expected_generation: w.gen(b) };
+      const core = () => { const { audit_keys: _k, ...rest } = w.db.get(`brands/${b}`); return JSON.stringify(rest); };   // (the sweep's void mark for the dead attempt is not an effect)
+      const at = w.tick(); const brandBefore = core(); const v = identity(w, rid).version;
+      w.db.hooks[point] = async () => { throw new Error('outage (test): before the first effect'); };
+      const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
+      assert.strictEqual(crashed.status, 503, `premise (${admit}): the crash is an outage — ${JSON.stringify(crashed.body)}`);
+      const op = w.db.get(`brand_ops/${b}`);
+      assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, core(), identity(w, rid).version], ['activate_brand', admit, brandBefore, v], `premise (${admit}): the plan is saved, no effect`);
+      await w.observe(b, { state: 'violation', at: at + MIN });
+      await quiet(() => w.sweep(at + S.LEASE_MS));
+      const later = at + S.LEASE_MS + MIN;
+      assert.deepStrictEqual(unmetOf((await w.call('adminGetReadiness', body, later)).body.branches[0].items), ['catalog_integrity:integrity_red'], 'premise: the preview says red');
+      const retry = await w.call('adminActivateBrand', body, later + 1);
+      assert.deepStrictEqual([retry.status, retry.body.error], [409, 'not_ready'], admit === 'pending' ? `🔴 ${L}: the retry evaluates again — ${JSON.stringify(retry.body)}` : `🔴 ${L}: admitted but no effect yet ⇒ the retry evaluates again — ${JSON.stringify(retry.body)}`);
+      assert.deepStrictEqual(unmetOf(retry.body.branches[0].items), ['catalog_integrity:integrity_red'], `🔴 ${L}: it names the violation`);
+      assert.deepStrictEqual([core(), identity(w, rid).active, identity(w, rid).version, w.db.get(`brand_ops/${b}`)], [brandBefore, false, v, null], `🔴 ${L} (${admit}): the brand record and the branch unchanged, the op released`);
+    }
     // an old observation alone does it too: the resume judges freshness at ITS time, not the op's
     const w2 = await world({ routing: true });
     const c2 = await w2.readyBrand(); const body2 = { brand_id: c2.brandId, open: [c2.rid], expected_generation: w2.gen(c2.brandId) };
@@ -479,20 +484,24 @@ async function republish(w, brandId, rid) {
   });
 
   await cell('AA-E8-RETRY: the single-branch open interrupted before admission, its handheld revoked meanwhile ⇒ the retry is not_ready, nothing opened', async (L) => {
-    const w = await world({ routing: true });
-    const { b, A, B } = await twoOn(w);
-    assert.strictEqual((await S.setBranchActive(w.db, { rid: B, active: false, expectedVersion: identity(w, B).version, now: w.tick() })).ok, true);
-    const readers = RR.activationReaders(w.db, b, w.fs); const v = identity(w, B).version; const at = w.tick();
-    w.db.hooks['platform_config/pricing_meta'] = async () => { throw new Error('outage (test): before the pricing admission'); };
-    await quiet(() => assert.rejects(S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at, readers }), /outage \(test\)/, 'premise: the attempt dies at the admission'));
-    const op = w.db.get(`brand_ops/${b}`);
-    assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, identity(w, B).active], ['activate', 'pending', false], 'premise: the plan is saved, admission pending, no effect');
-    const devices = Object.keys(w.db.get(`restaurants/${B}/handhelds`));
-    assert.strictEqual(devices.length, 1, 'premise: B has one handheld');
-    assert.deepStrictEqual(await w.revokeHandheld(B, devices[0]), { ok: true, uid: devices[0] });
-    const retry = await S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at + S.LEASE_MS + MIN, readers });
-    assert.deepStrictEqual(retry, { ok: false, error: 'not_ready', unmet: ['no_handheld_online'] }, `🔴 ${L}: the retry asks the facts again — ${JSON.stringify(retry)}`);
-    assert.deepStrictEqual([identity(w, B).active, identity(w, B).version, w.db.get(`brand_ops/${b}`), identity(w, A).active], [false, v, null, true], `🔴 ${L}: B still closed at its version, the op released, A untouched`);
+    // the same two crash points as AA-RETRY: at the admission (admit 'pending') and right before the first business write (admit 'done')
+    for (const [point, admit] of [['platform_config/pricing_meta', 'pending'], ['restaurants/taqueria_sol_norte/identity', 'done']]) {
+      const w = await world({ routing: true });
+      const { b, A, B } = await twoOn(w);
+      assert.strictEqual(B, 'taqueria_sol_norte', 'premise: the second branch id the crash point names');
+      assert.strictEqual((await S.setBranchActive(w.db, { rid: B, active: false, expectedVersion: identity(w, B).version, now: w.tick() })).ok, true);
+      const readers = RR.activationReaders(w.db, b, w.fs); const v = identity(w, B).version; const at = w.tick();
+      w.db.hooks[point] = async () => { throw new Error('outage (test): before the first effect'); };
+      await quiet(() => assert.rejects(S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at, readers }), /outage \(test\)/, `premise (${admit}): the attempt dies before its first effect`));
+      const op = w.db.get(`brand_ops/${b}`);
+      assert.deepStrictEqual([op && op.kind, op && op.plan && op.plan.admit, identity(w, B).active, identity(w, B).version], ['activate', admit, false, v], `premise (${admit}): the plan is saved, no effect`);
+      const devices = Object.keys(w.db.get(`restaurants/${B}/handhelds`));
+      assert.strictEqual(devices.length, 1, 'premise: B has one handheld');
+      assert.deepStrictEqual(await w.revokeHandheld(B, devices[0]), { ok: true, uid: devices[0] });
+      const retry = await S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at + S.LEASE_MS + MIN, readers });
+      assert.deepStrictEqual(retry, { ok: false, error: 'not_ready', unmet: ['no_handheld_online'] }, admit === 'pending' ? `🔴 ${L}: the retry asks the facts again — ${JSON.stringify(retry)}` : `🔴 ${L}: admitted but no effect yet ⇒ the retry asks the facts again — ${JSON.stringify(retry)}`);
+      assert.deepStrictEqual([identity(w, B).active, identity(w, B).version, w.db.get(`brand_ops/${b}`), identity(w, A).active], [false, v, null, true], `🔴 ${L} (${admit}): B still closed at its version, the op released, A untouched`);
+    }
   });
 
   await cell('AA-CONTRACT: KEYS and HINTS are exactly what the portal maps to copy', async (L) => {

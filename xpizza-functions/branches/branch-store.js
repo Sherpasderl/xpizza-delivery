@@ -170,13 +170,17 @@ async function fail(db, op, callId, error, extra = {}) {
    · a plan with NO admit field was saved by a revision that had no gate: its effects are unknown — refused, NEVER released
      (the record stays for a human), one code-only alert.
    ⇒ null = admitted, go on | a result to return. */
-// THE FIRST EFFECT of an admitted op (activate, activate_brand) = its first write on a branch identity or on the brand record. It is
-// reached only through a committed pricing admission, checkpointed as plan.admit 'done' BEFORE that write (admitOnce). So a saved
-// plan whose admit is still 'pending' has no effect anywhere, and the facts it was built on may have changed since (a handheld
-// revoked, a manager removed, a publication, an integrity observation — lock-free writers). A pass that RESUMES such a plan builds
-// it again from the facts as they are now, and may end not_ready with nothing written (Codex #912 P2-2). From admit 'done' on, the
-// op only moves forward on its saved plan. ONE definition, read by both steps.
-const beforeFirstEffect = (plan) => isObj(plan) && plan.admit === 'pending';
+// THE FIRST EFFECT of an admitted op (activate, activate_brand) = its first BUSINESS write: on a branch identity or on the brand
+// record. The saved plan and the admission checkpoint (plan.admit 'done', written BEFORE that write — admitOnce) are the op's own
+// bookkeeping, never an effect (Codex #914). Whether the first effect is in is READ FROM ITS TARGET (`landed`, each step's own
+// recogniser of its own write, under the brand lock) — not inferred from a checkpoint. Until it is in, the facts the plan was built
+// on may have changed (a handheld revoked, a manager removed, a publication, an integrity observation — lock-free writers), so a
+// pass that RESUMES such a plan builds it again from the facts as they are now, and may end not_ready with nothing written
+// (Codex #912 P2-2). The admission it already holds is kept (admitOnce never admits a 'done' plan again). Once the first effect is
+// in, the op only moves forward on its saved plan. ONE definition, read by both steps. A plan with no admit field is not judged
+// here: admitOnce refuses it.
+const beforeFirstEffect = async (plan, landed) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && !(await landed())));
+const admitOf = (plan) => (isObj(plan) && plan.admit === 'done' ? 'done' : 'pending');
 async function admitOnce(db, op, callId, clk) {
   const plan = op.plan;
   if (plan.admit === 'done') return null;
@@ -818,7 +822,14 @@ const STEPS = {
     const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    if (!plan || beforeFirstEffect(plan)) {
+    // this op's own first write, read from its target: the membership (staged → member) when the plan has one, else the identity
+    const landed = async () => {
+      if (op.step === 'member') return true;
+      if (plan.membership_to === 'member') return (await val(db, `brands/${brandId}/locations/${rid}`)) === 'member';
+      const cur = await val(db, `restaurants/${rid}/identity`);
+      return isObj(cur) && isObj(plan.patch) && cur.version === plan.patch.version && cur.active === plan.patch.active;
+    };
+    if (!plan || (await beforeFirstEffect(plan, landed))) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again
       const identity = await val(db, `restaurants/${rid}/identity`);
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
@@ -827,7 +838,7 @@ const STEPS = {
       const facts = legacyFacts(await READY.branchFacts(ioOf(db, ctx.readers || {}), { rid, brandId, brand, identity, keys: READY.BRANCH_FACTS, devices: unrevoked(handhelds) }));
       const p = P.planSetActive({ identity, active: true, facts, now: op.at, expectedVersion: ev });
       if (!p.ok) return fail(db, op, callId, p.error, p.unmet ? { unmet: p.unmet, ...(p.identity_gaps ? { identity_gaps: p.identity_gaps } : {}) } : {});   // O1b T6: + identity_gaps
-      plan = { patch: p.patch, membership_to: p.membershipTo || 'none', admit: 'pending' };
+      plan = { patch: p.patch, membership_to: p.membershipTo || 'none', admit: admitOf(plan) };
       if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
     { const refused = await admitOnce(db, op, callId, clk); if (refused) return refused; plan = op.plan; }   // B5: before the first effect write
@@ -878,7 +889,16 @@ const STEPS = {
     const proof = boundProof(ctx, op, bound);
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    const resumedBeforeEffect = beforeFirstEffect(plan);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
+    // this op's own first write, read from its target (plan.first): the first closed branch's identity, or the brand record
+    const landed = async () => {
+      if (op.step === 'brand_on') return true;
+      const target = typeof plan.first === 'string' ? plan.first : `brands/${brandId}`;
+      const cur = await val(db, target);
+      if (target === `brands/${brandId}`) return isObj(cur) && (cur.projection_gen || 0) === plan.gen + 1 && isObj(cur.activation) && cur.activation.state === 'on';
+      const seen = (plan.seen || {})[target.split('/')[1]];
+      return isObj(cur) && cur.active === false && cur.version === seen + 1 && cur.active_changed_at === now;
+    };
+    const resumedBeforeEffect = await beforeFirstEffect(plan, landed);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
     if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const io = ioOf(db, ctx.readers || {});
@@ -887,7 +907,7 @@ const STEPS = {
       if (expectedGen !== null && e.generation !== expectedGen) return fail(db, op, callId, 'stale');
       if (!e.ready) return fail(db, op, callId, 'not_ready', { branches: e.branches, closing: e.closing });
       if (typeof ctx.proofTarget === 'string' && ctx.proofTarget !== e.first) return fail(db, op, callId, 'stale');   // the attempt's audit row names another node
-      plan = { seen: e.seen, gen: e.generation, close: e.closes, first: e.first, admit: 'pending' };   // gen + first keep the plan non-empty — RTDB drops an empty list / map
+      plan = { seen: e.seen, gen: e.generation, close: e.closes, first: e.first, admit: admitOf(plan) };   // gen + first keep the plan non-empty — RTDB drops an empty list / map
       if (!(await fresh(db, op, callId, clk, 'ready', plan))) return LOST;
     }
     const first = typeof plan.first === 'string' ? plan.first : `brands/${brandId}`;   // (a plan an earlier format saved: the brand write was its first)

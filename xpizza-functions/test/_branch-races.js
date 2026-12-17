@@ -417,8 +417,10 @@ const SCENARIOS = [
     const atBrand = g.pause('transaction', 'brands/rc_thirteen');
     const A = S.activateBrand(g.db, { brandId: 'rc_thirteen', open: ['rc_thirteen_c'], now: NOW, readers: team, callId: 'cA' });   // planned, then stalls…
     await atBrand.reached;
-    const b = await S.resumeBranchOp(db, { brandId: 'rc_thirteen', now: LATER, callId: 'cB' });   // …B finishes the activation
-    assert.strictEqual(b.ok, true, `RACE-R3-2B premise: the resumer finishes the activation (${JSON.stringify(b)})`);
+    // …B takes the op over and finishes the activation. B is a LIVE retry: A stalled before its first effect, where a reader-less
+    // resume carries no plan forward (G6 S5a, Codex #912 / #914 — it answers interrupted); a live attempt asks the facts again
+    const b = await S.activateBrand(db, { brandId: 'rc_thirteen', open: ['rc_thirteen_c'], now: LATER, readers: team, callId: 'cB' });
+    assert.strictEqual(b.ok, true, `RACE-R3-2B premise: the retry finishes the activation (${JSON.stringify(b)})`);
     const d = await S.deactivateBrand(db, { brandId: 'rc_thirteen', now: LATER + 1 });
     assert.strictEqual(d.ok, true, `RACE-R3-2B premise: a later deactivation (${JSON.stringify(d)})`);
     atBrand.release();
