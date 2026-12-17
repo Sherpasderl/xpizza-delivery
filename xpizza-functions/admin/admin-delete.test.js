@@ -152,7 +152,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     const text = JSON.stringify([lock, w.db.get('admin_ops/delete-pii-0001'), w.db.get('admin_ops/delete-pii-0002'), w.records().filter((x) => x.op === 'adminDeleteDraftBrand'), w.db.get('admin_audit_outbox'), w.db.get('admin_audit_done'), w.db.get(`admin_audit_last`),
       w.db.get(`brand_members/${c.brandId}`), w.db.get(`public/brands/${c.brandId}`), await docOf(sourceRefOf(w.fs, c.brandId)), w.db.get(CLAIMS.claimPath(c.brandId)), w.db.get(CLAIMS.claimPath(c.rid))]);
     assert.ok(lock && lock.kind === 'delete_brand', `${L}: setup — the op record was captured mid-way`);
-    for (const secret of ['Taquería', 'Dueñ', 'duena@', '@taqueria', '+504', '9999', 'Blvd', 'Tablet'])   // (the ids taqueria_sol / …_centro are ids, not the name) assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `🔴 ${L}: «${secret}» appears in what the delete wrote or left: ${text.slice(Math.max(0, text.toLowerCase().indexOf(secret.toLowerCase()) - 80), text.toLowerCase().indexOf(secret.toLowerCase()) + 60)}`);
+    for (const secret of ['Taquería', 'Dueñ', 'duena@', '@taqueria', '+504', '9999', 'Blvd', 'Tablet']) /* the ids taqueria_sol / …_centro are ids, not the name */ assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `🔴 ${L}: «${secret}» appears in what the delete wrote or left: ${text.slice(Math.max(0, text.toLowerCase().indexOf(secret.toLowerCase()) - 80), text.toLowerCase().indexOf(secret.toLowerCase()) + 60)}`);
   });
 
   await cell('AD-REFUSED: ever activated, a published menu, a stale generation ⇒ refused and NOTHING changed', async (L) => {
