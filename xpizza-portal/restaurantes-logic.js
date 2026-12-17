@@ -346,17 +346,13 @@ export function inviteNote(inv) {
   return null;
 }
 export const validEmail = (v) => EMAIL.test(String(v).trim());   // the create step's own check; the server's is final (400 email)
-// «Corregir correo»: what the correction is written against — the invite's revision, its masked address, and the last recorded change
-const changeId = (ch) => (ch ? `${ch.kind}/${ch.at}` : null);
-export const inviteBasis = (data) => ({ ownerName: data.ownerInvite.name || '', masked: data.ownerInvite.email_masked || '', rev: data.ownerInvite.invite_rev, change: changeId(data.lastChange) });
-// the request has no op_id, so after a lost answer the fresh read decides: 'open' = nothing happened to the invite; 'landed' = the recorded
-// correction is the address typed here; 'accepted' = the owner is in; 'moved' = someone else's change. `unsure`: one of ours had no answer
-export function correctionOutcome(basis, data, typed, unsure) {
-  if (!canResend(data.ownerInvite)) return 'accepted';
-  if (data.ownerInvite.invite_rev === basis.rev) return 'open';
-  const [u, dom] = String(typed).trim().toLowerCase().split('@'); const ch = data.lastChange;
-  return unsure && ch && ch.kind === 'adminCorrectOwnerEmail' && changeId(ch) !== basis.change && data.ownerInvite.email_masked === `${u.slice(0, 1)}•••@${dom}` ? 'landed' : 'moved';
-}
+// «Corregir correo»: what the correction is written against, and what its screen shows of the invite on record
+export const inviteBasis = (data) => ({ ownerName: data.ownerInvite.name || '', masked: data.ownerInvite.email_masked || '', rev: data.ownerInvite.invite_rev });
+// The request has no op_id and the server says only THAT the invite moved, never whose write moved it (Codex #923 P2-1). So a fresh read
+// answers 'accepted' | 'open' (the revision is the one we wrote against: nothing committed) | 'moved' — and 'moved' is never called ours.
+export const correctionOutcome = (rev, data) => (!canResend(data.ownerInvite) ? 'accepted' : data.ownerInvite.invite_rev === rev ? 'open' : 'moved');
+// the address an email was sent to, as the server masks one (admin/brand-reads.js): first letter + domain
+export const maskEmail = (e) => { const [u, dom] = String(e).split('@'); return u && dom ? `${u.slice(0, 1)}•••@${dom}` : ''; };
 export const canResend = (inv) => isObj(inv) && (inv.status === 'sent' || inv.status === 'failed') && int(inv.invite_rev);
 // team = { owners, managers, people } (5f S1). «3 personas · 1 gerente» (frame 8): `people` = DISTINCT people — one person may hold both
 // roles (codex #635-7), so it is never owners + managers.

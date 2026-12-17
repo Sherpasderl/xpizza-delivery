@@ -72,7 +72,7 @@ const S = {
   config: null,                 // { brandId, brandName, branches, at, mode: overview|wa|rt|init, draft, step, confirm, phase, refusal, fieldErr, toast }
   list: { status: 'idle', rows: null, foot: null },   // foot: { toast, who } after a delete (frame 13 phone)
   rename: null,                 // { brandId, targets, at, value, opId, phase, confirm, refusal, taken, status, staleNote }
-  correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, change, value, phase: null|sending, fieldErr, refusal, unsure }
+  correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, value, phase: null|sending, fieldErr, refusal, unsure }   (unsure: one had no answer ⇒ read before the next)
   create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|held|conflict, refusal }
   detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, deleteOp, prevRows, inviteToast, inviteErr }
 };
@@ -413,17 +413,26 @@ async function submitCreate(isRetry) {
 }
 // the invite link (r3 §2): sent from the admin's session with the create's invite id, then reported. A failed send is a created brand
 // whose invite status is «failed» (frame 6 crop C), never a failed create.
+// The one place a link is mailed (create, resend, correction), so the one place it is checked (Codex #923 P2-2): the invite is read again
+// first — a superseded link is never mailed, an unreadable one neither — and a stale mark means it moved while the mail was leaving.
+// → 'sent' | 'failed' | 'changed' | null (the page is gone)
 async function sendAndMark(brandId, invite, email, g) {
+  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: brandId } }); } catch (_) { return null; }
+  const k = L.classify(res); const now = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+  if (now && (!L.canResend(now.ownerInvite) || now.ownerInvite.invite_rev !== invite.inviteRev)) return 'changed';
   let sent = false;
-  try { await sendInviteLink(email, invite.inviteId); sent = true; } catch (_) { sent = false; }
-  try { await call('adminMarkOwnerInviteSent', g, { body: { brand_id: brandId, invite_rev: invite.inviteRev, ok: sent } }); } catch (_) { /* the detail read shows the server's status */ }
-  return sent;
+  if (now) try { await sendInviteLink(email, invite.inviteId); sent = true; } catch (_) { sent = false; }
+  let mark = null; try { mark = L.classify(await call('adminMarkOwnerInviteSent', g, { body: { brand_id: brandId, invite_rev: invite.inviteRev, ok: sent } })); } catch (_) { /* the detail read shows the server's status */ }
+  if (mark && mark.kind === 'refused' && (mark.code === 'stale' || mark.code === 'already_accepted')) return 'changed';
+  return sent ? 'sent' : 'failed';
 }
+const CHANGED = { kind: 'inviteRefused', code: 'stale' };   // «Algo cambió mientras revisabas.» on the detail, which shows the invite as it is
 async function afterCreate(r, draft, g, wasUnknown) {
-  const sent = r.invite ? await sendAndMark(r.brandId, r.invite, draft.owner.email.trim(), g) : false;
+  // the create's own invite is revision 1: a replay answering a later one is an invite already reported, resent or re-addressed — not ours to mail
+  const out = !r.invite ? null : r.invite.inviteRev !== 1 ? 'changed' : await sendAndMark(r.brandId, r.invite, draft.owner.email.trim(), g);
   if (!g.alive()) return;
   // no invite in the answer ⇒ the owner already accepted it (a late replay): there was nothing to send, and nothing failed
-  const banner = { kind: r.invite && !sent ? 'inviteFailed' : wasUnknown ? 'resolved' : 'created', name: draft.name.trim(), branch: draft.branch.name.trim(), owner: draft.owner.name.trim() };
+  const banner = out === 'changed' ? CHANGED : { kind: out === 'failed' ? 'inviteFailed' : wasUnknown ? 'resolved' : 'created', name: draft.name.trim(), branch: draft.branch.name.trim(), owner: draft.owner.name.trim() };
   S.create = null;
   openDetail(r.brandId, banner);
 }
@@ -503,7 +512,7 @@ function renderDetail(rs) {
   const data = d.data;
   rs.append(...headDetail(data));
   const cards = el('div', 'rs-cards');
-  if (d.banner && d.banner.kind === 'corrected') { const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(`Invitación enviada a ${(data.ownerInvite && data.ownerInvite.email_masked) || ''}`.trim())); rs.append(t); }
+  if (d.banner && d.banner.kind === 'corrected') { const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(`Invitación enviada a ${d.banner.to}`)); rs.append(t); }
   else if (d.banner) cards.append(bannerOf(d.banner));
   const active = data.brand.chip === 'active';
   const two = el('div', 'rs-two'); two.append(cardBranches(data), cardOwner(data));
@@ -564,7 +573,7 @@ function cardOwner(data) {
 }
 async function resend() {
   const d = S.detail; if (!d || !d.data || !L.canResend(d.data.ownerInvite) || d.phase === 'resending') return;
-  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; if (d.banner && d.banner.kind === 'corrected') d.banner = null; render();
+  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; if (d.banner && (d.banner.kind === 'corrected' || d.banner.kind === 'inviteRefused')) d.banner = null; render();
   const g = snap();
   let res; try { res = await call('adminResendOwnerInvite', g, { body: { brand_id: d.brandId, invite_rev: d.data.ownerInvite.invite_rev } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
@@ -574,9 +583,10 @@ async function resend() {
   if (k.kind === 'refused') { d.refusal = null; loadDetail(); return; }   // stale / already_accepted: the page re-reads
   const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
   if (!r) { d.inviteErr = true; render(); return; }
-  const sent = await sendAndMark(d.brandId, { inviteId: r.inviteId, inviteRev: r.inviteRev }, r.email, g);   // the email lives only in this call
+  const out = await sendAndMark(d.brandId, r, r.email, g);   // the email lives only in this call
   if (!g.alive() || S.detail !== d) return;
-  if (sent) { d.inviteToast = `Invitación reenviada a ${d.data.ownerInvite.email_masked || ''}`.trim(); d.banner = d.banner && (d.banner.kind === 'inviteFailed' || d.banner.kind === 'correctedFailed') ? null : d.banner; }
+  if (out === 'changed') d.banner = CHANGED;
+  else if (out === 'sent') { d.inviteToast = `Invitación reenviada a ${L.maskEmail(r.email)}`; d.banner = d.banner && (d.banner.kind === 'inviteFailed' || d.banner.kind === 'correctedFailed') ? null : d.banner; }
   else d.inviteErr = true;
   loadDetail();
 }
@@ -629,8 +639,10 @@ async function sendCorrect() {
   }
   const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
   if (!r) { c.unsure = true; if (await settleCorrect(g, c)) stop('lost'); return; }
-  const sent = await sendAndMark(c.brandId, r, r.email, g);
-  if (g.alive() && S.correct === c) endCorrect({ kind: sent ? 'corrected' : 'correctedFailed' });
+  const out = await sendAndMark(c.brandId, r, r.email, g);
+  if (!g.alive() || S.correct !== c) return;
+  if (out === 'changed') { if (await settleCorrect(g, c)) stop('lost'); return; }
+  endCorrect(out === 'sent' ? { kind: 'corrected', to: L.maskEmail(r.email) } : { kind: 'correctedFailed' });
 }
 // the fresh read decides → true: the invite is as this correction found it. Anything else is already on screen when it returns false
 async function settleCorrect(g, c) {
@@ -641,10 +653,9 @@ async function settleCorrect(g, c) {
   if (k.kind === 'refused' && k.code === 'not_found') { endCorrect(null); return false; }
   const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
   if (!data) { c.phase = null; c.refusal = 'lost'; render(); return false; }
-  const o = L.correctionOutcome(c, data, c.value, c.unsure);
+  const o = L.correctionOutcome(c.rev, data);
   if (o === 'open') return true;
   if (o === 'accepted') { endCorrect({ kind: 'inviteRefused', code: 'already_accepted' }); return false; }
-  if (o === 'landed') { endCorrect({ kind: data.ownerInvite.sent_at ? 'corrected' : 'correctedFailed' }); return false; }
   Object.assign(c, L.inviteBasis(data), { phase: null, refusal: 'stale', unsure: false }); render(); return false;
 }
 // left mid-send (or signed out and back): never sent again by itself

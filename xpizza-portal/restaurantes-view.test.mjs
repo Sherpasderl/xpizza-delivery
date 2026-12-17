@@ -1481,20 +1481,56 @@ test('[S5a REAL] «Corregir correo»: no answer and nothing written ⇒ «No pud
   assert.deepEqual(P.calls.slice(at, at + 2).map((c) => c.fn), ['adminGetBrand', 'adminResendOwnerInvite']); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`));
 });
 
-test('[S5a REAL] «Corregir correo»: the answer was lost but the change LANDED ⇒ said as it is, never sent twice — also when the read failed too', async () => {
+const MOVED = 'Algo cambió mientras revisabas.';
+const held = (P) => [P.state().page, (P.host().querySelector('#rs-cemail') || {}).value, P.text().includes(MOVED), P.text().includes(OK_BOX), P.text().includes('Invitación enviada')];
+const other = async (w, rev, email) => assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: rev, email })).status, 200);
+test('[S5a REAL] «Corregir correo»: the answer was lost but the change LANDED ⇒ never claimed: «Algo cambió», the address kept, the current one shown, nothing sent by itself — also when the read failed too', async () => {
   for (const readFails of [false, true]) {
     const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['afterDrop']; if (readFails) srv.fault.adminGetBrand = ['drop'];
     await submitMail(P);
     if (readFails) { assert.ok(P.text().includes(LOST)); await submitMail(P, null); }
-    assert.ok(P.text().includes(OK_BOX), P.text().slice(0, 300)); assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length, P.host().querySelector('.rs-own s').textContent], [1, 3, 0, NEW_MASK]);
+    assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false]); assert.ok(P.text().includes(`Invitación actual: ${NEW_MASK}`));
+    assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length], [1, 3, 0]);
+    await submitMail(P, null); assert.deepEqual([resends(P).at(-1).invite_rev, globalThis.__mail, P.state().page], [3, [{ email: NEW_EMAIL, inviteId: inv().current }], 'detail'], 'the admin decides: sent again, one mail');
   }
 });
 
-test('[S5a REAL] «Corregir correo»: ours was lost and ANOTHER admin corrected it to another address ⇒ «Algo cambió», never «Correo corregido»', async () => {
+test('[S5a REAL] #923 P2-1: ours was lost and ANOTHER admin corrected it to an address with the SAME mask ⇒ «Algo cambió», the typed address stays, never «Correo corregido»', async () => {
   const { w, srv, P } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['drop']; await submitMail(P);
-  assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: 2, email: 'otra@ejemplo.test' })).status, 200);
-  await submitMail(P, null); assert.ok(P.text().includes('Algo cambió mientras revisabas.') && !P.text().includes(OK_BOX)); assert.equal(resends(P).length, 1);
-  assert.ok(P.text().includes('Invitación actual: o•••@ejemplo.test'));
+  await other(w, 2, 'alberto@nuevo.test'); await submitMail(P, null);
+  assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false], 'a mask proves nothing');
+  assert.ok(P.text().includes(`Invitación actual: ${NEW_MASK}`), 'premise: the two addresses share their mask'); assert.deepEqual([resends(P).length, globalThis.__mail.length], [1, 0]);
+});
+
+test('[S5a REAL] #923 P2-2: ours commits, ANOTHER correction commits, our answer arrives late ⇒ the superseded link is not mailed, nothing is marked, no delivery is claimed', async () => {
+  const { w, srv, P, inv } = await invited(); await toCorrect(P); const real = w.call;
+  w.call = async (fn, b, t) => { const r = await real(fn, b, t); if (fn === 'adminResendOwnerInvite' && b.email === NEW_EMAIL) { w.call = real; await other(w, 3, 'otra@ejemplo.test'); } return r; };
+  await submitMail(P);
+  assert.deepEqual([globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length, inv().seq, inv().sent || null], [0, 0, 4, null], 'a superseded link is never mailed');
+  assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false]); assert.ok(P.text().includes('Invitación actual: o•••@ejemplo.test'));
+  void srv;
+});
+
+test('[S5a REAL] #923 P2-2: superseded while the mail leaves ⇒ the stale mark says so: «Algo cambió», never «Invitación enviada» — correction and plain resend', async () => {
+  for (const plain of [false, true]) {
+    const { w, srv, P } = await invited(); srv.fault.adminMarkOwnerInviteSent = [() => other(w, 3, 'otra@ejemplo.test')];
+    if (plain) { P.btn('Reenviar invitación').click(); await settle(140); } else { await toCorrect(P); await submitMail(P); }
+    assert.equal(globalThis.__mail.length, 1, 'premise: the mail had left');
+    assert.ok(P.text().includes(MOVED) && !P.text().includes('Invitación reenviada') && !P.text().includes('Invitación enviada a'), `plain ${plain}`); assert.ok(P.text().includes('o•••@ejemplo.test'));
+    if (plain) { P.btn('Reenviar invitación').click(); await settle(140); assert.ok(P.text().includes('Invitación reenviada a o•••@ejemplo.test') && !P.text().includes(MOVED), 'the next one is clean'); }
+  }
+});
+
+test('[S5a REAL] #923 P2-2: the invite cannot be read before mailing ⇒ not mailed, «no salió», reported as failed', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminGetBrand = ['drop']; await submitMail(P);
+  assert.ok(P.text().includes(OK_BOX)); assert.deepEqual([globalThis.__mail.length, inv().sent.ok, P.n('adminMarkOwnerInviteSent').map((c) => c.body)], [0, false, [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: false }]]);
+});
+
+test('[S5a REAL] #923 P2-2 class: a create whose answer was lost, then ANOTHER admin corrected the owner ⇒ the replay never mails their link to the old address', async () => {
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', () => other(w, 1, 'otra@ejemplo.test')];
+  await fillCreate(P); await sendCreate(P);
+  assert.deepEqual([P.state().page, globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length], ['detail', 0, 0], 'the link belongs to the other address');
+  assert.ok(P.text().includes(MOVED) && !P.text().includes('salió con la creación') && P.text().includes('o•••@ejemplo.test'));
 });
 
 test('[S5a REAL] «Corregir correo»: in flight it holds the page, frozen; left anyway, the return READS what happened and sends nothing again; another account finds nothing', async () => {
@@ -1503,8 +1539,8 @@ test('[S5a REAL] «Corregir correo»: in flight it holds the page, frozen; left 
   assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.btn('Enviar invitación').disabled, P.btn('Volver').disabled, P.host().querySelector('#rs-cemail').disabled], [false, true, true, true, true]);
   P.host().querySelector('.rs-back').click(); await settle(10); assert.equal(P.state().page, 'correct');
   await leaveView(P); G.open(); await settle(60); await P.open(); await settle(100);
-  assert.deepEqual([resends(P).length, inv().seq, P.state().page, P.reg().pending()], [1, 3, 'detail', false]); assert.ok(P.text().includes(OK_BOX));
-  await toCorrect(P); await typeMail(P, NEW_EMAIL); P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uOther' } })); await settle(10);
+  assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length, P.reg().pending(), ...held(P)], [1, 3, 0, false, 'correct', NEW_EMAIL, true, false, false]);
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uOther' } })); await settle(10);
   assert.equal(pageKeeps(P, NEW_EMAIL), false);
 });
 
