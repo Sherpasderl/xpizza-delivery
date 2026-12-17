@@ -4,7 +4,7 @@
   "units": 843,
   "sites": 5731,
   "mapped": 1953,
-  "exempt": 3775,
+  "exempt": 3778,
   "byR": {
    "R9": 66,
    "R8": 133,
@@ -49,7 +49,7 @@
    "server fixtures": 5,
    "server support": 5,
    "unreachable-on-surface": 354,
-   "page-fn": 721,
+   "page-fn": 724,
    "form-account-profile": 14,
    "form-composer": 59,
    "portal-marketing": 56
@@ -63380,7 +63380,8 @@
     "ACCT",
     "FACTELIG"
    ],
-   "rule": null
+   "rule": "page-fn",
+   "exempt": true
   },
   {
    "id": "xpizza-portal/restaurantes-s1-world.mjs#must200#status#1",
@@ -63392,7 +63393,8 @@
     "ACCT",
     "FACTELIG"
    ],
-   "rule": null
+   "rule": "page-fn",
+   "exempt": true
   },
   {
    "id": "xpizza-portal/restaurantes.js#render#status#0",
@@ -63502,7 +63504,8 @@
    "facts": [
     "ITEMS"
    ],
-   "rule": null
+   "rule": "page-fn",
+   "exempt": true
   },
   {
    "id": "xpizza-portal/restaurantes.js#pfootDelete#status#0",
