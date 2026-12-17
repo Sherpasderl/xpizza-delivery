@@ -1198,11 +1198,11 @@ const STEPS = {
     }
     const result = { ok: true, brand_id: brandId };
     if (opId) {
-      if (!(await fresh(db, op, callId, clk))) return LOST;
       // the result, and WITH it the audit proof of the attempt that writes it (ctx.resultProof, a Sherpa-admin call only): a delete
       // reads «committed» in the audit only once it has really finished. An attempt the sweep already voided writes neither
       // (the op stays for a resume, which finishes with its own proof).
       const rp = ctx && ctx.resultProof ? ctx.resultProof : null; let voided = false;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
       await txn(db, `admin_ops/${opId}`, (cur) => {
         if (!(isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined && cur.refused === undefined)) return undefined;
         if (rp && rp.state(cur) === 'void') { voided = true; return undefined; }
