@@ -1521,6 +1521,11 @@ test('[S5a REAL] #923 P2-2: superseded while the mail leaves ⇒ the stale mark 
   }
 });
 
+test('[S5a REAL] #923 P2-2: corrected by another admin right AFTER ours was mailed and reported ⇒ the message names the address mailed, the card the current one', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); srv.fault.adminGetBrand = ['pass', () => other(w, 4, 'otra@ejemplo.test')]; await submitMail(P);
+  assert.deepEqual([P.host().querySelector('.rs-top + .rs-toast').textContent, P.host().querySelector('.rs-own s').textContent], [`Invitación enviada a ${NEW_MASK}`, 'o•••@ejemplo.test'], 'the recipient named is the one mailed');
+});
+
 test('[S5a REAL] #923 P2-2: the invite cannot be read before mailing ⇒ not mailed, «no salió», reported as failed', async () => {
   const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminGetBrand = ['drop']; await submitMail(P);
   assert.ok(P.text().includes(OK_BOX)); assert.deepEqual([globalThis.__mail.length, inv().sent.ok, P.n('adminMarkOwnerInviteSent').map((c) => c.body)], [0, false, [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: false }]]);
