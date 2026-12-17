@@ -74,7 +74,17 @@ async function deleteCore(ctx, a) {
   const done = (node) => ({ status: 200, body: { ok: true, brand_id: brandId, outcome: 'committed' }, audit: verdict(node) });
   const refusedAs = (code, node) => ({ ...refuse(FINAL[code] || 409, publicCode(code)), audit: verdict(node, publicCode(code)) });
   const rec = await val(db, receiptPath(opId));
-  if (isObj(rec) && isObj(rec.result)) return done(rec);                                   // finished before: nothing is re-run
+  if (isObj(rec) && isObj(rec.result)) {                                                   // finished before: nothing is re-run
+    // …except the op's own LOCK, when the attempt that wrote the result died before releasing it: the same store call takes the op
+    // over with nothing left to do but release (every step is done). A holder still inside its lease releases it itself
+    // (brand_busy here is not a failure).
+    const lock = await val(db, `brand_ops/${brandId}`);
+    if (isObj(lock) && lock.kind === KIND && isObj(lock.inputs) && lock.inputs.op_id === opId) {
+      const rel = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }) });
+      if (rel.ok !== true && rel.error !== 'brand_busy') { const e = new Error('delete_brand'); e.code = 'unavailable'; throw e; }
+    }
+    return done(rec);
+  }
   if (isObj(rec) && typeof rec.refused === 'string') return refusedAs(rec.refused, rec);   // the op id is spent
 
   const r = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }) });

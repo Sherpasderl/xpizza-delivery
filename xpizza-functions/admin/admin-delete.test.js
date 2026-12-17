@@ -10,7 +10,7 @@
 //   AD-REPLAY       the same op_id ⇒ the same 200; another request under it ⇒ op_conflict; the ORIGINAL create replayed ⇒ id_retired
 // Run: node admin/admin-delete.test.js
 const assert = require('assert');
-const { world, quiet, clone } = require('../test/_activation-world');
+const { world, quiet, clone, LOC } = require('../test/_activation-world');
 const S = require('../branches/branch-store');
 const CLAIMS = require('../branches/id-claims');
 const CF = require('../catalog/catalog-firestore');
@@ -57,6 +57,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
   const src = await docOf(sourceRefOf(w.fs, b));
   assert.ok(src && src.state === 'closed' && src.restaurant_id === b && Object.keys(src).sort().join() === 'closed_at,restaurant_id,state', `${L}: the catalog source is exactly the closed marker: ${JSON.stringify(src).slice(0, 200)}`);
   assert.strictEqual(await CF.getActiveVersionId(w.fs, b), null, `${L}: no active menu pointer`);
+  assert.deepStrictEqual([...w.fs._raw.keys()].filter((k) => k.startsWith(`restaurants/${b}/`) && !k.startsWith(`restaurants/${b}/versions/`)), [`restaurants/${b}/meta/source`], `${L}: of the catalog only the closed marker is left`);
 }
 
 (async () => {
@@ -201,6 +202,203 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     const conflict = await del(w, other.brandId, 'delete-same-0001');
     assert.deepStrictEqual([conflict.status, conflict.body], [409, { error: 'op_conflict' }], `${L}: the op id under another request: ${JSON.stringify(conflict.body)}`);
     assert.ok(w.db.get(`brands/${other.brandId}`), `${L}: the other brand stands`);
+  });
+
+  // ── batch 2: the publication race (both orders), the closed source, the crash points, the tombstones ─────────────────────────
+  const FW = require('../test/_formless-world');
+  const editorOf = (w, c, uid = 'ownerN1') => FW.handleOf({ fs: w.fs, rtdb: w.db, loc: c.rid, catalogId: c.brandId, uid });
+  // a brand whose owner has a first menu SAVED and reviewed, one call away from its first publication (the editor's own path)
+  async function menuInFlight(w) {
+    process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'k'.repeat(32);
+    const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken);
+    const h = editorOf(w, c);
+    const step = async (mutate) => { const g = await h.get(); assert.strictEqual(g.status, 200, `setup — the editor read: ${g.status}`); const src = clone(g.body.source); mutate(src); const sv = await h.save(src, g.body.sourceUpdateTime); assert.strictEqual(sv.status, 200, `setup — the save: ${sv.status} ${JSON.stringify(sv.body).slice(0, 160)}`); return sv; };
+    await step((x) => { x.structure.staged_categories = [{ id: 'platos', name: 'Platos', after: null }]; });
+    const saved = await step((x) => { const e = x.structure.staged_categories[0]; x.structure.categories = [...x.structure.categories, { id: e.id, name: e.name }]; delete x.structure.staged_categories;
+      const r = 'tmp:b12bfeed-0001'; x.items.push({ ref: r, price: 120, display: { cat: e.id, name: 'Plato de la casa', price: 120, desc: 'nuevo' } }); x.structure.item_order.push(r); });
+    return { c, h, saved };
+  }
+  const fsDump = (w) => JSON.stringify([...w.fs._raw.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+
+  await cell('AD-RACE-LATE: a publication in flight (authorized, checked, about to flip) that lands AFTER the delete meets the closed source in its own transaction — refused, no menu, no pointer; a publication started after the delete is refused too', async (L) => {
+    const w = await world();
+    const { c, h, saved } = await menuInFlight(w);
+    let r = null; let reached = 0; let held = null;
+    // the REAL version publisher, entered only after the whole delete ran: its flip transaction is what meets the closed source
+    const p = await h.publish(saved, { wrapPublishVersion: (real) => async (...args) => { reached += 1; held = args; r = await del(w, c.brandId); return real(...args); } });
+    assert.deepStrictEqual([reached, r && r.status, r && r.body.outcome], [1, 200, 'committed'], `${L}: setup — the delete ran inside the publication: ${JSON.stringify(r && r.body)}`);
+    assert.ok(p.status >= 400 && p.status !== 200 && !(p.body && p.body.first_publication), `${L}: the in-flight publication is refused: ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);
+    await assertGone(w, L, c);   // the source is exactly the closed marker, no active pointer, no parent doc
+    assert.strictEqual(w.db.get(`menus/${c.brandId}`), null, `${L}: no kitchen menu mirrored for the deleted brand`);
+    const dbAfter = JSON.stringify(everything(w)); const fsAfter = fsDump(w);
+    const late = await h.publish(saved);
+    assert.deepStrictEqual([late.status, late.body], [403, { error: 'not_authorized' }], `${L}: a publication started after the delete: ${late.status} ${JSON.stringify(late.body).slice(0, 200)}`);
+    assert.deepStrictEqual([JSON.stringify(everything(w)), fsDump(w)], [dbAfter, fsAfter], `${L}: it wrote nothing, in either store`);
+    // a publisher with NO draft check of its own (the owner tool's writer, tools/publish-version.js): the flip's transaction refuses the closed source
+    // (the very candidate the publication above built, with the owner tool's expectation: no active version, no draft revision)
+    const { publishVersion } = require('../catalog/catalog-publish');
+    let err = null;
+    try { await quiet(() => publishVersion(held[0], held[1], held[2], { ...held[3], expected: { activeVersionId: null } })); } catch (e) { err = e; }
+    assert.ok(err && /^catalog_closed/.test(String(err.message)), `🔴 ${L}: the flip refuses a closed source: ${err && err.message}`);
+    const src = await docOf(sourceRefOf(w.fs, c.brandId));
+    assert.deepStrictEqual([await CF.getActiveVersionId(w.fs, c.brandId), src && src.state, Object.keys(src).sort().join(), JSON.stringify(everything(w))], [null, 'closed', 'closed_at,restaurant_id,state', dbAfter], `🔴 ${L}: nothing is activated over the closed source, the marker and the database are as they were`);
+  });
+
+  await cell('AD-RACE-FIRST: a publication that lands FIRST (after the delete planned, before it closes the catalog) — the delete answers not_a_draft, its closing flag undone, nothing else touched', async (L) => {
+    const w = await world();
+    const { c, h, saved } = await menuInFlight(w);
+    const gen0 = w.gen(c.brandId); let published = null;
+    w.db.hooks[`brands/${c.brandId}`] = async () => { published = await h.publish(saved); };   // right before the delete writes its closing flag
+    const before = everything(w);
+    const r = await del(w, c.brandId);
+    assert.deepStrictEqual([published && published.status, published && published.body.first_publication], [200, true], `${L}: setup — the publication landed inside the delete: ${JSON.stringify(published && published.body).slice(0, 200)}`);
+    assert.deepStrictEqual([r.status, r.body], [409, { error: 'not_a_draft' }], `${L}: ${JSON.stringify(r.body)}`);
+    const brand = w.db.get(`brands/${c.brandId}`);
+    assert.deepStrictEqual([brand.closing, brand.projection_gen, w.db.get(`brand_ops/${c.brandId}`)], [undefined, gen0 + 2, null], `${L}: the closing flag is undone (generation moved twice), the lock released`);
+    assert.deepStrictEqual({ ...brand, projection_gen: gen0 }, before.brands[c.brandId], `${L}: the brand record is otherwise as before`);
+    assert.deepStrictEqual([w.db.get(`brand_members/${c.brandId}`), w.db.get(`restaurants/${c.rid}/identity`), w.db.get(CLAIMS.claimPath(c.brandId))], [before.brand_members[c.brandId], before.restaurants[c.rid].identity, before.id_claims[c.brandId]], `${L}: roster, identity and claim untouched`);
+    assert.ok((await CF.getActiveVersionId(w.fs, c.brandId)) != null && (await docOf(sourceRefOf(w.fs, c.brandId))).state !== 'closed', `${L}: the menu stands published, its source never closed`);
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['refused'], `${L}: one refused record`);
+    const g = await h.get(); assert.strictEqual(g.status, 200, `${L}: the owner keeps editing: ${g.status}`);
+    const again = await del(w, c.brandId);
+    assert.deepStrictEqual([again.status, again.body], [409, { error: 'not_a_draft' }], `${L}: a later delete is refused at once (a published menu)`);
+  });
+
+  await cell('AD-CRASH-CATALOG: the delete dies after the catalog transaction, before the roster tombstone — a save, a reset, a publication, an admin write and a pairing are refused meanwhile; the retry finishes it', async (L) => {
+    const w = await world();
+    const { c, h, saved } = await menuInFlight(w);
+    await w.config(c.rid);
+    const gen = w.gen(c.brandId);
+    w.db.hooks[`brand_members/${c.brandId}`] = async () => { throw new Error('outage (test): before the roster tombstone'); };
+    const at = w.tick();
+    const dead = await quiet(() => del(w, c.brandId, 'delete-crash-0001', gen, at));
+    assert.deepStrictEqual([dead.status, dead.body], [503, { error: 'unavailable', retryable: true }], `${L}: the dead call reports no success: ${dead.status} ${JSON.stringify(dead.body)}`);
+    const src = await docOf(sourceRefOf(w.fs, c.brandId));
+    assert.deepStrictEqual([src && src.state, w.db.get(`brand_members/${c.brandId}`)._closed, typeof w.db.get(`brands/${c.brandId}/closing/op_id`)], ['closed', undefined, 'string'], `${L}: premise — the catalog is closed, the roster still stands, the brand is closing`);
+    const mid = JSON.stringify(everything(w)); const fsMid = fsDump(w);
+    // the owner is still a member here: each catalog write meets the closed source itself
+    const g = await h.get();
+    const sv = await h.save(clone(saved.body.source || {}), g.body && g.body.sourceUpdateTime);
+    assert.deepStrictEqual([sv.status, sv.body.error], [409, 'catalog_closed'], `${L}: a save on the closed source: ${sv.status} ${JSON.stringify(sv.body).slice(0, 160)}`);
+    const pb = await h.publish(saved);
+    assert.deepStrictEqual([pb.status, pb.body.error], [409, 'publish_blocked'], `${L}: a publication on the closed source (its draft is the empty marker): ${pb.status} ${JSON.stringify(pb.body).slice(0, 160)}`);
+    const { resetDraftToLiveCore } = require('../catalog/reset-draft');
+    const { authorizeCatalogEdit } = require('../catalog/catalog-edit-auth');
+    const rq = { method: 'POST', query: { restaurantId: c.rid }, get: (x) => (String(x).toLowerCase() === 'authorization' ? 'Bearer t' : undefined) };
+    const rs = await quiet(() => resetDraftToLiveCore({ db: w.fs, authorize: (r, q) => authorizeCatalogEdit({ db: w.db, verifyIdToken: async () => ({ uid: 'ownerN1', email: 'ownerN1@b12.example' }) }, q, r), readActiveVersionId: CF.getActiveVersionId, previewVersion: async () => { throw new Error('never reached'); } }, { restaurantId: c.rid, expectedRevision: 'x' }, rq));
+    assert.deepStrictEqual([rs.status, rs.body.error], [409, 'no_active_version'], `${L}: a draft reset on the closed source: ${rs.status} ${JSON.stringify(rs.body).slice(0, 160)}`);
+    // a Sherpa-admin write outside the lifecycle lock, and a pairing
+    const cfg = await w.call('adminSetConfigSection', { rid: c.rid, section: 'ready_time', expected_rev: 2, value: { default_min: 25 } });
+    assert.deepStrictEqual([cfg.status, cfg.body], [409, { error: 'brand_closing' }], `${L}: a config write on a closing brand: ${JSON.stringify(cfg.body)}`);
+    let pairErr = null; try { await w.handheld(c.rid); } catch (e) { pairErr = e; }
+    assert.ok(pairErr && /brand_closing/.test(String(pairErr.message)), `${L}: a pairing on a closing brand: ${pairErr && pairErr.message}`);
+    assert.deepStrictEqual([JSON.stringify(everything(w)), fsDump(w)], [mid, fsMid], `${L}: every refusal wrote nothing, in either store`);
+    // the retry (the same op, after the dead call's lease)
+    const again = await del(w, c.brandId, 'delete-crash-0001', gen, at + S.LEASE_MS + 1);
+    assert.deepStrictEqual([again.status, again.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `${L}: the retry finishes: ${JSON.stringify(again.body)}`);
+    await assertGone(w, L, c);
+    // the dead call's audit intent is settled by the sweep from the receipt: COMMITTED, never «refused»; the retry is the replay
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['refused'], `${L}: before the sweep — only the retry's replay row`);
+    await quiet(() => w.sweep(at + 2 * S.LEASE_MS + 10 * 60 * 1000));
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused'], `${L}: ONE committed record (the dead attempt, settled by the sweep), and the replay`);
+    assert.deepStrictEqual(w.db.get('admin_audit_outbox'), null, `${L}: no intent left open`);
+  });
+
+  await cell('AD-TOMBSTONES: what a deleted brand leaves is never revived, reused or collided with — a roster write, an invite acceptance, a catalog creation, a listing publication planned before the delete, a revoked device, the schedule read; the same name again gets its own records', async (L) => {
+    const R = require('../access/roster'); const I = require('../access/invites'); const BS = require('../brands/brand-store'); const BC = require('../catalog/brand-catalog');
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); const dev = await w.handheld(c.rid);
+    const b = c.brandId;
+    const plan = BS.planPublish({ brandId: b, brand: await BS.readNode(w.db, BS.brandPath(b)), identities: await BS.readIdentities(w.db), current: await BS.readNode(w.db, BS.publicPath(b)) });   // a listing publication planned BEFORE the delete
+    const r = await del(w, b);
+    assert.strictEqual(r.status, 200, `${L}: setup — deleted: ${JSON.stringify(r.body)}`);
+    await assertGone(w, L, c);
+    const left = async () => JSON.stringify([everything(w), fsDump(w)]);
+    const T0 = await left();
+    // the roster: an owner grant by the platform's own tool, and the cancelled invite accepted by its addressee under another account
+    const grant = await quiet(() => R.mutateRoster({ db: w.db, now: () => w.tick() }, b, { kind: 'cli', operator: 'ops' }, { type: 'bootstrap_owner', uid: 'ownerZ9', profile: { name: 'Otro', email: 'otro@taqueria.hn' } }));
+    assert.deepStrictEqual(grant, { ok: false, code: 'brand_invalid' }, `🔴 ${L}: a roster write for the deleted brand: ${JSON.stringify(grant)}`);
+    const acc = await quiet(() => I.acceptInvite({ db: w.db, now: () => w.tick() }, { uid: 'ownerZ9', token: { email: 'duena@taqueria.hn', email_verified: true } }, c.inviteId));
+    assert.ok(acc && acc.ok === false, `🔴 ${L}: the cancelled invite grants nothing: ${JSON.stringify(acc)}`);
+    // the catalog: a creation under the retired id writes nothing over the marker
+    const made = await BC.createBrandCatalog(w.fs, b);
+    assert.deepStrictEqual(made, { ok: true, outcome: 'already_created' }, `🔴 ${L}: the closed marker is never replaced by a new catalog: ${JSON.stringify(made)}`);
+    // the listing: a publication planned before the delete applies nothing over the tombstone
+    assert.ok(plan && plan.ok !== false, `${L}: setup — the publication was planned: ${JSON.stringify(plan).slice(0, 200)}`);
+    const ap = await BS.applyPublish(w.db, plan);
+    assert.deepStrictEqual(ap, { ok: false, error: 'brand_deleted' }, `🔴 ${L}: a late listing publication: ${JSON.stringify(ap)}`);
+    const pubNow = await quiet(() => BS.publishBrandProjection(w.db, b, { now: w.tick() }));
+    assert.deepStrictEqual(pubNow, { ok: false, error: 'brand_not_found' }, `🔴 ${L}: a new listing publication of the deleted brand: ${JSON.stringify(pubNow)}`);
+    // the revoked device: its token is refused
+    const D = require('../merchant/merchant-devices'); let hbErr = null;
+    try { await D.heartbeat({ db: w.db, resolveBrand: require('../merchant/merchant-brand').resolveBrand, HttpsError: class extends Error { constructor(code, m) { super(m); this.code = code; } }, now: () => w.tick() }, { uid: dev, token: { handheld: true, rid: c.rid } }, { rid: c.rid }); } catch (e) { hbErr = e; }
+    assert.ok(hbErr && typeof hbErr.code === 'string', `🔴 ${L}: the revoked device's heartbeat is refused: ${hbErr && hbErr.stack}`);
+    assert.strictEqual(await left(), T0, `🔴 ${L}: none of it changed anything the delete left, in either store`);
+    // the schedule read's listing: the deleted brand's rid is not listed
+    const SO = require('../schedule/schedule-only'); SO._resetListedCache();
+    assert.strictEqual(await SO.isPubliclyListed(w.db, c.rid, w.tick()), false, `🔴 ${L}: the tombstone lists no location`);
+    // the same name again: its own id, roster, listing and catalog — the tombstones exactly as they were
+    const tomb = clone([w.db.get(`brand_members/${b}`), w.db.get(`public/brands/${b}`), await docOf(sourceRefOf(w.fs, b)), w.db.get(CLAIMS.claimPath(b)), w.db.get(CLAIMS.claimPath(c.rid))]);
+    const n2 = await w.create();
+    assert.notStrictEqual(n2.brandId, b, `🔴 ${L}: a new id`); assert.notStrictEqual(n2.rid, c.rid, `🔴 ${L}: a new rid`);
+    assert.deepStrictEqual(clone([w.db.get(`brand_members/${b}`), w.db.get(`public/brands/${b}`), await docOf(sourceRefOf(w.fs, b)), w.db.get(CLAIMS.claimPath(b)), w.db.get(CLAIMS.claimPath(c.rid))]), tomb, `🔴 ${L}: the tombstones are untouched by the new brand`);
+    assert.deepStrictEqual([w.db.get(`brand_members/${n2.brandId}`)._closed, (await docOf(sourceRefOf(w.fs, n2.brandId))).state, w.db.get(CLAIMS.claimPath(n2.brandId)).retired], [undefined, 'bootstrap', undefined], `🔴 ${L}: the new brand's roster, catalog and claim are its own, live`);
+    const list = await w.call('adminListBrands', {});
+    assert.deepStrictEqual([list.status, JSON.stringify(list.body).includes(`"${b}"`), JSON.stringify(list.body).includes(`"${n2.brandId}"`)], [200, false, true], `🔴 ${L}: the admin list shows the new brand and never the deleted one`);
+    // INSIDE a delete (it died after the roster tombstone, the brand record still there): the tombstone itself refuses every roster op
+    const w2 = await world(); const c2 = await w2.create(); const at = w2.tick(); const gen2 = w2.gen(c2.brandId);
+    w2.db.hooks[`public/brands/${c2.brandId}`] = async () => { throw new Error('outage (test): before the listing tombstone'); };
+    const dead = await quiet(() => del(w2, c2.brandId, 'delete-tomb-0001', gen2, at));
+    assert.deepStrictEqual([dead.status, w2.db.get(`brand_members/${c2.brandId}`)._closed, w2.db.get(`brands/${c2.brandId}`) != null], [503, true, true], `${L}: premise — died with the roster closed and the brand record present`);
+    const mid = JSON.stringify(everything(w2));
+    const g2 = await quiet(() => R.mutateRoster({ db: w2.db, now: () => w2.tick() }, c2.brandId, { kind: 'cli', operator: 'ops' }, { type: 'bootstrap_owner', uid: 'ownerZ9', profile: { name: 'Otro', email: 'otro@taqueria.hn' } }));
+    assert.deepStrictEqual(g2, { ok: false, code: 'brand_closing' }, `🔴 ${L}: a roster write on the tombstone: ${JSON.stringify(g2)}`);
+    const a2 = await quiet(() => I.acceptInvite({ db: w2.db, now: () => w2.tick() }, { uid: 'ownerN1', token: { email: 'duena@taqueria.hn', email_verified: true } }, c2.inviteId));
+    assert.ok(a2 && a2.ok === false, `🔴 ${L}: the owner's invite is not accepted into a closed roster: ${JSON.stringify(a2)}`);
+    const rs = await w2.call('adminResendOwnerInvite', { brand_id: c2.brandId, invite_rev: 1 });
+    assert.deepStrictEqual([rs.status, rs.body], [404, { error: 'not_found' }], `🔴 ${L}: an owner-invite resend once the roster is closed (nothing attempted): ${JSON.stringify(rs.body)}`);
+    const mid2 = everything(w2); const midWas = JSON.parse(mid); delete mid2.admin_ops; delete midWas.admin_ops;
+    assert.deepStrictEqual(mid2, midWas, `🔴 ${L}: the refused writes changed nothing`);
+    const fin = await del(w2, c2.brandId, 'delete-tomb-0001', gen2, at + S.LEASE_MS + 60 * 1000);
+    assert.deepStrictEqual([fin.status, fin.body.outcome], [200, 'committed'], `${L}: the retry finishes: ${JSON.stringify(fin.body)}`);
+    await assertGone(w2, L, c2);
+  });
+
+  await cell('AD-BUSY: while the delete holds the brand\'s lock, a lifecycle write of the same brand answers brand_busy and changes nothing; the delete finishes', async (L) => {
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId);
+    const gen = w.gen(c.brandId); const seen = [];
+    w.db.hooks[`brands/${c.brandId}`] = async () => {   // inside the delete, right before it writes its closing flag
+      const before = JSON.stringify([w.db.get('brands'), w.db.get('restaurants')]);
+      seen.push(await w.call('adminActivateBrand', { brand_id: c.brandId, open: [c.rid], expected_generation: gen }));
+      seen.push(await w.call('adminMaterialize', { rid: c.rid, draft_token: c.draftToken, location: LOC }));
+      assert.strictEqual(JSON.stringify([w.db.get('brands'), w.db.get('restaurants')]), before, `🔴 ${L}: the refused writes changed nothing`);
+    };
+    const r = await del(w, c.brandId, undefined, gen);
+    assert.deepStrictEqual(seen.map((x) => [x.status, x.body.error]), [[409, 'brand_busy'], [409, 'brand_busy']], `🔴 ${L}: ${JSON.stringify(seen.map((x) => x.body))}`);
+    assert.deepStrictEqual([r.status, r.body.outcome], [200, 'committed'], `${L}: the delete finishes: ${JSON.stringify(r.body)}`);
+    await assertGone(w, L, c);
+  });
+
+  await cell('AD-CRASH-STEPS: the delete dies right after ANY of its writes — the retry of the same request finishes it, nothing half-applied, and the audit holds exactly ONE committed record', async (L) => {
+    let points = 0;
+    for (let k = 1; ; k += 1) {
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); await w.config(c.rid); await w.handheld(c.rid);
+      const gen = w.gen(c.brandId); const at = w.tick();
+      let count = 0; let died = false; const push = w.db.writes.push.bind(w.db.writes);
+      w.db.writes.push = (e) => { const out = push(e); if (!died && (count += 1) === k) { died = true; throw new Error(`outage (test): after write ${k} (${e[1]})`); } return out; };
+      const first = await quiet(() => del(w, c.brandId, 'delete-steps-0001', gen, at));
+      w.db.writes.push = push;
+      if (!died) { assert.deepStrictEqual([first.status, first.body.outcome], [200, 'committed'], `${L}: the undisturbed run`); break; }
+      points += 1;
+      const again = await quiet(() => del(w, c.brandId, 'delete-steps-0001', gen, at + S.LEASE_MS + 60 * 1000));
+      assert.deepStrictEqual([again.status, again.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `🔴 ${L} (k=${k}): the retry finishes: first ${first.status} ${JSON.stringify(first.body)}, retry ${again.status} ${JSON.stringify(again.body)}`);
+      await assertGone(w, `${L} (k=${k})`, c);
+      await quiet(() => w.sweep(at + 3 * S.LEASE_MS + 60 * 60 * 1000));
+      assert.deepStrictEqual([outcomes(w, 'adminDeleteDraftBrand').filter((o) => o === 'committed').length, w.db.get('admin_audit_outbox')], [1, null], `🔴 ${L} (k=${k}): ONE committed record, no intent left open: ${JSON.stringify(outcomes(w, 'adminDeleteDraftBrand'))}`);
+    }
+    assert.ok(points >= 20, `${L}: the delete was cut at every one of its writes (${points})`);
   });
 
   finished = true;

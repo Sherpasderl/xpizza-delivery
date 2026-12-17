@@ -37,7 +37,8 @@ function handleOf({ fs, rtdb, loc, catalogId, uid }) {
   const io = addProductIo({ fs, rtdb });
   const get = () => quiet(() => getEditableCatalogCore({ db: rtdb, fsdb: fs, readActiveVersionId: CF.getActiveVersionId, readActiveBuilt, authorize, now: () => 6000 }, rq('GET')));
   const save = (source, t, deps = {}, more = {}) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io, ...deps }, { restaurantId: loc, source, baseSourceUpdateTime: t, ...more }, rq('POST')));   // more: the request's other fields (the removal's loaded base); deps: the endpoint's other dependencies, when a cell needs one (photos)
-  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, mirror: MIRROR(rtdb), addProduct: io },
+  // `deps` (B13 S5b): a cell may wrap the REAL version publisher to act between the publication's checks and its flip transaction
+  const publish = (s, deps = {}) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion: deps.wrapPublishVersion ? deps.wrapPublishVersion(publishVersion) : publishVersion, mirror: MIRROR(rtdb), addProduct: io },
     { restaurantId: loc, token: s.body.token, fiscalAck: true, acknowledgedChanges: ((s.body.diff && s.body.diff.largeChangeSet) || []).map((l) => ({ key: l.key, surface: l.surface })) }, rq('POST')));
   const served = () => quiet(() => PM.buildPublicMenu(fs, catalogId, { known: new Set([catalogId]), isActive: async () => true, overlayIdentity: false }));
   const stored = async () => (await sourceRefOf(fs, catalogId).get()).data();

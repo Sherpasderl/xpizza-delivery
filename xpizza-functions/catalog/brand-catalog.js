@@ -69,11 +69,13 @@ const isClosedSource = (data) => isObj(data) && data.state === CLOSED;
 async function closeBrandCatalog(fs, brandId, at) {
   if (!isBrandId(brandId) || !Number.isFinite(at)) throw new Error('brand-catalog: a brand id and a time are required');
   const [parentRef, sourceRef, pointerRef] = [parentRefOf(fs, brandId), sourceRefOf(fs, brandId), require('./catalog-firestore').activePointerRef(fs, brandId)];
+  const hwmRef = parentRef.collection('meta').doc('display_id_hwm');   // the draft's display-id counter (catalog/add-product-io.js): goes with the draft
   return fs.runTransaction(async (tx) => {
     const [pointer, src, parent] = [await tx.get(pointerRef), await tx.get(sourceRef), await tx.get(parentRef)];   // every read first
     if (pointer.exists) return 'published';
     if (!(src.exists && isClosedSource(src.data()))) tx.set(sourceRef, { restaurant_id: brandId, state: CLOSED, closed_at: at });
     if (parent.exists) tx.delete(parentRef);
+    tx.delete(hwmRef);
     return CLOSED;
   });
 }
