@@ -273,8 +273,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "e11419c262fe4484aef119552b9f8328c65479a353789d5b8c502da5f1a44a87",
-   "bytes": 341985
+   "sha256": "3311a09afc5582b1655b44657ccb813f2c6630e1df5d3f62aaa91ba81b1b4780",
+   "bytes": 342615
   }
  },
  "diff_aid": {
@@ -9136,6 +9136,12 @@
     ".rs .rs-cstatus.rs-drift",
     "border-color",
     "var(--lav-line)"
+   ],
+   [
+    "",
+    ".rs .rs-cur s",
+    "color",
+    "var(--mute)"
    ],
    [
     "",

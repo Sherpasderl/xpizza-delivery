@@ -494,12 +494,12 @@ test('defect (advisor 12-04 ruling 2): the «Identificador» lock icon is sized 
   const rule = (css.match(/\.rs \.rs-inp\.rs-ro svg\{([^}]*)\}/) || [])[1] || '';
   for (const d of ['width:14px', 'height:14px', 'stroke:var(--mute)', 'fill:none', 'flex:none']) assert.ok(rule.includes(d), `.rs .rs-inp.rs-ro svg sets ${d}`);
 });
-test('16b (advisor 12-04 ruling 3): at 390 px the owner name never wraps beside its chip — the name keeps its line, the chip and the action drop below', async () => {
+test('16b (advisor 12-04 ruling 3): at 390 px the owner name never wraps beside its chip — a name too long for both keeps its line and the chip drops below (frame 1 of «Corregir correo», 12-17)', async () => {
   const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
   const blocks = []; const re = /@media\(max-width:920px\)\{/g; let m;
   while ((m = re.exec(css))) { let dd = 1, j = re.lastIndex; for (; j < css.length && dd; j++) { if (css[j] === '{') dd++; else if (css[j] === '}') dd--; } blocks.push(css.slice(m.index, j)); }
   const ph = blocks.join('\n');
-  assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t\{[^}]*flex-basis:100%/, 'phone: the owner line takes the full row');
+  assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t\{flex:1 1 auto\}/, 'phone: the owner line is as wide as its text, so the chip sits beside it only when both fit');
   assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t b\{[^}]*white-space:nowrap/, 'phone: the name never breaks');
   const P = await page({ srv: server(seedThree) }); await P.signIn(); await P.open();
   [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(60);
@@ -1387,6 +1387,141 @@ test('[S4 REAL] a replay after the owner already accepted (no invite in the answ
   assert.equal(globalThis.__mail.length, 0);
 });
 
+// ── «Corregir correo» (owner-approved mockup 12-17) on S5a's REAL adminResendOwnerInvite { brand_id, invite_rev, email } ─────────────
+const NEW_EMAIL = 'ana.reyes@nuevo.test', NEW_MASK = 'a•••@nuevo.test', PN = 'Pizzería Nueva';
+const OK_BOX = 'Correo corregido, pero la invitación no salió', LOST = 'No pudimos confirmar el cambio';
+async function invited({ sent = true } = {}) {   // a brand created by the real core, its invite reported as sent (or not); the detail open
+  const { w, srv, P } = await s4(async (x) => {
+    const c = await x.call('adminCreateBrand', { op_id: 'op_cc_create', name: PN, first_branch: x.firstBranch('Centro'), owner: { name: 'Ana Reyes', email: OWNER_EMAIL } }); assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.equal((await x.call('adminMarkOwnerInviteSent', { brand_id: 'pizzeria_nueva', invite_rev: 1, ok: sent })).status, 200);
+  });
+  await openBrand(P, PN); return { w, srv, P, inv: () => w.db.get('brand_members/pizzeria_nueva/owner_invite') };
+}
+const typeMail = async (P, v) => { P.setVal('#rs-cemail', v); await settle(2); };
+const toCorrect = async (P) => { P.btn('Corregir correo').click(); await settle(10); };
+const submitMail = async (P, v = NEW_EMAIL) => { if (v !== null) await typeMail(P, v); P.btn('Enviar invitación').click(); await settle(140); };
+const resends = (P) => P.n('adminResendOwnerInvite').map((c) => c.body);
+const pageKeeps = (P, mail) => [P.host().innerHTML, JSON.stringify(P.state()), JSON.stringify({ ...P.w.sessionStorage }), P.w.location.href].some((x) => x.toLowerCase().includes(mail));
+
+test('[S5a REAL] «Corregir correo» frame 1 → 2: beside «Reenviar invitación» until the owner accepts; it opens its own screen and asks nothing of the server', async () => {
+  for (const sent of [true, false]) {
+    const { w, P, inv } = await invited({ sent });
+    assert.deepEqual([...P.host().querySelectorAll('.rs-ownacts button')].map((b) => b.textContent), ['Reenviar invitación', 'Corregir correo'], `sent ${sent}`);
+    const before = P.calls.length; await toCorrect(P);
+    assert.equal(P.calls.length, before, 'opening reads and writes nothing');
+    assert.deepEqual([P.host().querySelector('h1').firstChild.textContent, P.host().querySelector('.rs-back').textContent, P.host().querySelector('.rs-lede').textContent], ['Corregir correo', PN, 'Cambiá el correo del dueño y le enviamos la invitación de nuevo.']);
+    assert.ok(P.text().includes('Ana Reyes') && P.text().includes('Invitación actual: d•••@ejemplo.test') && P.text().includes('Le enviamos una invitación nueva a este correo. La anterior deja de funcionar.'));
+    assert.deepEqual([P.host().querySelector('#rs-cemail').value, P.btn('Enviar invitación').disabled], ['', true], 'the address on record is masked: the field starts empty');
+    P.btn('Volver').click(); await settle(60); assert.equal(P.state().page, 'detail');
+    await w.accept(inv().current, 'ownerN1', OWNER_EMAIL); await backIn(P, PN);
+    assert.deepEqual([P.btn('Corregir correo'), P.btn('Reenviar invitación')], [undefined, undefined], 'accepted: neither');
+  }
+});
+
+test('[S5a REAL] «Corregir correo» frame 2 → 3: one request, the new link to the new address, the old link dead; back on the detail with the masked address; the typed address is kept nowhere', async () => {
+  const { w, P, inv } = await invited(); const old = inv().current; await toCorrect(P);
+  await typeMail(P, '  Ana.Reyes@Nuevo.test '); const go = P.btn('Enviar invitación'); assert.equal(go.disabled, false);
+  go.click(); go.click(); await settle(140);
+  assert.deepEqual(resends(P), [{ brand_id: 'pizzeria_nueva', invite_rev: 2, email: 'Ana.Reyes@Nuevo.test' }], 'once, no confirm step, at the revision read');
+  assert.deepEqual(globalThis.__mail, [{ email: NEW_EMAIL, inviteId: inv().current }]); assert.notEqual(inv().current, old);
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body), [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: true }]);
+  assert.equal((await w.accept(old, 'ownerN1', OWNER_EMAIL)).ok, false, 'the old link and address');
+  assert.equal(P.state().page, 'detail');
+  const toast = P.host().querySelector('.rs-top + .rs-toast'); assert.equal(toast && toast.textContent, `Invitación enviada a ${NEW_MASK}`);
+  assert.equal(P.host().querySelector('.rs-own s').textContent, NEW_MASK); assert.ok(P.text().includes('Enviada el ') && P.text().includes('Cambiado por Sherpa'));
+  assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Corregir correo»: an invalid address says so at the field and cannot be sent; one only the server refuses lands at the same field', async () => {
+  const { P, inv } = await invited(); await toCorrect(P);
+  const err = () => { const e = P.host().querySelector('.rs-ferr'); return e && e.textContent; };
+  await typeMail(P, 'ana.reyes@ejemplo'); assert.deepEqual([err(), P.btn('Enviar invitación').disabled], [null, true], 'not while typing');
+  const input = P.host().querySelector('#rs-cemail'); input.dispatchEvent(new P.w.Event('change'));
+  assert.deepEqual([err(), P.host().querySelectorAll('.rs-inp.rs-bad').length, P.host().querySelector('#rs-cemail') === input], ['Revisá el correo.', 1, true], 'the field is never rebuilt under the cursor');
+  await typeMail(P, NEW_EMAIL); assert.deepEqual([err(), P.btn('Enviar invitación').disabled, P.host().querySelectorAll('.rs-inp.rs-bad').length], [null, false, 0]);
+  await submitMail(P, 'ana@nuevo.x');
+  assert.deepEqual([err(), P.host().querySelector('#rs-cemail').value, inv().seq, globalThis.__mail.length], ['Revisá el correo.', 'ana@nuevo.x', 2, 0], 'the server\'s own check (400 email)');
+  await submitMail(P); assert.equal(inv().seq, 4);
+});
+
+test('[S5a REAL] «Corregir correo»: saved but the mail did not go out ⇒ its own box with both actions; the resend goes to the NEW address', async () => {
+  const { P, inv } = await invited(); await toCorrect(P); globalThis.__mailFail = true; await submitMail(P);
+  const box = () => P.host().querySelector('.rs-cards > .rs-result');
+  assert.deepEqual([box().querySelector('b').textContent, box().querySelector('s').textContent, [...box().querySelectorAll('button')].map((b) => b.textContent)], [OK_BOX, 'Ya guardamos el correo nuevo. Volvé a enviar la invitación.', ['Reenviar invitación', 'Corregir correo']]);
+  assert.deepEqual([P.host().querySelector('.rs-own .rs-chip').textContent, P.host().querySelector('.rs-top + .rs-toast')], ['No se pudo enviar', null]);
+  globalThis.__mailFail = false; box().querySelector('button').click(); await settle(140);
+  assert.deepEqual([globalThis.__mail.at(-1).email, globalThis.__mail.at(-1).inviteId, box()], [NEW_EMAIL, inv().current, null]);
+});
+
+test('[S5a REAL] «Corregir correo» from the create\'s «la invitación no salió» box (crop C) opens the same screen', async () => {
+  const { P } = await s4(); await fillCreate(P); globalThis.__mailFail = true; await sendCreate(P);
+  const box = P.host().querySelector('.rs-cards > .rs-result'); assert.deepEqual([...box.querySelectorAll('button')].map((b) => b.textContent), ['Reenviar invitación', 'Corregir correo']);
+  box.querySelectorAll('button')[1].click(); await settle(10); assert.equal(P.state().page, 'correct');
+  globalThis.__mailFail = false; await submitMail(P); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`) && !P.text().includes('la invitación no salió'));
+});
+
+test('[S5a REAL] «Corregir correo»: the owner accepted meanwhile ⇒ nothing sent, back on the detail with «ya fue aceptada»', async () => {
+  const { w, P, inv } = await invited(); await toCorrect(P); await w.accept(inv().current, 'ownerN1', OWNER_EMAIL); await submitMail(P);
+  assert.equal(P.state().page, 'detail'); assert.ok(P.text().includes('La invitación ya fue aceptada.') && P.text().includes('Aceptada'));
+  assert.deepEqual([globalThis.__mail.length, P.btn('Corregir correo')], [0, undefined]);
+});
+
+test('[S5a REAL] «Corregir correo»: someone else resent meanwhile ⇒ «Algo cambió», the typed address stays, and the next send uses the revision now read', async () => {
+  const { w, P } = await invited(); await toCorrect(P); assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: 2 })).status, 200);
+  await submitMail(P);
+  assert.ok(P.text().includes('Algo cambió mientras revisabas.')); assert.deepEqual([P.state().page, P.host().querySelector('#rs-cemail').value, globalThis.__mail.length], ['correct', NEW_EMAIL, 0]);
+  await submitMail(P, null); assert.deepEqual(resends(P).map((b) => b.invite_rev), [2, 3]); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`));
+});
+
+test('[S5a REAL] «Corregir correo»: no answer and nothing written ⇒ «No pudimos confirmar», the address stays; the retry READS first, then sends', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['drop']; await submitMail(P);
+  assert.ok(P.text().includes(LOST) && P.text().includes('Revisá tu internet y volvé a intentar. El correo que escribiste sigue acá.'));
+  assert.deepEqual([P.host().querySelector('#rs-cemail').value, inv().seq, P.reg().canLeave()], [NEW_EMAIL, 2, true]);
+  const at = P.calls.length; await submitMail(P, null);
+  assert.deepEqual(P.calls.slice(at, at + 2).map((c) => c.fn), ['adminGetBrand', 'adminResendOwnerInvite']); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`));
+});
+
+test('[S5a REAL] «Corregir correo»: the answer was lost but the change LANDED ⇒ said as it is, never sent twice — also when the read failed too', async () => {
+  for (const readFails of [false, true]) {
+    const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['afterDrop']; if (readFails) srv.fault.adminGetBrand = ['drop'];
+    await submitMail(P);
+    if (readFails) { assert.ok(P.text().includes(LOST)); await submitMail(P, null); }
+    assert.ok(P.text().includes(OK_BOX), P.text().slice(0, 300)); assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length, P.host().querySelector('.rs-own s').textContent], [1, 3, 0, NEW_MASK]);
+  }
+});
+
+test('[S5a REAL] «Corregir correo»: ours was lost and ANOTHER admin corrected it to another address ⇒ «Algo cambió», never «Correo corregido»', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['drop']; await submitMail(P);
+  assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: 2, email: 'otra@ejemplo.test' })).status, 200);
+  await submitMail(P, null); assert.ok(P.text().includes('Algo cambió mientras revisabas.') && !P.text().includes(OK_BOX)); assert.equal(resends(P).length, 1);
+  assert.ok(P.text().includes('Invitación actual: o•••@ejemplo.test'));
+});
+
+test('[S5a REAL] «Corregir correo»: in flight it holds the page, frozen; left anyway, the return READS what happened and sends nothing again; another account finds nothing', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); const G = gate(); srv.fault.adminResendOwnerInvite = [() => G.wait()];
+  await typeMail(P, NEW_EMAIL); P.btn('Enviar invitación').click(); await settle(10);
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.btn('Enviar invitación').disabled, P.btn('Volver').disabled, P.host().querySelector('#rs-cemail').disabled], [false, true, true, true, true]);
+  P.host().querySelector('.rs-back').click(); await settle(10); assert.equal(P.state().page, 'correct');
+  await leaveView(P); G.open(); await settle(60); await P.open(); await settle(100);
+  assert.deepEqual([resends(P).length, inv().seq, P.state().page, P.reg().pending()], [1, 3, 'detail', false]); assert.ok(P.text().includes(OK_BOX));
+  await toCorrect(P); await typeMail(P, NEW_EMAIL); P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uOther' } })); await settle(10);
+  assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Corregir correo»: a refusal with no copy of its own shows the family copy and keeps the address; a 403 closes the area', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); await w.switchOff(); await submitMail(P);
+  assert.ok(P.text().includes('No se pudo completar.') && !P.text().includes('writes_disabled')); assert.equal(P.host().querySelector('#rs-cemail').value, NEW_EMAIL);
+  srv.token = 'TK-merchant'; await submitMail(P, null); assert.ok(P.text().includes('No tenés acceso a esta sección.')); assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Activar» with the platform\'s pricing gate off (503 pricing_meta_not_live): «No se pudo completar», nothing activated — never a silent re-read', async () => {
+  const w = await activationWorld(); const c = await w.a.readyBrand('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  await w.pricingOff(); P.btn('Activar restaurante').click(); await settle(5); P.btn('Activar').click(); await settle(100);
+  assert.ok(P.text().includes('No se pudo completar.') && P.text().includes('Volvé a revisar y probá de nuevo.'), P.text().slice(-400)); assert.equal(P.text().includes('pricing_meta'), false);
+  assert.deepEqual([w.state(c.brandId), P.n('adminActivateBrand').length], ['off', 1]);
+});
+
 // ── S1 RE-PIN (advisor 12-03): the list / detail / config-overview reads from 5f's REAL cores (77d805fa4 + #610 fold 969e7b6ba), worlds by the REAL writers ──
 async function worldThree() {
   const w = realWorld();
@@ -1537,7 +1672,7 @@ test('[S4 REAL] 16b (SBS 12-16): the review keeps each schedule run whole and th
   assert.equal(runs[0].parentElement.textContent, hoursSummary(hours), 'the text is the summary, unchanged');
   assert.equal(css(P.btns('Crear restaurante').at(-1)).whiteSpace, 'nowrap');
   await sendCreate(P);
-  const note = P.host().querySelector('.rs-row.rs-own + .rs-fnote');
+  const note = P.host().querySelector('.rs-ownacts + .rs-fnote');
   assert.ok(note && note.nextElementSibling, 'premise: the invite note above the team row');
   assert.equal(css(note).paddingBottom, '12px');
 });

@@ -2811,7 +2811,13 @@
   .rs .rs-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line2);min-height:50px}
   .rs .rs-row:first-of-type{border-top:none}
   .rs .rs-rows{display:flex;flex-direction:column}
-  .rs .rs-row.rs-own+.rs-fnote{padding-bottom:12px}
+  .rs .rs-row.rs-own+.rs-fnote,.rs .rs-ownacts+.rs-fnote{padding-bottom:12px}
+  .rs .rs-ownacts{display:flex;gap:10px 20px;flex-wrap:wrap;padding-bottom:12px}
+  .rs .rs-ownacts .rs-act{min-height:32px}
+  .rs .rs-card.rs-narrow{max-width:640px}
+  .rs .rs-cur{display:flex;flex-direction:column;gap:2px;padding-bottom:2px}
+  .rs .rs-cur b{font-size:14px;font-weight:650}
+  .rs .rs-cur s{text-decoration:none;font-size:12.5px;color:var(--mute);line-height:1.45}
   .rs .rs-row .rs-t{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
   .rs .rs-row .rs-t b{font-size:14px;font-weight:650}
   .rs .rs-row .rs-t s{text-decoration:none;font-size:12.5px;color:var(--mute);text-wrap:balance}
@@ -3000,14 +3006,15 @@
     .rs .rs-afoot .rs-btn{width:100%;justify-content:center}
     .rs .rs-row,.rs .rs-tick{flex-wrap:wrap}
     .rs .rs-row .rs-act{margin-left:auto}
-    .rs .rs-row.rs-own .rs-t{flex-basis:100%}
+    .rs .rs-row.rs-own .rs-t{flex:1 1 auto}   /* beside its chip when both fit; a longer name keeps its own line and the chip drops below */
     .rs .rs-row.rs-own .rs-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .rs .rs-ci{grid-template-columns:20px minmax(0,1fr);grid-template-areas:"ic l" ". fix";gap:4px 12px}
     .rs .rs-ci .rs-ic{grid-area:ic;align-self:start;margin-top:1px}
     .rs .rs-ci .rs-l{grid-area:l}
     .rs .rs-ci .rs-fix{grid-area:fix;justify-self:start}
     .rs .rs-ci.rs-ok .rs-fix{display:none}
-    .rs .rs-refuse .rs-acts .rs-btn,.rs .rs-result .rs-acts .rs-btn{flex:1;justify-content:center}
+    .rs .rs-refuse .rs-acts .rs-btn{flex:1;justify-content:center}
+    .rs .rs-result .rs-acts .rs-btn{flex:1 1 auto;justify-content:center;white-space:nowrap}   /* two actions share the line only when both labels fit whole */
     .rs .rs-refuse.rs-beside{flex-wrap:wrap}.rs .rs-refuse.rs-beside>span{flex:1 1 calc(100% - 30px)}.rs .rs-refuse.rs-beside>.rs-acts{margin-left:30px}
     .rs .rs-refuse.rs-beside>.rs-acts .rs-btn{flex:none}   /* crop A: indented, natural width */
     .rs .rs-toast{display:flex;white-space:normal;text-wrap:pretty}

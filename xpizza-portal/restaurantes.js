@@ -68,10 +68,11 @@ const COPY = Object.freeze({
 
 const S = {
   gen: 0, uid: null, host: null, root: null,
-  page: 'list',                 // list | create | detail | rename | config
+  page: 'list',                 // list | create | detail | correct | rename | config
   config: null,                 // { brandId, brandName, branches, at, mode: overview|wa|rt|init, draft, step, confirm, phase, refusal, fieldErr, toast }
   list: { status: 'idle', rows: null, foot: null },   // foot: { toast, who } after a delete (frame 13 phone)
   rename: null,                 // { brandId, targets, at, value, opId, phase, confirm, refusal, taken, status, staleNote }
+  correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, change, value, phase: null|sending, fieldErr, refusal, unsure }
   create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|held|conflict, refusal }
   detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, deleteOp, prevRows, inviteToast, inviteErr }
 };
@@ -96,13 +97,13 @@ async function call(fn, g, { params, body } = {}) {
 function revoke() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null });
   if (S.host) S.host.replaceChildren();
 }
 function forbid() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null });
   render();
 }
 
@@ -126,7 +127,7 @@ function refuseBox(title, detail, actions, beside = false) {
   if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); (beside ? b : s).append(a); }
   return b;
 }
-function backLink(onClick) { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode('Restaurantes')); return b; }
+function backLink(onClick, label = 'Restaurantes') { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode(label)); return b; }
 function card(title, hint, ...kids) {
   const c = el('div', 'rs-card'); const h = el('h3', null, title); if (hint !== null && hint !== undefined) h.append(el('span', 'rs-h3hint', hint));
   c.append(h, ...kids.filter(Boolean)); return c;
@@ -139,6 +140,7 @@ function render() {
   if (S.list.status === 'forbidden') rs.append(el('p', 'rs-lede', COPY.forbidden));
   else if (S.page === 'create') renderCreate(rs);
   else if (S.page === 'detail') renderDetail(rs);
+  else if (S.page === 'correct') renderCorrect(rs);
   else if (S.page === 'config') renderConfig(rs);
   else if (S.page === 'rename') { const rn = el('div', 'rn'); renderRename(rn); S.root.replaceChildren(rn); return; }
   else renderList(rs);
@@ -501,7 +503,8 @@ function renderDetail(rs) {
   const data = d.data;
   rs.append(...headDetail(data));
   const cards = el('div', 'rs-cards');
-  if (d.banner) cards.append(bannerOf(d.banner));
+  if (d.banner && d.banner.kind === 'corrected') { const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(`Invitación enviada a ${(data.ownerInvite && data.ownerInvite.email_masked) || ''}`.trim())); rs.append(t); }
+  else if (d.banner) cards.append(bannerOf(d.banner));
   const active = data.brand.chip === 'active';
   const two = el('div', 'rs-two'); two.append(cardBranches(data), cardOwner(data));
   const entries = el('div', 'rs-two');
@@ -511,12 +514,15 @@ function renderDetail(rs) {
   rs.append(cards);
   if (L.canDeleteDraft(data.brand)) rs.append(pfootDelete(data));
 }
+const inviteActs = () => [btn('accent', 'Reenviar invitación', resend, 'mail'), btn('ghost', 'Corregir correo', openCorrect)];   // crop C
 function bannerOf(b) {
   const whoTxt = S.detail && S.detail.data ? L.whoLine(S.detail.data.lastChange) : null;
   if (b.kind === 'inviteFailed') {
-    const n = box('result neu', 'info', 'Restaurante creado, pero la invitación no salió', `${b.name} ya existe en borrador. No pudimos enviar el correo de invitación. Revisá la dirección y reenviá; no se creó nada dos veces.`, [btn('accent', 'Reenviar invitación', resend, 'mail')]);
+    const n = box('result neu', 'info', 'Restaurante creado, pero la invitación no salió', `${b.name} ya existe en borrador. No pudimos enviar el correo de invitación. Revisá la dirección y reenviá; no se creó nada dos veces.`, inviteActs());
     const w = who(whoTxt); if (w) n.querySelector('.rs-rb').append(w); return n;
   }
+  if (b.kind === 'correctedFailed') return box('result neu', 'info', 'Correo corregido, pero la invitación no salió', 'Ya guardamos el correo nuevo. Volvé a enviar la invitación.', inviteActs());
+  if (b.kind === 'inviteRefused') { const [t, x] = L.refusalCopy(b.code); return refuseBox(t, x); }
   if (b.kind === 'resolved') return box('result', 'check', `Listo: ${b.name} ya estaba creado`, `La invitación a ${b.owner} salió con la creación.`);
   const n = box('result', 'check', 'Restaurante creado', `${b.name} está en borrador con la sucursal ${b.branch}. Le enviamos la invitación a ${b.owner}. Siguiente: definí la ubicación de ${b.branch} y esperá que el dueño acepte.`);
   const w = who(whoTxt); if (w) n.querySelector('.rs-rb').append(w); return n;
@@ -542,8 +548,12 @@ function cardOwner(data) {
   if (inv) {
     const r = el('div', 'rs-row rs-own'); const t = el('span', 'rs-t'); t.append(el('b', null, inv.name || ''), el('s', null, inv.email_masked || ''));
     r.append(t); const ch = L.INVITE_CHIP[inv.status]; if (ch) r.append(el('span', `rs-chip ${pfx(['rs'], ch[0])}`, ch[1]));
-    if (L.canResend(inv)) { const b = act('Reenviar invitación', resend); b.disabled = d.phase === 'resending'; r.append(b); }
     rows.append(r);
+    if (L.canResend(inv)) {   // both actions on their own line, until the owner accepts
+      const a = el('div', 'rs-ownacts'); a.append(act('Reenviar invitación', resend), act('Corregir correo', openCorrect));
+      for (const b of a.children) b.disabled = d.phase === 'resending';
+      rows.append(a);
+    }
     const note = L.inviteNote(inv); if (note) rows.append(el('span', 'rs-fnote', note));
   }
   const tr = el('div', 'rs-row'); const tt = el('span', 'rs-t'); tt.append(el('b', null, 'Equipo'), el('s', null, L.teamLine(data.team))); tr.append(tt, act('Equipos', null, 'act', 'chev')); rows.append(tr);
@@ -554,7 +564,7 @@ function cardOwner(data) {
 }
 async function resend() {
   const d = S.detail; if (!d || !d.data || !L.canResend(d.data.ownerInvite) || d.phase === 'resending') return;
-  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; render();
+  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; if (d.banner && d.banner.kind === 'corrected') d.banner = null; render();
   const g = snap();
   let res; try { res = await call('adminResendOwnerInvite', g, { body: { brand_id: d.brandId, invite_rev: d.data.ownerInvite.invite_rev } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
@@ -566,10 +576,79 @@ async function resend() {
   if (!r) { d.inviteErr = true; render(); return; }
   const sent = await sendAndMark(d.brandId, { inviteId: r.inviteId, inviteRev: r.inviteRev }, r.email, g);   // the email lives only in this call
   if (!g.alive() || S.detail !== d) return;
-  if (sent) { d.inviteToast = `Invitación reenviada a ${d.data.ownerInvite.email_masked || ''}`.trim(); d.banner = d.banner && d.banner.kind === 'inviteFailed' ? null : d.banner; }
+  if (sent) { d.inviteToast = `Invitación reenviada a ${d.data.ownerInvite.email_masked || ''}`.trim(); d.banner = d.banner && (d.banner.kind === 'inviteFailed' || d.banner.kind === 'correctedFailed') ? null : d.banner; }
   else d.inviteErr = true;
   loadDetail();
 }
+
+// ── «Corregir correo» (mockup owner-approved 12-17): one field, sent at once. Server = S5a's resend with `email`: the old link and the old
+// address die in the same write. The typed address lives in S.correct only, until the correction settles.
+function openCorrect() {
+  const d = S.detail; if (!d || !d.data || !L.canResend(d.data.ownerInvite) || d.phase) return;
+  bump();
+  S.correct = { brandId: d.brandId, brandName: d.data.brand.name, ...L.inviteBasis(d.data), value: '', phase: null, fieldErr: false, refusal: null, unsure: false };
+  S.page = 'correct'; render();
+}
+function leaveCorrect() { if (!S.correct || S.correct.phase !== 'sending') endCorrect(null); }
+function endCorrect(banner) { const id = S.correct.brandId; S.correct = null; openDetail(id, banner); }
+function renderCorrect(rs) {
+  const c = S.correct; const sending = c.phase === 'sending';
+  const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, 'Corregir correo'); h1.append(pillAdm());
+  left.append(h1, el('p', 'rs-lede', 'Cambiá el correo del dueño y le enviamos la invitación de nuevo.')); top.append(left);
+  const cards = el('div', 'rs-cards');
+  if (c.refusal === 'lost') cards.append(refuseBox('No pudimos confirmar el cambio', 'Revisá tu internet y volvé a intentar. El correo que escribiste sigue acá.'));
+  else if (c.refusal) { const [t, x] = L.refusalCopy(c.refusal); cards.append(refuseBox(t, x)); }
+  const cur = el('div', 'rs-cur'); cur.append(el('b', null, c.ownerName), el('s', null, `Invitación actual: ${c.masked}`));
+  const go = btn('accent', 'Enviar invitación', sendCorrect, 'mail'); const back = btn('ghost', 'Volver', leaveCorrect); back.disabled = sending;
+  // the field's error and the button follow the typing in place: the input is never rebuilt under the cursor
+  const sync = () => { go.disabled = sending || !L.validEmail(c.value); const f = mk(); fld.replaceChildren(f.firstChild, wrap, f.lastChild); wrap.classList.toggle('rs-bad', c.fieldErr); };
+  const wrap = textInput('rs-cemail', c.value, (v) => { c.value = v; c.fieldErr = false; sync(); }, { type: 'email' });
+  const input = wrap.querySelector('input'); input.disabled = sending;
+  input.addEventListener('change', () => { c.fieldErr = !!c.value.trim() && !L.validEmail(c.value); sync(); });
+  const mk = () => field('Correo nuevo', el('span'), 'Le enviamos una invitación nueva a este correo. La anterior deja de funcionar.', c.fieldErr ? L.FIELD_COPY.bad_email : null);
+  const fld = el('div', 'rs-fld'); sync(); fld.firstChild.htmlFor = input.id;
+  const acts = el('div', 'rs-acts'); acts.append(back, go); const foot = el('div', 'rs-ffoot'); foot.append(el('span', 'rs-help'), acts);
+  const form = el('div', 'rs-form'); form.append(cur, fld, foot); const k = card('Dueño', null, form); k.classList.add('rs-narrow'); cards.append(k);
+  rs.append(backLink(leaveCorrect, c.brandName), top, cards);
+}
+async function sendCorrect() {
+  const c = S.correct; if (!c || c.phase === 'sending' || !L.validEmail(c.value)) return;
+  c.phase = 'sending'; c.refusal = null; c.fieldErr = false; render();
+  const g = snap();
+  if (c.unsure && !(await settleCorrect(g, c))) return;   // an earlier one had no answer: read before anything is sent again
+  let res; try { res = await call('adminResendOwnerInvite', g, { body: { brand_id: c.brandId, invite_rev: c.rev, email: c.value.trim() } }); } catch (_) { return; }
+  if (!g.alive() || S.correct !== c) return;
+  const k = L.classify(res); const stop = (refusal) => { c.phase = null; c.refusal = refusal; render(); };
+  if (k.kind === 'forbidden') { forbid(); return; }
+  if (k.kind === 'refused') {
+    if (k.body.field === 'email') { c.fieldErr = true; stop(null); return; }
+    if (k.code === 'not_found') { endCorrect(null); return; }   // the detail's read answers it (the list, when the restaurant is gone)
+    if (k.code !== 'stale' && k.code !== 'already_accepted') { stop(k.code); return; }
+    if (await settleCorrect(g, c)) stop(k.code);
+    return;
+  }
+  const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
+  if (!r) { c.unsure = true; if (await settleCorrect(g, c)) stop('lost'); return; }
+  const sent = await sendAndMark(c.brandId, r, r.email, g);
+  if (g.alive() && S.correct === c) endCorrect({ kind: sent ? 'corrected' : 'correctedFailed' });
+}
+// the fresh read decides → true: the invite is as this correction found it. Anything else is already on screen when it returns false
+async function settleCorrect(g, c) {
+  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: c.brandId } }); } catch (_) { return false; }
+  if (!g.alive() || S.correct !== c) return false;
+  const k = L.classify(res);
+  if (k.kind === 'forbidden') { forbid(); return false; }
+  if (k.kind === 'refused' && k.code === 'not_found') { endCorrect(null); return false; }
+  const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+  if (!data) { c.phase = null; c.refusal = 'lost'; render(); return false; }
+  const o = L.correctionOutcome(c, data, c.value, c.unsure);
+  if (o === 'open') return true;
+  if (o === 'accepted') { endCorrect({ kind: 'inviteRefused', code: 'already_accepted' }); return false; }
+  if (o === 'landed') { endCorrect({ kind: data.ownerInvite.sent_at ? 'corrected' : 'correctedFailed' }); return false; }
+  Object.assign(c, L.inviteBasis(data), { phase: null, refusal: 'stale', unsure: false }); render(); return false;
+}
+// left mid-send (or signed out and back): never sent again by itself
+async function resumeCorrect() { const c = S.correct; const g = snap(); c.unsure = true; if (await settleCorrect(g, c)) { c.phase = null; c.refusal = 'lost'; render(); } }
 function ticks(data) {
   const d = S.detail; const w = el('div', 'rs-ticks');
   data.branches.forEach((b, i) => {
@@ -1218,7 +1297,7 @@ async function saveInit() {
 }
 
 // work kept while the view is unmounted: it holds every reload, so it must always be reachable
-function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'); }
+function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
 
 // ── registration (FIRST in the 'Sherpa' group: boot.js imports this before envio.js) ─────────────────────────────────────────
 registerView({
@@ -1231,7 +1310,7 @@ registerView({
   revoke,
   mount(host, sel) {
     bump();
-    if (sel.uid !== S.uid) Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
+    if (sel.uid !== S.uid) Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null });
     S.uid = sel.uid; S.host = host; S.root = el('div');
     host.replaceChildren(S.root);
     const cached = S.uid ? store.get(CACHE(S.uid)) : null;
@@ -1242,6 +1321,7 @@ registerView({
     else if (S.page === 'list') loadList();
     else if (S.page === 'rename' && S.rename && S.rename.phase === 'sending') recoverRename(snap(), S.rename, S.rename.sent);   // codex #635-2
     else if (S.page === 'config' && S.config && S.config.phase === 'sending') recoverConfig(snap(), S.config);
+    else if (S.page === 'correct' && S.correct && S.correct.phase === 'sending') resumeCorrect();
   },
   unmount() {
     bump();
@@ -1249,7 +1329,7 @@ registerView({
     S.host = null; S.root = null;
   },
   canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
-    && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending'),
+    && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending') && !(S.correct && S.correct.phase === 'sending'),
   pending: keptWork,
 });
 

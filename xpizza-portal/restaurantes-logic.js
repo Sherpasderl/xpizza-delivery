@@ -193,6 +193,7 @@ export function classify(res) {
   if (res.status === 403) return { kind: 'forbidden' };
   const code = b && typeof b.error === 'string' ? b.error : null;
   if (code === 'audit_voided') return { kind: 'retry' };
+  if (code === 'pricing_meta_not_live') return { kind: 'refused', code, body: b };   // a 503 that IS an answer: the server refused, nothing was written
   if (code && res.status >= 400 && res.status < 500) return { kind: 'refused', code, body: b };
   return { kind: 'unknown' };   // 5xx / unparseable: the server may or may not have committed
 }
@@ -343,6 +344,18 @@ export function inviteNote(inv) {
   if (inv.status === 'accepted') { const d = dateText(inv.accepted_at); return d ? `Aceptó la invitación el ${d}` : 'Aceptó la invitación.'; }
   if (inv.status === 'failed') return 'Revisá el correo y reenviá. El restaurante ya existe; solo falta la invitación.';
   return null;
+}
+export const validEmail = (v) => EMAIL.test(String(v).trim());   // the create step's own check; the server's is final (400 email)
+// «Corregir correo»: what the correction is written against — the invite's revision, its masked address, and the last recorded change
+const changeId = (ch) => (ch ? `${ch.kind}/${ch.at}` : null);
+export const inviteBasis = (data) => ({ ownerName: data.ownerInvite.name || '', masked: data.ownerInvite.email_masked || '', rev: data.ownerInvite.invite_rev, change: changeId(data.lastChange) });
+// the request has no op_id, so after a lost answer the fresh read decides: 'open' = nothing happened to the invite; 'landed' = the recorded
+// correction is the address typed here; 'accepted' = the owner is in; 'moved' = someone else's change. `unsure`: one of ours had no answer
+export function correctionOutcome(basis, data, typed, unsure) {
+  if (!canResend(data.ownerInvite)) return 'accepted';
+  if (data.ownerInvite.invite_rev === basis.rev) return 'open';
+  const [u, dom] = String(typed).trim().toLowerCase().split('@'); const ch = data.lastChange;
+  return unsure && ch && ch.kind === 'adminCorrectOwnerEmail' && changeId(ch) !== basis.change && data.ownerInvite.email_masked === `${u.slice(0, 1)}•••@${dom}` ? 'landed' : 'moved';
 }
 export const canResend = (inv) => isObj(inv) && (inv.status === 'sent' || inv.status === 'failed') && int(inv.invite_rev);
 // team = { owners, managers, people } (5f S1). «3 personas · 1 gerente» (frame 8): `people` = DISTINCT people — one person may hold both

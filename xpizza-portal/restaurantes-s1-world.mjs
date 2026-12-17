@@ -130,6 +130,7 @@ export async function activationWorld({ routing = true } = {}) {
     async twoOff(name) { const c = await a.readyBrand(name); const B = await a.secondBranch(c.brandId, 'Norte'); await a.readyBranch(B); await on(c.brandId, [c.rid, B]); await off(c.brandId); return { b: c.brandId, A: c.rid, B }; },
     state: (brandId) => a.db.get(`brands/${brandId}/activation/state`),
     active: (rid) => a.db.get(`restaurants/${rid}/identity`).active,
+    pricingOff: async () => { const r = await require('./tools/pricing-meta-live').run({ db: a.db, action: 'revoke', apply: true }); if (!r || r.live !== false) throw new Error(`activation world — pricing: ${JSON.stringify(r)}`); },   // the owner's own tool
     order: (id, rid, status) => a.db.ref(`orders/${id}`).set({ restaurant_id: rid, status }),
     // an order that lands AFTER the server's plan, before it closes the branch (admin-activate.test.js AA-ORDERS' interleaving)
     orderAfterPlan(brandId, rid) {
