@@ -34,6 +34,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
   const b = c.brandId;
   assert.strictEqual(w.db.get(`brands/${b}`), null, `${L}: the brand record is gone`);
   assert.strictEqual(w.db.get(`brand_ops/${b}`), null, `${L}: the lock is released`);
+  assert.deepStrictEqual((await require('../branches/branch-check').checkBrand(w.db, b, { now: w.tick() })).findings, [], `${L}: the consistency check finds nothing left over`);
   assert.strictEqual((await w.call('adminGetBrand', { brand_id: b })).status, 404, `${L}: adminGetBrand answers not_found`);
   const roster = w.db.get(`brand_members/${b}`);
   assert.deepStrictEqual(Object.keys(roster).sort(), ['_closed', 'closed_at'], `${L}: the roster is exactly its tombstone: ${JSON.stringify(roster)}`);

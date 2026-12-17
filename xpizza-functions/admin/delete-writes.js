@@ -40,8 +40,8 @@ const hasBody = (cur) => isObj(cur) && typeof cur.kind === 'string';
 const hashOf = (a) => crypto.createHash('sha256').update(JSON.stringify([a.brandId, a.expectedGen])).digest('hex');
 // the refusals that END the op (the store released it having removed nothing), and their HTTP status. Anything else the store
 // answers leaves the op in flight: an outage here, the same op_id resumes it.
-const FINAL = { brand_not_found: 404, stale: 409, ever_activated: 409, not_a_draft: 409, stale_brand: 409, brand_invalid: 409, membership_conflict: 409 };
-const publicCode = (code) => (code === 'brand_not_found' ? 'not_found' : code === 'stale_brand' ? 'stale' : code);
+const FINAL = { brand_not_found: 404, stale: 409, ever_activated: 409, not_a_draft: 409, brand_changed: 409, brand_invalid: 409, membership_conflict: 409 };
+const publicCode = (code) => (code === 'brand_not_found' ? 'not_found' : code === 'brand_changed' ? 'stale' : code);
 
 function parseDelete(body) {
   if (!exactBody(body, ['brand_id', 'op_id', 'expected_generation'])) return { ok: false };

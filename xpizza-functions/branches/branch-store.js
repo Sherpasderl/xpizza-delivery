@@ -512,19 +512,22 @@ const STEPS = {
       // O1b T3c: a portal delete carries the screen's draft token, compared under the lock (an edit since → stale_branch)
       if (op.inputs.bind === true && typeof op.inputs.token === 'string' && P.draftToken(d) !== op.inputs.token) return fail(db, op, callId, 'stale_branch');
       const brand = await val(db, `brands/${brandId}`);
-      // B13 S5b (plan r1 §3, delta §3.1): a draft delete NEVER closes a brand. The brand's only location ⇒ brand_last_draft for every
-      // caller (the portal's E10, the CLI); the brand itself goes through delete_brand alone. (`closing` below stays only so a plan an
-      // earlier revision saved mid-way still resumes — rule 27; no new plan carries it.)
-      if (onlyStaged(brand, rid)) return fail(db, op, callId, 'brand_last_draft');
+      // B13 S5b (plan r1 §3, delta §3.1): a draft delete NEVER closes a brand. `lone` is the case that used to close it (the
+      // never-opened OFF brand's one listed draft): every refusal that stood before it stands unchanged, in its order, and where the
+      // close used to start the answer is brand_last_draft, for every caller (the portal's E10, the CLI) — the brand itself goes
+      // through delete_brand alone. (`plan.closing` further down stays only so a plan an earlier revision saved mid-way still
+      // resumes — rule 27; no new plan carries it.)
+      const lone = onlyStaged(brand, rid) && isObj(brand.activation) && brand.activation.state === 'off';
       const closing = false;
       // a draft its brand LISTS goes only together with that listing (Codex r3 #3): the never-opened single-staged OFF brand is
       // removed whole; any other listing (an ON brand, or other locations) would be left dangling → refused
-      if (!closing && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');
-      if (closing) {
+      if (!lone && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');
+      if (lone) {
         for (const [k, mp] of Object.entries(maps)) {
           if (k === d.op_id || !isObj(mp) || typeof mp.rid !== 'string') continue;
           if ((await val(db, `restaurants/${mp.rid}/draft`)) != null || (await val(db, `restaurants/${mp.rid}/identity`)) != null) return fail(db, op, callId, 'brand_has_drafts');
         }
+        return fail(db, op, callId, 'brand_last_draft');
       }
       // G7a A0 (Codex #620 P1-1 / P2-3 / P2-4): the claims this delete will release, OBSERVED here under the lock — whoever wrote
       // them (a create op, or the seed). The rid's: this brand's location claim, unless another writer's reservation still holds
@@ -1107,7 +1110,7 @@ const STEPS = {
       }
       if (await fx.catalogPublished(brandId)) return fail(db, op, callId, 'not_a_draft');
       const bc = await val(db, CLAIMS.claimPath(brandId));
-      plan = { gen: brand.projection_gen || 0, rids, maps: Object.keys(maps).sort(),
+      plan = { gen: brand.projection_gen || 0, brand_hash: hashOf(brand), rids, maps: Object.keys(maps).sort(),
         ...(isObj(bc) && bc.kind === 'brand' && bc.brand_id === brandId && !CLAIMS.isRetired(bc) ? { brand_claim: bc } : {}) };
       if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
     }
@@ -1118,7 +1121,7 @@ const STEPS = {
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
         if (!isObj(cur)) return stop('brand_not_found');
         if (mine(cur)) return undefined;   // this op's own earlier write
-        if ((cur.projection_gen || 0) !== plan.gen || cur.closing !== undefined) return stop('stale_brand');
+        if (hashOf(cur) !== plan.brand_hash) return stop('brand_changed');   // changed by ANY writer since it was observed (its generation included): kept, nothing deleted
         const next = { ...cur, closing: { op_id: op.op_id, at }, projection_gen: plan.gen + 1 };
         return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
       });

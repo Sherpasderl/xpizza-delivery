@@ -5,11 +5,10 @@
 const S = require('../branches/branch-store');
 const { effectsOf } = require('../branches/brand-delete-effects');
 const { makeDb: makeFs } = require('../catalog/firestore-fake');
-const { withQueries } = require('./_activation-world');
 
 const stores = new WeakMap();
 function fxOf(db, fs) {
-  if (!stores.has(db)) { withQueries(db); stores.set(db, makeFs()); }   // the orders-by-restaurant query the delete's refusal reads
+  if (!stores.has(db)) stores.set(db, makeFs());
   return effectsOf({ db, fs: fs || stores.get(db), adminAuth: { updateUser: async () => ({}), revokeRefreshTokens: async () => {} } });
 }
 const fsOf = (db) => { fxOf(db); return stores.get(db); };

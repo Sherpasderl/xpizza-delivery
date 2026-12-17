@@ -45,6 +45,9 @@ async function checkBrand(db, brandId, { now = Date.now() } = {}) {
     if (isObj(rv) && rv.brand_id === brandId && node(rid).draft == null && node(rid).identity == null) findings.push({ code: 'orphan_reservation', rid });
   }
   for (const [opId, mp] of Object.entries(MAPS)) {   // EVERY mapping must resolve to a live draft / identity — an incomplete one (no rid) too (Codex r4 #2)
+    // B13 S5b: { retired: true } and nothing else is what a brand DELETE leaves of each of its op ids (so the creating op can never
+    // be replayed into a new brand) — the one mapping that resolves to nothing by design
+    if (isObj(mp) && mp.retired === true && Object.keys(mp).length === 1 && !isObj(brand)) continue;
     const rid = isObj(mp) && typeof mp.rid === 'string' ? mp.rid : null;
     if (rid === null || (node(rid).draft == null && node(rid).identity == null)) findings.push({ code: 'orphan_mapping', op_id: opId, rid });
   }

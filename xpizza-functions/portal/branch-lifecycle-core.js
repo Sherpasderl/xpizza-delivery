@@ -39,7 +39,7 @@ const isToken = (v) => (Number.isSafeInteger(v) && v >= 0) || (typeof v === 'str
 const STATUS = {
   forbidden_field: 403, not_authorized: 403,
   stale_branch: 409, name_taken: 409, op_conflict: 409, brand_busy: 409, not_a_draft: 409, not_a_branch: 409, legacy_branch: 409,
-  rename_cli_only: 409, not_ready: 409, brand_lists_draft: 409, brand_has_drafts: 409, identity_conflict: 409, rid_conflict: 409,
+  rename_cli_only: 409, not_ready: 409, brand_lists_draft: 409, brand_has_drafts: 409, brand_last_draft: 409, identity_conflict: 409, rid_conflict: 409,   // brand_last_draft (B13 S5b): the brand's one draft goes only with its brand (adminDeleteDraftBrand)
   rid_exhausted: 409, brand_not_found: 409, interrupted: 409, lease_lost: 409, draft_changed: 409, draft_conflict: 409,
   unavailable: 503, writes_disabled: 503, pricing_meta_not_live: 503,   // B5: the platform's activation gate — retryable, never a readiness code
 };
