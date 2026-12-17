@@ -603,7 +603,7 @@ function cardActivate(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Activar restaurante'));
   if (d.refusal) { const [t, s] = L.refusalCopy(d.refusal); c.append(refuseBox(t, s)); }
   c.append(el('p', 'rs-help', 'Elegí qué sucursales abren. Cada una tiene su propia lista; «Activar» se habilita cuando todas las elegidas están completas.'), ticks(data));
-  const ready = d.ready; let allOk = false; let help = 'Revisando la lista…';
+  const ready = d.ready; let allOk = false; let help = L.openSet([...d.ticked]).length ? 'Revisando la lista…' : '';   // nothing chosen: nothing is being checked
   if (ready) {
     const names = new Map(data.branches.map((b) => [b.rid, b.name])); const nameOf = (rid) => names.get(rid) || rid;
     let totalUnmet = 0; let worst = null;
@@ -612,7 +612,7 @@ function cardActivate(data) {
     if (ready.closing.length) { const cl = el('div', 'rs-closes'); cl.append(ic('info'), el('span', null, `${ready.closing.map((x) => nameOf(x.rid)).join(', ')} ${ready.closing.length === 1 ? 'queda cerrada' : 'quedan cerradas'}.`)); c.append(cl); }
     allOk = totalUnmet === 0;
     help = allOk ? `Todo listo en ${ready.open.map((r) => names.get(r) || r).join(' y ')}. Al activar, el restaurante aparece en la app y empieza a recibir pedidos.`
-      : `${L.missingText(worst[0])} en ${worst[1]}. Cuando estén, volvé acá: la lista se revisa de nuevo.`;
+      : `${L.missingText(worst[0])} en ${worst[1]}. Cuando ${worst[0] === 1 ? 'esté' : 'estén'}, volvé acá: la lista se revisa de nuevo.`;
   } else if (d.readyFailed) help = 'No pudimos revisar la lista. Volvé a intentar.';
   if (d.confirm === 'activate' && allOk) {
     const names = new Map(data.branches.map((b) => [b.rid, b.name]));

@@ -163,6 +163,7 @@ test('[S5a REAL] frames 9 → 12: the seven real items; «Activar» stays off wh
   const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
   const bad = () => [...P.host().querySelectorAll('.rs-ci:not(.rs-ok) .rs-l')].map((e) => e.firstChild.textContent);
   assert.deepEqual(bad(), ['Menú publicado y certificado', 'Integridad del menú', 'Configuración de plataforma al día', 'Equipo: dueño o gerente', 'Handheld emparejado']);
+  assert.ok(P.text().includes('Faltan 5 puntos en Centro. Cuando estén, volvé acá'));
   assert.equal(P.btn('Activar restaurante').disabled, true);
   assert.equal(tickOf(P, 'Centro').getAttribute('aria-pressed'), 'true', 'the first branch is always included');
   await w.a.acceptOwner(c.inviteId); await w.a.publishMenu(c.brandId, c.rid); await w.a.certify(c.brandId); await w.a.config(c.rid); const dev = await w.a.handheld(c.rid); await w.a.observe(c.brandId);
@@ -203,8 +204,11 @@ const reasons = (P) => [...P.host().querySelectorAll('.rs-ck s')].map((e) => e.t
 test('[S5a REAL] G6-e E2: an unfinished order on the branch that would close is the ONLY blocker — its reason shows in the preview and in not_ready, and «Activar» is off', async () => {
   const w = await activationWorld(); const { b, A, B } = await w.twoOff('Pizzería Del Valle'); await w.order('o1', B, 'scheduled');
   const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const help = () => P.host().querySelector('.rs-afoot .rs-help').textContent;
+  assert.deepEqual([P.n('adminGetReadiness').length, help(), P.btn('Activar restaurante').disabled], [0, '', true], 'nothing chosen: nothing is being checked, and the card does not say it is');
   tickOf(P, 'Centro').click(); await settle(60);
   assert.deepEqual(reasons(P), [NORTE], 'the preview names the branch and why');
+  assert.equal(help(), 'Falta 1 punto en Norte. Cuando esté, volvé acá: la lista se revisa de nuevo.');
   assert.equal(P.btn('Activar restaurante').disabled, true, 'never offered as ready');
   assert.ok(P.text().includes('Norte queda cerrada.') && !P.text().includes('Todo listo en Centro'), P.text());
   await w.order('o1', B, 'delivered'); await backIn(P, 'Pizzería Del Valle'); tickOf(P, 'Centro').click(); await settle(60);
