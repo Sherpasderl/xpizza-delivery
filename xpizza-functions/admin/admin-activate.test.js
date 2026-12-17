@@ -32,6 +32,8 @@ const RR = require('../branches/activation-readers');
 const D = require('../merchant/merchant-devices');
 const { resolveBrand } = require('../merchant/merchant-brand');
 const { handleOf } = require('../test/_formless-world');
+const { gated } = require('../test/_gated-db');
+const SEED = require('../seed_identity');
 
 let n = 0; const fails = [];
 let finished = false;
@@ -396,6 +398,54 @@ async function republish(w, brandId, rid) {
       assert.notStrictEqual(retry.error, 'not_ready', `🔴 ${L} (single-branch open): an altered target is not «no effect landed» — ${JSON.stringify(retry)}`);
       assert.deepStrictEqual([retry.ok, retry.error, identity(w, B).active], [false, 'stale_branch', true], `🔴 ${L} (single-branch open): the saved plan answers; the branch stays open — ${JSON.stringify(retry)}`);
     }
+    // the same, taken over by a reader-less resume (the owner's CLI): the re-ask path would answer `interrupted` there, the saved
+    // plan answers stale_branch (Codex #921: this is where the two paths differ for the single-branch open)
+    {
+      const w = await world({ routing: true });
+      const { b, B } = await twoOn(w);
+      assert.strictEqual((await S.setBranchActive(w.db, { rid: B, active: false, expectedVersion: identity(w, B).version, now: w.tick() })).ok, true);
+      const readers = RR.activationReaders(w.db, b, w.fs); const v = identity(w, B).version; const at = w.tick();
+      w.db.failAfter[`restaurants/${B}/identity`] = 1;
+      await quiet(() => assert.rejects(S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at, readers })));
+      assert.deepStrictEqual(await S.updateBranchProfile(w.db, { rid: B, patch: { prep_default_min: 35 }, expected: v + 1, now: w.tick() }).then((r) => r.ok), true, 'premise: a profile edit moves B on');
+      const r = await S.resumeBranchOp(w.db, { rid: B, now: at + S.LEASE_MS + MIN, callId: 'resume1' });
+      assert.deepStrictEqual([r, identity(w, B).active, identity(w, B).version, w.db.get(`brand_ops/${b}`)], [{ ok: false, error: 'stale_branch' }, true, v + 2, null], `🔴 ${L} (single-branch open, reader-less resume): the saved plan answers stale_branch, not interrupted — ${JSON.stringify(r)}`);
+    }
+  });
+
+  await cell('AA-SEED-LATE: an identity seed that lands late never overwrites — the version cannot go back, so «untouched» stays a proof', async (L) => {
+    // Codex #921: the seed starts while the branch does not exist yet, and its write lands after the branch was created, opened,
+    // closed by an activation that then died. The REAL seed body (seed_identity.js seedIdentities), held at its one database call.
+    const w = await world({ routing: true });
+    const c = await w.readyBrand(); const b = c.brandId; const A = c.rid; const B = 'taqueria_sol_norte';
+    assert.strictEqual(w.db.get(`restaurants/${B}/identity`), null, 'premise: the branch does not exist when the seed starts');
+    const g = gated(w.db);
+    const atWrite = g.pause((m) => m === 'set' || m === 'transaction', `restaurants/${B}/identity`);
+    const lines = [];
+    const seeding = SEED.seedIdentities(g.db, { [B]: { ...SEED.IDENTITIES.la_musa, version: 1 } }, (l) => lines.push(l));
+    await atWrite.reached;   // whatever it read before this point, it read «absent»
+    assert.strictEqual(await w.secondBranch(b), B, 'premise: the branch the seed names');
+    await w.readyBranch(B);
+    assert.strictEqual((await activate(w, b, [A, B])).status, 200);
+    assert.strictEqual((await deactivate(w, b)).status, 200);
+    assert.strictEqual((await S.setBranchActive(w.db, { rid: A, active: false, expectedVersion: identity(w, A).version, now: w.tick() })).ok, true);
+    const body = { brand_id: b, open: [A], expected_generation: w.gen(b) }; const at = w.tick(); const seen = identity(w, B).version;
+    w.db.failAfter[`restaurants/${B}/identity`] = 1;   // the activation closes B (its first write) and dies
+    const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
+    assert.deepStrictEqual([crashed.status, identity(w, B).active, identity(w, B).version], [503, false, seen + 1], 'premise: B closed by the op');
+    const closedB = JSON.stringify(identity(w, B));
+    atWrite.release();
+    const out = await seeding;
+    assert.deepStrictEqual([out, JSON.stringify(identity(w, B))], [{ [B]: 'skipped' }, closedB], `🔴 ${L}: the late seed writes nothing — the identity and its version are as the activation left them (${lines.join(' | ')})`);
+    assert.deepStrictEqual(await S.updateBranchProfile(w.db, { rid: B, patch: { prep_default_min: 35 }, expected: seen + 1, now: w.tick() }).then((r) => r.ok), true, 'the merchant edits the profile');
+    await w.observe(b, { state: 'violation', at: at + MIN });
+    await quiet(() => w.sweep(at + S.LEASE_MS));
+    const retry = await quiet(() => w.call('adminActivateBrand', body, at + S.LEASE_MS + MIN));
+    assert.deepStrictEqual([retry.status, retry.body.error, retry.body.rid, identity(w, B).active], [409, 'stale_branch', B, false], `🔴 ${L}: the retry follows its saved plan (stale_branch), never «no effect» — ${JSON.stringify(retry.body)}`);
+    // and on a rid with no identity the same body creates it, once
+    const w2 = await world({ routing: true });
+    assert.deepStrictEqual(await SEED.seedIdentities(w2.db, { seed_new: { ...SEED.IDENTITIES.la_musa, version: 1 } }), { seed_new: 'written' }, `🔴 ${L}: an absent identity is created`);
+    assert.deepStrictEqual([w2.db.get('restaurants/seed_new/identity/version'), await SEED.seedIdentities(w2.db, { seed_new: { ...SEED.IDENTITIES.la_musa, version: 1 } })], [1, { seed_new: 'skipped' }], `🔴 ${L}: and a second run skips it`);
   });
 
   await cell('AA-RESUME: a reader-less resume of a plan saved before admission ⇒ interrupted, nothing written, the op released; the retry asks again', async (L) => {

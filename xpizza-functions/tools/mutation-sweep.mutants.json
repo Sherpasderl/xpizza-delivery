@@ -60034,5 +60034,35 @@
   "kills_with": [
    "AA-RETRY-ALTERED: an altered target is not «no effect landed»"
   ]
+ },
+ {
+  "id": "b13s5a-41",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the single-branch open goes back to proving PRESENCE by version arithmetic (expected + 1): a reader-less resume after another writer's edit answers interrupted",
+  "file": "branches/branch-store.js",
+  "from": "      return isObj(cur) && cur.version === ev;\n    };\n    const untouchedNow",
+  "to": "      return !(isObj(cur) && cur.version === ev + 1);\n    };\n    const untouchedNow",
+  "kills_with": [
+   "AA-RETRY-ALTERED (single-branch open, reader-less resume): the saved plan answers stale_branch, not interrupted"
+  ]
+ },
+ {
+  "id": "b13s5a-42",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the identity seed goes back to a read followed by an unconditional set (a late seed overwrites an identity to version 1)",
+  "file": "seed_identity.js",
+  "from": "    const tx = await ref.transaction((cur) => (cur === null ? id : undefined));",
+  "to": "    const tx = { committed: !(await ref.once('value')).exists() }; if (tx.committed) await ref.set(id);",
+  "kills_with": [
+   "AA-SEED-LATE: the late seed writes nothing"
+  ]
  }
 ]

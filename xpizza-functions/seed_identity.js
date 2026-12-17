@@ -89,6 +89,29 @@ function assertIdentityShape(rid, id) {
   if (hoursErr.length) throw new Error(`${rid}: hours.${hoursErr[0]}`);
 }
 
+// THE SEED BODY. CREATE-ONLY, ATOMICALLY (G6 S5a, Codex #921): ONE transaction per identity that writes only when the node is
+// absent and otherwise aborts — never a read followed by a `set`. A seed that lands late (started before a branch existed, written
+// after it was created, activated, edited) can therefore never overwrite an identity or take its `version` back to 1: the branch
+// lifecycle (branches/branch-store.js) relies on identity.version never moving backwards.
+// → { [rid]: 'written' | 'skipped' }
+async function seedIdentities(db, identities, log = () => {}) {
+  // Validate every payload up front — refuse to write anything if any is malformed.
+  for (const [rid, id] of Object.entries(identities)) assertIdentityShape(rid, id);
+  const out = {};
+  for (const [rid, id] of Object.entries(identities)) {
+    const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config
+    const tx = await ref.transaction((cur) => (cur === null ? id : undefined));   // null-first safe: an existing node makes the server re-run us, and we abort
+    if (!tx.committed) {
+      out[rid] = 'skipped';
+      log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);
+      continue;
+    }
+    out[rid] = 'written';
+    log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);
+  }
+  return out;
+}
+
 async function main() {
   if (!XPIZZA_INSTANCE) throw new Error('ULTRAMSG_INSTANCE_ID not set — required for x_pizza whatsapp_instance');
 
@@ -100,25 +123,13 @@ async function main() {
   });
   const db = admin.database();
 
-  // Validate every payload up front — refuse to write anything if any is malformed.
-  for (const [rid, id] of Object.entries(IDENTITIES)) assertIdentityShape(rid, id);
-
-  for (const [rid, id] of Object.entries(IDENTITIES)) {
-    const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config
-    const snap = await ref.once('value');
-    if (snap.exists()) {
-      console.log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);
-      continue;
-    }
-    await ref.set(id);
-    console.log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);
-  }
+  await seedIdentities(db, IDENTITIES, console.log);
 
   console.log('[seed] done');
   process.exit(0);
 }
 
-module.exports = { assertIdentityShape, IDENTITIES };
+module.exports = { assertIdentityShape, IDENTITIES, seedIdentities };
 
 if (require.main === module) {
   main().catch((e) => {
