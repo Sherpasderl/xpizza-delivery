@@ -387,7 +387,7 @@ const SCENARIOS = [
     atWrite.release();
     const a = await A;
     const r = await checkBrand(db, 'rc_eleven_r', { now: LATER + 2 });
-    assert.deepStrictEqual([a, await (reader(db))(`restaurants/${rid}`), r.findings], [{ ok: false, error: 'lease_lost' }, { draft_seq: 1 }, []], 'RACE-R3-1R the stalled creator wrote a draft after its draft was deleted');
+    assert.deepStrictEqual([a, await (reader(db))(`restaurants/${rid}`), r.findings], [{ ok: false, error: 'lease_lost' }, { draft_seq: 1, handhelds: { _closed: true } }, []], 'RACE-R3-1R the stalled creator wrote a draft after its draft was deleted');
   }],
 
   ['r4 2: a stray mapping (no rid) left by an expired creator is reported by `check`', async (db) => {

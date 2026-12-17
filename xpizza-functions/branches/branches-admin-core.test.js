@@ -247,7 +247,7 @@ const run = async (db, op, id, opts = {}, apply = false) => {
     assert.strictEqual(r.code, 0, `CLI-DELETE-BRAND ${r.out}`);
     const claims = db.get('id_claims');
     assert.deepStrictEqual([db.get('brands/tb_sola'), db.get(`restaurants/${rid}`), db.get('brand_ops/tb_sola'), claims.tb_sola.retired, claims[rid].retired, db.get('brand_members/tb_sola/_closed'), db.get('public/brands/tb_sola/deleted')],
-      [null, { draft_seq: 1 }, null, true, true, true, true], 'CLI-DELETE-BRAND the brand is gone, its ids retired, its roster and listing are tombstones');
+      [null, { draft_seq: 1, handhelds: { _closed: true } }, null, true, true, true, true], 'CLI-DELETE-BRAND the brand is gone, its ids retired, its roster and listing are tombstones, its device registry shut');
     assert.strictEqual((await run(db, 'create-brand', 'tb_sola', o, true)).code, 1, 'CLI-DELETE-BRAND its id is never created again');
     // an interrupted delete: `resume` finishes it — only with the stores a delete needs
     db = await fresh(); fs = makeFs(); cli = full(db, fs);
