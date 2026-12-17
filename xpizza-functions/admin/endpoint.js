@@ -104,8 +104,7 @@ async function brandClosing(db, target) {
   const read = async (p) => (await db.ref(p).once('value')).val();
   let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;
   if (!brandId && typeof target.rid === 'string' && target.rid) {
-    const b = (await read(`restaurants/${target.rid}/identity/brand_id`)) || (await read(`restaurants/${target.rid}/draft/brand_id`));
-    brandId = typeof b === 'string' && b ? b : target.rid;   // a legacy singleton is its own brand
+    brandId = (await require('../branches/branch-store').brandOfRid(db, target.rid)) || target.rid;   // the store's one «brand of this branch»; a legacy singleton is its own brand
   }
   return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;
 }

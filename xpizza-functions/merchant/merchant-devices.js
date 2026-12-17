@@ -45,8 +45,8 @@ async function pairDevice(deps, auth, data) {
   // B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.
   let closing;
   try {
-    const b = (await db.ref(`restaurants/${rid}/identity/brand_id`).once('value')).val();
-    closing = (await db.ref(`brands/${typeof b === 'string' && b ? b : rid}/closing`).once('value')).val() != null;
+    const b = await deps.resolveBrand(db, rid);   // the handheld's one brand derivation (merchant-brand.js)
+    closing = (await db.ref(`brands/${b}/closing`).once('value')).val() != null;
   } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }
   if (closing) throw new HttpsError('failed-precondition', 'brand_closing');
   let base;
@@ -73,13 +73,13 @@ async function revokeDevice(deps, auth, data) {
   let row;
   try { row = (await db.ref(`restaurants/${rid}/handhelds/${uid}`).once('value')).val(); } catch (_) { throw new HttpsError('unavailable', 'registry unreadable'); }
   if (!isObj(row) || row.kind !== 'handheld') throw new HttpsError('not-found', 'no such handheld at this location');
-  await revokeRow({ db, adminAuth, now }, rid, uid, row, by);
+  await revokeRow({ db, adminAuth }, rid, uid, row, by, now());
   return { ok: true, uid };
 }
 // THE revocation of one registered handheld row, by whoever was authorized to do it (the manager above; the platform when a brand
 // that never opened is deleted — branches/brand-delete-effects.js). Steps in order, each idempotent.
-async function revokeRow({ db, adminAuth, now }, rid, uid, row, by) {
-  if (row.revoked !== true) await db.ref(`restaurants/${rid}/handhelds/${uid}`).update({ revoked: true, revoked_at: now(), revoked_by: by });
+async function revokeRow({ db, adminAuth }, rid, uid, row, by, at) {
+  if (row.revoked !== true) await db.ref(`restaurants/${rid}/handhelds/${uid}`).update({ revoked: true, revoked_at: at, revoked_by: by });
   await adminAuth.updateUser(uid, { disabled: true });
   await adminAuth.revokeRefreshTokens(uid);
 }

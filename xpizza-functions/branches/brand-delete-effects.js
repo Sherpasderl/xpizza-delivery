@@ -26,7 +26,7 @@ function effectsOf({ db, fs, adminAuth }) {
       const rows = (await db.ref(`restaurants/${rid}/handhelds`).once('value')).val();
       for (const [uid, row] of Object.entries(isObj(rows) ? rows : {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (!isObj(row) || row.kind !== 'handheld') continue;
-        await D.revokeRow({ db, adminAuth, now: () => at }, rid, uid, row, 'platform');
+        await D.revokeRow({ db, adminAuth }, rid, uid, row, 'platform', at);
       }
     },
     tombstoneProjection: (brandId, gen) => BS.tombstoneProjection(db, brandId, gen),
