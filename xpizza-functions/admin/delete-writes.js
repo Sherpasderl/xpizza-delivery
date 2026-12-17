@@ -108,7 +108,7 @@ async function present(ctx, { brandId, opId }) {
 
 const ENDPOINTS = {
   adminDeleteDraftBrand: { name: 'adminDeleteDraftBrand', kind: 'write', parse: parseDelete, core: deleteCore,
-    audit: { store: 'rtdb', fenceAbsent: true, markSettled: true, present, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
+    audit: { store: 'rtdb', fenceAbsent: true, markSettled: true, closingOk: true, present, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
       summary: ({ expectedGen }) => ({ fields: ['brand'], expected_version: expectedGen }) } },
 };
 

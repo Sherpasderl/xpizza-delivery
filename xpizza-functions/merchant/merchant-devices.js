@@ -42,6 +42,13 @@ async function pairDevice(deps, auth, data) {
   if (!rid || !label) throw new HttpsError('invalid-argument', 'bad rid/label');
   if (!(await pairingEnabled(db))) throw new HttpsError('failed-precondition', 'not_enabled');
   const by = await asManager(deps, auth, rid);
+  // B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.
+  let closing;
+  try {
+    const b = (await db.ref(`restaurants/${rid}/identity/brand_id`).once('value')).val();
+    closing = (await db.ref(`brands/${typeof b === 'string' && b ? b : rid}/closing`).once('value')).val() != null;
+  } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }
+  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');
   let base;
   try { base = V.vPrepBase((await db.ref(`restaurants/${rid}/identity/prep_default_min`).once('value')).val()); } catch (_) { throw new HttpsError('unavailable', 'identity unreadable'); }
   if (base === null) throw new HttpsError('failed-precondition', 'no_prep_base');

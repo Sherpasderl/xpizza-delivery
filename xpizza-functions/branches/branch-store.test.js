@@ -365,11 +365,15 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
     const db = (await seeded_base(fakeRtdb({ brands: { tb_brand: BRAND } })));
     const first = { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     await S.createBrandWithDraft(db, { brandId: 'tb_nueva', brandName: 'Nueva', input: first, opId: 'create_tb_nueva', callerUid: 'sherpa', now: NOW });
-    assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_nueva_centro', brandId: 'tb_nueva', now: NOW + 1 }), { ok: true });
-    for (const p of ['brands/tb_nueva', 'restaurants/tb_nueva_centro/draft', 'rid_reservations/tb_nueva_centro', 'branch_op_ids/tb_nueva', 'brand_ops/tb_nueva']) assert.strictEqual(db.get(p), null, `${p} removed (the never-opened brand is abandoned whole)`);
+    // B13 S5b: the draft delete never closes a brand; the brand goes through the brand delete alone
+    assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: 'tb_nueva_centro', brandId: 'tb_nueva', now: NOW + 1 }), { ok: false, error: 'brand_last_draft' });
+    assert.ok(db.get('brands/tb_nueva') && db.get('restaurants/tb_nueva_centro/draft') && db.get('brand_ops/tb_nueva') === null, 'brand_last_draft: nothing removed, the lock released');
+    assert.deepStrictEqual(await require('../test/_delete-brand').dropBrand(db, 'tb_nueva', { now: NOW + 2, clock: () => NOW + 2 }), { ok: true, brand_id: 'tb_nueva' });
+    for (const p of ['brands/tb_nueva', 'restaurants/tb_nueva_centro/draft', 'rid_reservations/tb_nueva_centro', 'brand_ops/tb_nueva']) assert.strictEqual(db.get(p), null, `${p} removed (the never-opened brand is removed whole)`);
+    assert.deepStrictEqual(db.get('branch_op_ids/tb_nueva'), { create_tb_nueva: { retired: true } }, 'its op-id mapping is retired');
     assert.deepStrictEqual(db.get('brands/tb_brand'), BRAND, 'other brands untouched');
   }
-  ok('createBrandWithDraft: one op seeds the brand OFF with its first branch listed (never an empty brand); crash → resume; idempotent; foreign op / existing brand refused; materialize already matching; abandoning its draft removes the never-opened brand whole');
+  ok('createBrandWithDraft: one op seeds the brand OFF with its first branch listed (never an empty brand); crash → resume; idempotent; foreign op / existing brand refused; materialize already matching; its only draft is never deleted alone (brand_last_draft); the brand delete removes the never-opened brand whole');
 
   console.log(`\nbranch-store: OK (${n})`);
 })().catch((e) => { console.error('branch-store FAILED:', e); process.exit(1); });

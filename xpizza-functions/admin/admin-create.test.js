@@ -232,13 +232,14 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
     assert.deepStrictEqual([a.status, a.body.brand_id, a.body.rid], [200, 'taqueria_sol', 'taqueria_sol_centro'], JSON.stringify(a.body));
     const rosterA = clone(w.db.get('brand_members/taqueria_sol')); const catalogA = await catalogOf(w.fs, 'taqueria_sol');
     assert.ok(rosterA && rosterA.owner_invite && catalogA.source, 'premise: A left a roster pointer and a catalog');
-    // the real draft delete (the path the merchant core and the CLI run): the brand goes with its only draft
-    const del = await S.deleteBranchDraft(w.db, { rid: a.body.rid, brandId: 'taqueria_sol', now: ++T, clock: () => T });
-    assert.deepStrictEqual(del, { ok: true }, JSON.stringify(del));
+    // the real brand delete (B13 S5b: the ONE way a brand goes — the store op the admin endpoint and the CLI run)
+    const del = await require('../test/_delete-brand').dropBrand(w.db, 'taqueria_sol', { now: ++T, clock: () => T, fs: w.fs });
+    assert.deepStrictEqual(del, { ok: true, brand_id: 'taqueria_sol' }, JSON.stringify(del));
     assert.strictEqual(w.db.get('brands/taqueria_sol'), null, 'premise: the brand is gone');
     const retired = w.db.get('id_claims/taqueria_sol');
     assert.deepStrictEqual([retired && retired.kind, retired && retired.brand_id, retired && retired.retired, retired && typeof retired.at, retired && 'op_id' in retired], ['brand', 'taqueria_sol', true, 'number', false], `🔴 AC-RETIRE: the brand id's claim is retired, owned by no op (${JSON.stringify(retired)})`);
-    assert.strictEqual(w.db.get('id_claims/taqueria_sol_centro'), null, 'the branch rid follows its existing rule: released with its draft');
+    const ridRet = w.db.get('id_claims/taqueria_sol_centro');
+    assert.deepStrictEqual([ridRet && ridRet.kind, ridRet && ridRet.retired, ridRet && 'op_id' in ridRet], ['location', true, false], `the rid of a deleted brand is retired too (B13 S5b): ${JSON.stringify(ridRet)}`);
     // nobody can claim a retired id: not a new op, not the op that held it
     for (const op of ['create-op-0001', 'op_new']) assert.deepStrictEqual(await CLAIMS.claimId(w.db, 'taqueria_sol', { kind: 'brand', brand_id: 'taqueria_sol', op_id: op }, { inc: 'x1', seeded: true }), { ok: false, error: 'id_taken' }, `🔴 AC-RETIRE: ${op} cannot claim the retired id`);
     assert.strictEqual(await CLAIMS.releaseClaim(w.db, 'taqueria_sol', { kind: 'brand', brand_id: 'taqueria_sol', op_id: 'create-op-0001', inc: 'x1' }), false, 'a release never removes a retired claim');
@@ -248,7 +249,8 @@ const footprint = (db) => clone({ brands: db.get('brands'), restaurants: db.get(
     assert.deepStrictEqual([b.status, b.body.brand_id], [200, 'taqueria_sol_2'], `🔴 AC-RETIRE: the same name gets a fresh id (${JSON.stringify(b.body)})`);
     assert.notStrictEqual(b.body.invite.invite_id, a.body.invite.invite_id, '🔴 AC-RETIRE: B has its own invite');
     assert.deepStrictEqual([w.db.get(`member_invites/${b.body.invite.invite_id}/email`), w.db.get(`member_invites/${b.body.invite.invite_id}/brandId`)], ['otro@taqueria.hn', 'taqueria_sol_2'], '🔴 AC-RETIRE: B\'s invite is for B\'s owner');
-    assert.deepStrictEqual(clone(w.db.get('brand_members/taqueria_sol')), rosterA, 'A\'s leftover roster node is untouched, and adopted by nobody');
+    const tomb = clone(w.db.get('brand_members/taqueria_sol'));
+    assert.deepStrictEqual([Object.keys(tomb).sort(), tomb._closed], [['_closed', 'closed_at'], true], `A's roster is its permanent tombstone, adopted by nobody: ${JSON.stringify(tomb)}`);
     assert.strictEqual((await catalogOf(w.fs, 'taqueria_sol_2')).source.state, 'bootstrap', 'B has its own empty catalog');
     // A's invitee can never become an owner of anything
     const deps = { db: w.db, now: () => T };

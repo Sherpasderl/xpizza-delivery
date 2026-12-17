@@ -640,7 +640,7 @@ async function republish(w, brandId, rid) {
 
   await cell('AA-KINDS: every admin write endpoint is classified exactly once — a change to the restaurant, or audit-only', async (L) => {
     const K = require('./change-kinds');
-    const writers = Object.values({ ...require('./owner-writes').ENDPOINTS, ...require('./branch-writes').ENDPOINTS, ...require('./config-writes').ENDPOINTS, ...require('./rename-writes').ENDPOINTS, ...require('./activation-writes').ENDPOINTS }).filter((e) => e.kind === 'write').map((e) => e.name).sort();
+    const writers = Object.values({ ...require('./owner-writes').ENDPOINTS, ...require('./branch-writes').ENDPOINTS, ...require('./config-writes').ENDPOINTS, ...require('./rename-writes').ENDPOINTS, ...require('./activation-writes').ENDPOINTS, ...require('./delete-writes').ENDPOINTS }).filter((e) => e.kind === 'write').map((e) => e.name).sort();
     const fn = readFileSync(join(__dirname, 'functions.js'), 'utf8');
     const exported = [...fn.matchAll(/^exports\.(admin[A-Za-z]+) = admin\(/gm)].map((m) => m[1]);
     for (const name of exported) assert.ok(writers.includes(name) || /Get|List|Preview/.test(name), `🔴 ${L}: ${name} is exported and not among the modules this cell reads`);
