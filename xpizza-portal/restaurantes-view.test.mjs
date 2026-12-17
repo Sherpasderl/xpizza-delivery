@@ -1250,14 +1250,16 @@ for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unre
 // the first and waits for a reload on the second; the kept work blocks that reload, so it must be on screen again to be finished
 const signOut = async (P) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(10);
   assert.deepEqual([P.reg().mounted, P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden')], [false, true, true], 'premise: the sign-out took the view and both entries'); };
-const onScreen = (P) => [P.reg().mounted, P.host().classList.contains('hidden'), P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden'), P.d.getElementById('navadmlabel').classList.contains('hidden')];
+const onScreen = (P) => [P.reg().mounted, P.host().classList.contains('hidden'), P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden'), P.d.getElementById('navadmlabel').classList.contains('hidden'),
+  P.d.getElementById('mnav').classList.contains('show'), ['navventas', 'mnventas'].map((id) => P.d.getElementById(id).classList.contains('hidden')).join()];   // the phone's bar; «Ventas» needs the owner proof of a fresh page
+const BACK = [true, false, false, false, false, true, 'true,true'];
 for (const [phase, how, from] of [['held', UNRESOLVED[2][1], 'the create'], ['held', UNRESOLVED[2][1], 'another page'], ['offline', UNRESOLVED[3][1], 'the create']]) test(`[S4 REAL] #918 P2 ${phase}, signed out from ${from}: the same admin signs in again ⇒ the unfinished create is on screen, same op_id, nothing sent — and «Reintentar» finishes it`, async () => {
   const { setup, fault } = how(gate()); const { w, srv, P } = await s4(setup); if (fault) srv.fault.adminCreateBrand = fault;
   await fillCreate(P); await sendCreate(P);
   assert.equal(P.state().create.phase, phase, 'premise: the phase'); const op = ops(P)[0]; const sent = ops(P).length;
   if (from === 'another page') await leaveView(P);
   await signOut(P); await P.signIn();
-  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
   assert.ok(P.text().includes(BOX[phase]) && P.btn('Reintentar'), 'on the unfinished create');
   assert.deepEqual([P.state().create.draft.opId, ops(P).length, P.mods.shell.canLeave()], [op, sent, false], 'same op_id, nothing sent, the reload still waits');
   P.btn('Reintentar').click(); await settle(160);
@@ -1270,7 +1272,7 @@ test('#918 P2: a rename in flight at the sign-out is recovered by the same admin
   srv.fault.adminRename = [() => G.wait()]; saveName(P); await settle(5);
   assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminRename').length;
   await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
-  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
   assert.deepEqual([P.state().rename && P.state().rename.phase !== 'sending', P.n('adminRename').length, P.reg().pending()], [true, sent, false], 'the read settled it');
 });
 test('#918 P2: a settings save in flight at the sign-out is recovered by the same admin\'s sign-in — nothing is sent twice, the reload is freed', async () => {
@@ -1281,7 +1283,7 @@ test('#918 P2: a settings save in flight at the sign-out is recovered by the sam
   srv.fault.adminSetConfigSection = [() => G.wait()]; byText(P, '.rs .btn', 'Guardar').click(); await settle(5);
   assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminSetConfigSection').length; assert.equal(sent, 1, 'premise: sent once');
   await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
-  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
   assert.deepEqual([P.state().config && P.state().config.phase !== 'sending', P.n('adminSetConfigSection').length, P.reg().pending()], [true, sent, false], 'the read settled it');
   assert.ok(P.text().includes('19 min de base'), 'what landed is shown');
 });

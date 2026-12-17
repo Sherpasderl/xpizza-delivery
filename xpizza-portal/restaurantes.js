@@ -1250,6 +1250,11 @@ window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return
 document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });
 // the SAME admin signed in again (Codex #918 P2): the sign-out hid the nav, and the shell's reload (its listener ran first) waits for the kept
 // work — so the work comes back on screen with its nav entries; mount() resumes it as it does when the admin returns from another page
-document.addEventListener('portal:signed-in', () => { if (keptWork()) { requestNavRefresh(); goto('restaurantes'); } });
+document.addEventListener('portal:signed-in', () => {
+  if (!keptWork()) return;
+  requestNavRefresh(); goto('restaurantes');
+  // the phone's bar: ventas.js took it away at the sign-out. «Ventas» stays off, as in the sidebar, until the reload proves the owner again
+  document.getElementById('mnventas').classList.add('hidden'); document.getElementById('mnav').classList.add('show');
+});
 
 export const _restaurantesState = S;   // test-only view of the state (never read by the page)
