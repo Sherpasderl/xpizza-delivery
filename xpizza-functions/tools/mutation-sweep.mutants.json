@@ -59923,7 +59923,7 @@
   ],
   "label": "a resume before the first effect skips the readiness evaluation",
   "file": "branches/branch-store.js",
-  "from": "    const resumedBeforeEffect = await beforeFirstEffect(plan, landed);",
+  "from": "    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await landed() : false);",
   "to": "    const resumedBeforeEffect = false;",
   "kills_with": [
    "AA-RETRY: the retry evaluates again"
@@ -59953,7 +59953,7 @@
   ],
   "label": "the single-branch open resumed before its first effect keeps its old plan",
   "file": "branches/branch-store.js",
-  "from": "    if (!plan || (await beforeFirstEffect(plan, landed))) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
+  "from": "    if (!plan || beforeFirstEffect(plan, landedNow)) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
   "to": "    if (!plan) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
   "kills_with": [
    "AA-E8-RETRY: the retry asks the facts again"
@@ -59983,7 +59983,7 @@
   ],
   "label": "an admitted plan counts as past the first effect (the admission checkpoint taken for an effect)",
   "file": "branches/branch-store.js",
-  "from": "isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && !(await landed())));",
+  "from": "isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && landedNow !== true));",
   "to": "isObj(plan) && plan.admit === 'pending';",
   "kills_with": [
    "AA-RETRY: admitted but no effect yet"

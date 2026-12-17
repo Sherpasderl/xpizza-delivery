@@ -177,9 +177,9 @@ async function fail(db, op, callId, error, extra = {}) {
 // on may have changed (a handheld revoked, a manager removed, a publication, an integrity observation — lock-free writers), so a
 // pass that RESUMES such a plan builds it again from the facts as they are now, and may end not_ready with nothing written
 // (Codex #912 P2-2). The admission it already holds is kept (admitOnce never admits a 'done' plan again). Once the first effect is
-// in, the op only moves forward on its saved plan. ONE definition, read by both steps. A plan with no admit field is not judged
-// here: admitOnce refuses it.
-const beforeFirstEffect = async (plan, landed) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && !(await landed())));
+// in, the op only moves forward on its saved plan. ONE definition, read by both steps (`landedNow` = the step's own read of its
+// target, asked only for an admitted plan). A plan with no admit field is not judged here: admitOnce refuses it.
+const beforeFirstEffect = (plan, landedNow) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && landedNow !== true));
 const admitOf = (plan) => (isObj(plan) && plan.admit === 'done' ? 'done' : 'pending');
 async function admitOnce(db, op, callId, clk) {
   const plan = op.plan;
@@ -829,7 +829,8 @@ const STEPS = {
       const cur = await val(db, `restaurants/${rid}/identity`);
       return isObj(cur) && isObj(plan.patch) && cur.version === plan.patch.version && cur.active === plan.patch.active;
     };
-    if (!plan || (await beforeFirstEffect(plan, landed))) {
+    const landedNow = isObj(plan) && plan.admit === 'done' ? await landed() : false;
+    if (!plan || beforeFirstEffect(plan, landedNow)) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again
       const identity = await val(db, `restaurants/${rid}/identity`);
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
@@ -898,7 +899,7 @@ const STEPS = {
       const seen = (plan.seen || {})[target.split('/')[1]];
       return isObj(cur) && cur.active === false && cur.version === seen + 1 && cur.active_changed_at === now;
     };
-    const resumedBeforeEffect = await beforeFirstEffect(plan, landed);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
+    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await landed() : false);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
     if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const io = ioOf(db, ctx.readers || {});
