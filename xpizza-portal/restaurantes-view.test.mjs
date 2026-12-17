@@ -1273,6 +1273,18 @@ test('#918 P2: a rename in flight at the sign-out is recovered by the same admin
   assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
   assert.deepEqual([P.state().rename && P.state().rename.phase !== 'sending', P.n('adminRename').length, P.reg().pending()], [true, sent, false], 'the read settled it');
 });
+test('#918 P2: a settings save in flight at the sign-out is recovered by the same admin\'s sign-in — nothing is sent twice, the reload is freed', async () => {
+  const srv = server(seedCfg); const G = gate(); const P = await page({ srv });
+  await P.signIn(); await P.open(); await openConfigOf(P);
+  [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
+  byText(P, '.rs .step button', '+').click(); await settle(2); P.host().querySelector('#cfg-next').click(); await settle(5);
+  srv.fault.adminSetConfigSection = [() => G.wait()]; byText(P, '.rs .btn', 'Guardar').click(); await settle(5);
+  assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminSetConfigSection').length; assert.equal(sent, 1, 'premise: sent once');
+  await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
+  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.deepEqual([P.state().config && P.state().config.phase !== 'sending', P.n('adminSetConfigSection').length, P.reg().pending()], [true, sent, false], 'the read settled it');
+  assert.ok(P.text().includes('19 min de base'), 'what landed is shown');
+});
 test('#918 P2: with nothing unfinished a later sign-in opens nothing by itself (the shell\'s own reload, as before)', async () => {
   const P = await page({ srv: server(seedThree) }); await P.signIn(); await P.open();
   await signOut(P); await P.signIn();
