@@ -60287,7 +60287,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "the op-id mapping"
+   "the consistency check finds nothing left over"
   ]
  },
  {
@@ -60407,7 +60407,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-REFUSED: a refused delete stays refused after the sweep"
+   "AD-REFUSED: one refused record"
   ]
  },
  {
