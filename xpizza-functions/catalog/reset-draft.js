@@ -82,6 +82,7 @@ async function resetDraftToLiveCore({ db, authorize, readActiveVersionId, previe
   let snap;
   try { snap = await ref.get(); } catch (e) { return reply(503, { error: 'store_unavailable', retryable: true }); }
   if (!snap || !snap.exists) return reply(409, { error: 'source_missing' });
+  if (((snap.data && snap.data()) || {}).state === 'closed') return reply(409, { error: 'catalog_closed' });   // B13 S5b: a deleted brand's catalog — never written again
   /* B5 (PLAN r6 §2; r7 addendum A2) — the pricing pair's model and the weekend-policy statement are server-owned source fields a
      merchant cannot re-add. A live version that carries them gives them back above (the model from its record, the statement from
      its structure). A live version that PREDATES them must not wipe what is stored — the restaurant's next publication is the one

@@ -59,6 +59,7 @@ function adminEndpoint(spec) {
     if (!isObj(p) || p.ok !== true) return reply(400, { error: 'bad_request', ...(isObj(p) && typeof p.field === 'string' ? { field: p.field } : {}) });
     const now = deps.now || (() => Date.now());
     const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims), ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),
+      ...(deps.adminAuth ? { adminAuth: deps.adminAuth } : {}),   // B13 S5b: the Auth admin a brand delete revokes devices through
       ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)
     let key = null; let row = null; let missing = false;
     if (write) {

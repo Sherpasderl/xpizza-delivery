@@ -54,6 +54,30 @@ function validateBootstrapSource(source, brandId) {
   if (!isStatement(st.weekend_policy)) fail('structure.weekend_policy must be exactly the authored statement');
 }
 
+// B13 S5b — CLOSING THE CATALOG OF A BRAND THAT IS BEING DELETED. ONE transaction reads the active pointer, the source and the
+// parent marker and decides, at that instant, the one fact about this brand that is not under its lifecycle lock:
+//   a pointer exists            ⇒ 'published': a menu was published — NOTHING is written (the delete answers not_a_draft)
+//   otherwise                   ⇒ 'closed': the source becomes the CLOSED MARKER { restaurant_id, state: 'closed', closed_at }
+//                                 (created when the catalog never existed), and the parent marker document is removed
+// The marker is permanent. Every writer of this document refuses it on the read it already makes: the publication's flip
+// (catalog-publish.js, inside its own transaction — so a publication either committed before this one, and we refuse, or meets the
+// marker and writes nothing), the draft save and the draft reset; and createBrandCatalog finds a source and creates nothing — so a
+// create that stopped before its catalog step can never build a catalog under a retired id. The parent marker is what the catalog
+// listings enumerate (the integrity monitor): without it the closed catalog is no longer listed.
+const CLOSED = 'closed';
+const isClosedSource = (data) => isObj(data) && data.state === CLOSED;
+async function closeBrandCatalog(fs, brandId, at) {
+  if (!isBrandId(brandId) || !Number.isFinite(at)) throw new Error('brand-catalog: a brand id and a time are required');
+  const [parentRef, sourceRef, pointerRef] = [parentRefOf(fs, brandId), sourceRefOf(fs, brandId), require('./catalog-firestore').activePointerRef(fs, brandId)];
+  return fs.runTransaction(async (tx) => {
+    const [pointer, src, parent] = [await tx.get(pointerRef), await tx.get(sourceRef), await tx.get(parentRef)];   // every read first
+    if (pointer.exists) return 'published';
+    if (!(src.exists && isClosedSource(src.data()))) tx.set(sourceRef, { restaurant_id: brandId, state: CLOSED, closed_at: at });
+    if (parent.exists) tx.delete(parentRef);
+    return CLOSED;
+  });
+}
+
 async function createBrandCatalog(fs, brandId) {
   if (arguments.length !== 2) throw new Error('brand-catalog: takes exactly (fs, brandId) — the pricing pair is not a parameter');
   if (!isBrandId(brandId)) throw new Error('brand-catalog: bad brand id');
@@ -69,4 +93,4 @@ async function createBrandCatalog(fs, brandId) {
   });
 }
 
-module.exports = { createBrandCatalog, validateBootstrapSource, bootstrapSource, parentRefOf, BOOTSTRAP };
+module.exports = { closeBrandCatalog, isClosedSource, CLOSED, createBrandCatalog, validateBootstrapSource, bootstrapSource, parentRefOf, BOOTSTRAP };

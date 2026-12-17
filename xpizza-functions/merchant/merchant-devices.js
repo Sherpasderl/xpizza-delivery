@@ -66,10 +66,15 @@ async function revokeDevice(deps, auth, data) {
   let row;
   try { row = (await db.ref(`restaurants/${rid}/handhelds/${uid}`).once('value')).val(); } catch (_) { throw new HttpsError('unavailable', 'registry unreadable'); }
   if (!isObj(row) || row.kind !== 'handheld') throw new HttpsError('not-found', 'no such handheld at this location');
+  await revokeRow({ db, adminAuth, now }, rid, uid, row, by);
+  return { ok: true, uid };
+}
+// THE revocation of one registered handheld row, by whoever was authorized to do it (the manager above; the platform when a brand
+// that never opened is deleted — branches/brand-delete-effects.js). Steps in order, each idempotent.
+async function revokeRow({ db, adminAuth, now }, rid, uid, row, by) {
   if (row.revoked !== true) await db.ref(`restaurants/${rid}/handhelds/${uid}`).update({ revoked: true, revoked_at: now(), revoked_by: by });
   await adminAuth.updateUser(uid, { disabled: true });
   await adminAuth.revokeRefreshTokens(uid);
-  return { ok: true, uid };
 }
 
 async function heartbeat(deps, auth, data) {
@@ -105,4 +110,4 @@ async function myLocations(deps, auth, _data) {
   return out.sort((a, z) => (a.brand_id < z.brand_id ? -1 : a.brand_id > z.brand_id ? 1 : a.rid < z.rid ? -1 : a.rid > z.rid ? 1 : 0));
 }
 
-module.exports = { pairDevice, revokeDevice, heartbeat, myLocations };
+module.exports = { revokeRow, pairDevice, revokeDevice, heartbeat, myLocations };

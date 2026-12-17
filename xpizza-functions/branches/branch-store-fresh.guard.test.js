@@ -13,13 +13,13 @@ const assert = require('assert');
 const { readFileSync } = require('fs');
 const { join } = require('path');
 
-const WRITES = [/\btxn\(db,/, /\bremoveOwned\(db,/, /\bremoveIfSame\(db,/, /\bCLAIMS\.claimId\(/, /\bCLAIMS\.releaseClaim\(/, /\bCLAIMS\.retireClaim\(/, /\.transaction\(/, /\.set\(/, /\.update\(/, /\.remove\(/, /\.push\(\)/];
+const WRITES = [/\btxn\(db,/, /\bremoveOwned\(db,/, /\bremoveIfSame\(db,/, /\bCLAIMS\.claimId\(/, /\bCLAIMS\.releaseClaim\(/, /\bCLAIMS\.retireClaim\(/, /\.transaction\(/, /\.set\(/, /\.update\(/, /\.remove\(/, /\.push\(\)/, /\bfx\.(closeCatalog|closeRoster|settleRoster|revokeDevices|tombstoneProjection|removeConfig)\(/];   // fx.* (B13 S5b): delete_brand's effects outside this store — writes like any other
 const FRESH = /^\s*if \(!\(await (fresh\(db, op, callId, clk(, [^()]*(\{[^()]*\})?[^()]*)?\)|guard\(\))\)\) return\b/;
 const GUARD_DEF = 'const guard = () => fresh(db, op, callId, clk);';
 // every awaited callee inside STEPS — the lock's own fenced transactions, readers, the writers above, and the steps' closures
-const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'READY.branchFacts', 'READY.evaluateReadiness', 'liveOrders', 'renamed'];
+const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'READY.branchFacts', 'READY.evaluateReadiness', 'liveOrders', 'renamed', 'anyOrders', 'fx.catalogPublished'];
 const LOCK = ['fresh', 'guard', 'fail', 'finish'];
-const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref'];
+const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref', 'fx.closeCatalog', 'fx.closeRoster', 'fx.settleRoster', 'fx.revokeDevices', 'fx.tombstoneProjection', 'fx.removeConfig'];
 const CLOSURES = ['claim', 'undoCreate', 'refuse', 'untouched'];   // untouched (G6 S5a, Codex #914 / #920): each activation step's READ of its own first target — defined inside STEPS, so its body is under this scan
 // B5: the pricing admission (admitOnce, defined above STEPS) is the one helper a step awaits that writes outside STEPS; its own
 // body is held to the same rule below (ADMIT-ONCE-FRESH), so naming it here hides nothing

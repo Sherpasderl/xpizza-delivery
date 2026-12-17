@@ -17,11 +17,12 @@ const BRANCH = require('./branch-writes');
 const RENAME = require('./rename-writes');
 const OWNER = require('./owner-writes');
 const ACTIVATION = require('./activation-writes');
+const DELETE = require('./delete-writes');
 const PREVIEW = require('./preview-messages');
 const AUDIT = require('./audit');
 const { getSherpaSettingsCore } = require('../portal/sherpa-settings-core');
 
-const deps = () => ({ db: getDatabase(), fs: getFirestore(), verifyIdToken: (t) => getAuth().verifyIdToken(t), now: () => Date.now() });
+const deps = () => ({ db: getDatabase(), fs: getFirestore(), adminAuth: getAuth(), verifyIdToken: (t) => getAuth().verifyIdToken(t), now: () => Date.now() });
 
 function handler(name, core) {
   return async (req, res) => {
@@ -56,6 +57,8 @@ exports.adminPreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages);
 exports.adminGetReadiness = admin(ACTIVATION.ENDPOINTS.adminGetReadiness);
 exports.adminActivateBrand = admin(ACTIVATION.ENDPOINTS.adminActivateBrand);
 exports.adminDeactivateBrand = admin(ACTIVATION.ENDPOINTS.adminDeactivateBrand);
+// B13 S5b: delete a restaurant that never opened (ids retired, name freed)
+exports.adminDeleteDraftBrand = admin(DELETE.ENDPOINTS.adminDeleteDraftBrand);
 // the audit sweep: closes attempts older than two minutes that their own process did not (committed from the proof, else void +
 // refused) and prunes proofs 24 h after their record. Two indexed, limited queries per run; an empty outbox costs two empty reads.
 exports.sweepAdminAudit = onSchedule({ schedule: 'every 5 minutes', region: 'us-central1', timeoutSeconds: 120, memory: '256MiB', maxInstances: 1 }, async () => {
