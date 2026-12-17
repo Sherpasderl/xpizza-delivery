@@ -1169,10 +1169,6 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
-  "seed_identity.js|main|once|restaurants/{}/identity": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "sequencing/cancel-promotion.js|findSurvivor|once|orders/{}/status": {
    "count": 1,
    "disposition": "GATED-LISTEN"
@@ -2734,9 +2730,6 @@
   ],
   "rewards-reserve.js|sweepStaleReservations": [
    "index.js|exports.reconcilePayments > rewards-reserve.js|sweepStaleReservations"
-  ],
-  "seed_identity.js|main": [
-   "seed_identity.js|(top) > seed_identity.js|main"
   ],
   "sequencing/cancel-promotion.js|findSurvivor": [
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore > cancel-order-core.js|cleanupTasksAndDriver > sequencing/cancel-promotion.js|cleanupWithPromotion > sequencing/cancel-promotion.js|findSurvivor",

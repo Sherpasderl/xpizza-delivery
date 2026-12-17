@@ -897,6 +897,24 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "seed_identity.js",
+  "now": "// THE SEED BODY. CREATE-ONLY, ATOMICALLY (G6 S5a, Codex #921): ONE transaction per identity that writes only when the node is\n// absent and otherwise aborts — never a read followed by a `set`. A seed that lands late (started before a branch existed, written\n// after it was created, activated, edited) can therefore never overwrite an identity or take its `version` back to 1: the branch\n// lifecycle (branches/branch-store.js) relies on identity.version never moving backwards.\n// → { [rid]: 'written' | 'skipped' }\nasync function seedIdentities(db, identities, log = () => {}) {\n  // Validate every payload up front — refuse to write anything if any is malformed.\n  for (const [rid, id] of Object.entries(identities)) assertIdentityShape(rid, id);\n  const out = {};\n  for (const [rid, id] of Object.entries(identities)) {\n    const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config\n    const tx = await ref.transaction((cur) => (cur === null ? id : undefined));   // null-first safe: an existing node makes the server re-run us, and we abort\n    if (!tx.committed) {\n      out[rid] = 'skipped';\n      log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);\n      continue;\n    }\n    out[rid] = 'written';\n    log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);\n  }\n  return out;\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "seed_identity.js",
+  "now": "await seedIdentities(db, IDENTITIES, console.log);",
+  "was": "// Validate every payload up front — refuse to write anything if any is malformed.\n  for (const [rid, id] of Object.entries(IDENTITIES)) assertIdentityShape(rid, id);\n\n  for (const [rid, id] of Object.entries(IDENTITIES)) {\n    const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config\n    const snap = await ref.once('value');\n    if (snap.exists()) {\n      console.log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);\n      continue;\n    }\n    await ref.set(id);\n    console.log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);\n  }",
+  "times": 1
+ },
+ {
+  "file": "seed_identity.js",
+  "now": ", seedIdentities",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "test/_b12-baseline-capture.js",
   "now": "// B12b: every state STATES the sections switch (the shipped constant is ON since B12b; the baseline's first two and last states\n  // were captured with it off, and stay comparable only while they say so)\n  ['base', { sections: false }],\n  ['choice-edit', { choiceEdit: true, sections: fals",
   "was": "['base', {}],\n  ['choice-edit', { choiceEdit: tru",
@@ -1180,6 +1198,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "ED-GET\"\n  },\n  \"sequenci",
+  "was": "ED-GET\"\n  },\n  \"seed_identity.js|main|once|restaurants/{}/identity\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"sequenci",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": ",\n   \"admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/invites.js|val\",\n   \"admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|val\"",
   "was": "",
   "times": 1
@@ -1192,14 +1216,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "ActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin",
-  "was": "GetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "ResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.admin",
-  "was": "",
+  "now": "ActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminResendOwnerInvit",
+  "was": "GetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminRenam",
   "times": 1
  },
  {
@@ -1216,14 +1234,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "ownerInviteOf > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|getBrandCore > admin/brand-reads.js|",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-writes.js|val\"\n  ],\n  \"admin/",
-  "was": "",
+  "now": "ownerInviteOf > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val\"\n  ],\n  \"admin/owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-write",
+  "was": "val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-read",
   "times": 1
  },
  {
@@ -1276,14 +1288,14 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"",
-  "was": "",
+  "now": "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|createOrderApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity\",\n   \"index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader",
+  "was": "index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|createOrderApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity\",\n   \"index.js|readMenu > catalog/public-menu.js|defaultIsActive",
   "times": 1
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": ",\n   \"portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\"",
-  "was": "",
+  "now": "ations\"\n  ],\n  \"sequenci",
+  "was": "ations\"\n  ],\n  \"seed_identity.js|main\": [\n   \"seed_identity.js|(top) > seed_identity.js|main\"\n  ],\n  \"sequenci",
   "times": 1
  },
  {
@@ -1293,7 +1305,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/hours-tripwire.allow.json","tools/hours-tripwire.baseline.json","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","seed_identity.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/hours-tripwire.allow.json","tools/hours-tripwire.baseline.json","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);
