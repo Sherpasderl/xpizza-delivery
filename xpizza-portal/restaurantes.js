@@ -418,6 +418,7 @@ async function submitCreate(isRetry) {
 // → 'sent' | 'failed' | 'changed' | null (the page is gone)
 async function sendAndMark(brandId, invite, email, g) {
   let res; try { res = await call('adminGetBrand', g, { body: { brand_id: brandId } }); } catch (_) { return null; }
+  if (!g.alive()) return null;   // left or signed out during the read: an obsolete page never mails (Codex #924); every later call asserts it itself
   const k = L.classify(res); const now = k.kind === 'committed' ? L.parseDetail(k.body) : null;
   if (now && (!L.canResend(now.ownerInvite) || now.ownerInvite.invite_rev !== invite.inviteRev)) return 'changed';
   let sent = false;

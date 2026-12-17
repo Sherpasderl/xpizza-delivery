@@ -1531,6 +1531,26 @@ test('[S5a REAL] #923 P2-2: the invite cannot be read before mailing ⇒ not mai
   assert.ok(P.text().includes(OK_BOX)); assert.deepEqual([globalThis.__mail.length, inv().sent.ok, P.n('adminMarkOwnerInviteSent').map((c) => c.body)], [0, false, [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: false }]]);
 });
 
+test('[S5a REAL] #924 P2: the create is left while the invite is read before mailing ⇒ the return mails once and the old page never mails', async () => {
+  const { w, P } = await s4(); const G = gate(); const real = w.call;
+  w.call = async (fn, b, t) => { const r = await real(fn, b, t); if (fn === 'adminGetBrand') { w.call = real; await G.wait(); } return r; };   // the ANSWER is late: it was read at revision 1
+  await fillCreate(P); await sendCreate(P); assert.equal(globalThis.__mail.length, 0, 'premise: held at the read');
+  await leaveView(P); await P.open(); await settle(160); assert.equal(globalThis.__mail.length, 1, 'premise: the return finished the create');
+  G.open(); await settle(60); assert.equal(globalThis.__mail.length, 1, 'an obsolete page never mails');
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body.ok), [true]);
+});
+
+test('[S5a REAL] #924 P2: signed out, or left, while the invite is read before mailing ⇒ nothing is mailed nor marked — correction and plain resend', async () => {
+  for (const [what, leave] of [['correction', signOut], ['resend', signOut], ['resend', leaveView]]) {
+    const { srv, P, inv } = await invited(); const G = gate();
+    if (what === 'correction') { await toCorrect(P); await typeMail(P, NEW_EMAIL); }
+    srv.fault.adminGetBrand = [() => G.wait()]; P.btn(what === 'correction' ? 'Enviar invitación' : 'Reenviar invitación').click(); await settle(60);
+    assert.deepEqual([inv().seq, globalThis.__mail.length], [3, 0], 'premise: written, held at the read');
+    await leave(P); G.open(); await settle(60);
+    assert.deepEqual([globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length], [0, 0], `an obsolete ${what} never mails`);
+  }
+});
+
 test('[S5a REAL] #923 P2-2 class: a create whose answer was lost, then ANOTHER admin corrected the owner ⇒ the replay never mails their link to the old address', async () => {
   const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', () => other(w, 1, 'otra@ejemplo.test')];
   await fillCreate(P); await sendCreate(P);

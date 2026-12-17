@@ -63450,7 +63450,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#rowsMap#items#0",
-   "line": 493,
+   "line": 494,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63460,19 +63460,6 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderDetail#status#0",
-   "line": 507,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/restaurantes.js#renderDetail#status#1",
    "line": 508,
    "kind": "member",
    "facts": [
@@ -63485,8 +63472,21 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/restaurantes.js#renderDetail#status#1",
+   "line": 509,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/restaurantes.js#cardOwner#status#0",
-   "line": 559,
+   "line": 560,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63499,7 +63499,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#cardActivate>anon#items#0",
-   "line": 700,
+   "line": 701,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63509,7 +63509,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#pfootDelete#status#0",
-   "line": 787,
+   "line": 788,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63522,7 +63522,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#0",
-   "line": 850,
+   "line": 851,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63535,7 +63535,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#1",
-   "line": 850,
+   "line": 851,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63548,7 +63548,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#2",
-   "line": 850,
+   "line": 851,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63561,7 +63561,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#3",
-   "line": 850,
+   "line": 851,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63574,7 +63574,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#4",
-   "line": 850,
+   "line": 851,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63587,7 +63587,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderConfig#items#0",
-   "line": 1069,
+   "line": 1070,
    "kind": "member",
    "facts": [
     "ITEMS"
