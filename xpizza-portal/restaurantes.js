@@ -17,7 +17,7 @@
 //   • The portal never computes readiness: it renders the server's checklist and the server re-checks at «Activar».
 //   • «Nombre», «Configuración de plataforma», «Ubicación», «Agregar sucursal» and «Equipos» open G6-b / G6-c / G6-f screens that land
 //     in the next commits (each its own Codex round); until then those entries are drawn and inert (the whole area is dark).
-import { registerView } from './shell.js';
+import { registerView, goto, requestNavRefresh } from './shell.js';
 import { token } from './auth.js';
 import { adminRaw } from './api.js';
 import { sendInviteLink } from './invite-mail.js';
@@ -1208,6 +1208,9 @@ async function saveInit() {
   if (g.alive() && S.config === c) { c.phase = null; render(); }
 }
 
+// work kept while the view is unmounted: it holds every reload, so it must always be reachable
+function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'); }
+
 // ── registration (FIRST in the 'Sherpa' group: boot.js imports this before envio.js) ─────────────────────────────────────────
 registerView({
   id: 'restaurantes',
@@ -1238,12 +1241,15 @@ registerView({
   },
   canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
     && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending'),
-  pending: () => unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'),
+  pending: keptWork,
 });
 
 // closing or reloading the tab (the browser's back included): the browser's own prompt, only while a create is unresolved
 window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return; e.preventDefault(); e.returnValue = ''; });
 // another account signed in: nothing of the previous admin's stays, and its unresolved create never holds the new one's reload
 document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });
+// the SAME admin signed in again (Codex #918 P2): the sign-out hid the nav, and the shell's reload (its listener ran first) waits for the kept
+// work — so the work comes back on screen with its nav entries; mount() resumes it as it does when the admin returns from another page
+document.addEventListener('portal:signed-in', () => { if (keptWork()) { requestNavRefresh(); goto('restaurantes'); } });
 
 export const _restaurantesState = S;   // test-only view of the state (never read by the page)

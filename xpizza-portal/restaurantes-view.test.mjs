@@ -1246,6 +1246,38 @@ for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unre
   assert.equal(globalThis.__mail.length, 1); assert.equal(globalThis.__mail[0].inviteId, w.db.get('brand_members/pizzeria_nueva/owner_invite/current'), 'the owner has the invite');
   assert.deepEqual([P.state().page, P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], ['detail', true, false, true, false], 'a definitive answer releases everything');
 });
+// Codex #918 P2: boot.js's REAL sequence — portal:auth null (sign-out), then portal:auth uid + portal:signed-in. The shell hides the nav on
+// the first and waits for a reload on the second; the kept work blocks that reload, so it must be on screen again to be finished
+const signOut = async (P) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(10);
+  assert.deepEqual([P.reg().mounted, P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden')], [false, true, true], 'premise: the sign-out took the view and both entries'); };
+const onScreen = (P) => [P.reg().mounted, P.host().classList.contains('hidden'), P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden'), P.d.getElementById('navadmlabel').classList.contains('hidden')];
+for (const [phase, how, from] of [['held', UNRESOLVED[2][1], 'the create'], ['held', UNRESOLVED[2][1], 'another page'], ['offline', UNRESOLVED[3][1], 'the create']]) test(`[S4 REAL] #918 P2 ${phase}, signed out from ${from}: the same admin signs in again ⇒ the unfinished create is on screen, same op_id, nothing sent — and «Reintentar» finishes it`, async () => {
+  const { setup, fault } = how(gate()); const { w, srv, P } = await s4(setup); if (fault) srv.fault.adminCreateBrand = fault;
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, phase, 'premise: the phase'); const op = ops(P)[0]; const sent = ops(P).length;
+  if (from === 'another page') await leaveView(P);
+  await signOut(P); await P.signIn();
+  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.ok(P.text().includes(BOX[phase]) && P.btn('Reintentar'), 'on the unfinished create');
+  assert.deepEqual([P.state().create.draft.opId, ops(P).length, P.mods.shell.canLeave()], [op, sent, false], 'same op_id, nothing sent, the reload still waits');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([new Set(ops(P)).size, brandsIn(w), globalThis.__mail.length], [1, ['pizzeria_nueva'], 1], 'one request, one restaurant, one invite');
+  assert.equal(P.mods.shell.canLeave(), true, 'finished: the waiting reload is free');
+});
+test('#918 P2: a rename in flight at the sign-out is recovered by the same admin\'s sign-in — nothing is sent twice, the reload is freed', async () => {
+  const srv = server(seedThree); const G = gate(); const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P); await renameToReview(P, 'Pizzería Del Valle SPS');
+  srv.fault.adminRename = [() => G.wait()]; saveName(P); await settle(5);
+  assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminRename').length;
+  await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
+  assert.deepEqual(onScreen(P), [true, false, false, false, false], 'the view and both nav entries are back');
+  assert.deepEqual([P.state().rename && P.state().rename.phase !== 'sending', P.n('adminRename').length, P.reg().pending()], [true, sent, false], 'the read settled it');
+});
+test('#918 P2: with nothing unfinished a later sign-in opens nothing by itself (the shell\'s own reload, as before)', async () => {
+  const P = await page({ srv: server(seedThree) }); await P.signIn(); await P.open();
+  await signOut(P); await P.signIn();
+  assert.deepEqual([P.reg().mounted, P.reg().nav.classList.contains('hidden')], [false, true]);
+});
 test('[S4 REAL] #917 P2: an unresolved create belongs to its admin — the same one finds it after signing in again; another account never sees it and is never held by it', async () => {
   const { P } = await s4((w) => w.failCatalog(3));
   await fillCreate(P); await sendCreate(P);
@@ -1253,7 +1285,8 @@ test('[S4 REAL] #917 P2: an unresolved create belongs to its admin — the same 
   const auth = async (uid) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid } })); await settle(10); };
   await auth(null); await auth('uAdmin');
   assert.deepEqual([P.state().create && P.state().create.draft.opId, P.reg().pending()], [op, true], 'the same admin');
-  await auth(null); await auth('uOther');
+  await auth(null); await auth('uOther'); P.d.dispatchEvent(new P.w.CustomEvent('portal:signed-in')); await settle(40);
+  assert.equal(P.reg().mounted, false, 'nothing of the previous admin opens');
   assert.equal(P.state().create, null); assert.equal(JSON.stringify(P.state()).includes(OWNER_EMAIL), false, 'no personal data crosses accounts');
   assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [false, true, false], 'the next account\'s reload is free');
 });
