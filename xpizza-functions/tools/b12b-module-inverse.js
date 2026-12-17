@@ -58,6 +58,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "access/roster.js",
+  "now": "if (isClosed(cur)) return { code: 'brand_closing' };   // B13 S5b: a deleted brand's roster — no op ever applies again\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "access/roster.js",
   "now": "const platformOp = PLATFORM_OPS.includes(op.type);\n  if (actor.kind !== 'owner' && actor.kind !== 'cli' && actor.kind !== 'platform') return { code: 'forbidden' };\n  if ((actor.kind === 'platform') !== platformOp) return { code: 'forbidden' };   // the platform actor runs the owner-invite ops, and ONLY they run for it",
   "was": "if (actor.kind !== 'owner' && actor.kind !== 'cli') return { code: 'forbidden' };",
   "times": 1
@@ -82,8 +88,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "access/roster.js",
-  "now": "owner' || op.type === 'grant_owner_by_invite'",
-  "was": "owner'",
+  "now": "// B13 S5b (plan r2 §2) — THE PERMANENT TOMBSTONE of a deleted brand's roster. ONE transaction replaces the whole node by\n//   { _closed: true, closed_at, pending? }\n// owners, managers, permissions, profiles, the invite pointers and the applied markers all go in that write, and from then on every\n// roster op refuses `brand_closing` (applyOp, first line) — a grant or a registration that was validated earlier and arrives late\n// finds the tombstone, never an empty node it could rebuild. It is never removed: the brand id is retired, nothing needs the key again.\n// `pending` = what the SAME transaction read and the caller still has to clean outside this node (the discovery index of every\n// member, every invite the roster named): kept on the tombstone until settleClosedRoster has done it, so a crash in between resumes\n// from the node itself. Readers of the forward grants (owners/{uid}, managers/{rid}/{uid}) find none: no access, no listing.\nconst isClosed = (cur) => isObj(cur) && cur._closed === true;\nfunction pendingOf(brandId, cur) {\n  const r = isObj(cur) ? cur : {};\n  const index = {}; const invites = {};\n  for (const uid of Object.keys(isObj(r.owners) ? r.owners : {})) index[`member_of/${uid}/brands/${brandId}`] = true;\n  for (const [rid, m] of Object.entries(isObj(r.managers) ? r.managers : {})) for (const uid of Object.keys(isObj(m) ? m : {})) index[`member_of/${uid}/locations/${rid}`] = true;\n  for (const id of Object.values(isObj(r.invites_current) ? r.invites_current : {})) if (typeof id === 'string' && INVITE_ID_RE.test(id)) invites[id] = true;\n  if (isObj(r.owner_invite) && typeof r.owner_invite.current === 'string' && INVITE_ID_RE.test(r.owner_invite.current)) invites[r.owner_invite.current] = true;\n  const index_paths = Object.keys(index).sort();\n  return { ...(index_paths.length ? { index_paths } : {}), ...(Object.keys(invites).length ? { invites } : {}) };\n}\n// → the tombstone as it stands (with what is still pending)\nasync function closeRoster(db, brandId, at) {\n  const r = await db.ref(`brand_members/${brandId}`).transaction((cur) => {\n    if (isClosed(cur)) return undefined;\n    const pending = pendingOf(brandId, cur);\n    return { _closed: true, closed_at: at, ...(Object.keys(pending).length ? { pending } : {}) };\n  });\n  const node = r.snapshot.val();\n  if (!isClosed(node)) throw new Error('roster: the tombstone did not commit');\n  return node;\n}\n// the cleanup the tombstone still names: the members' discovery index, the invites (an open one is cancelled; its acceptance could\n// not grant anyway), then `pending` is dropped. Idempotent; each write is its own.\nasync function settleClosedRoster(db, brandId) {\n  const node = (await db.ref(`brand_members/${brandId}`).once('value')).val();\n  if (!isClosed(node)) throw new Error('roster: not closed');\n  const pending = isObj(node.pending) ? node.pending : {};\n  // one removal per index entry (each idempotent: a resumed delete repeats them)\n  for (const p of (Array.isArray(pending.index_paths) ? pending.index_paths : [])) if (typeof p === 'string' && p.startsWith('member_of/')) await db.ref(p).remove();\n  for (const id of Object.keys(isObj(pending.invites) ? pending.invites : {})) {\n    await db.ref(`member_invites/${id}/state`).transaction((cur) => (cur === 'open' ? 'cancelled' : (cur === null ? null : undefined)));\n  }\n  await db.ref(`brand_members/${brandId}`).transaction((cur) => { if (!isClosed(cur) || cur.pending === undefined) return cur === null ? null : undefined; const next = { ...cur }; delete next.pending; return next; });\n  return true;\n}\n\nfunction indexUpdate(brandId, op, touched) {\n  const u = {}; const id = op.uid;\n  if (op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'grant_owner_by_invite",
+  "was": "function indexUpdate(brandId, op, touched) {\n  const u = {}; const id = op.uid;\n  if (op.type === 'bootstrap_owner' || op.type === 'transfer_owner",
   "times": 1
  },
  {
@@ -100,8 +106,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "access/roster.js",
-  "now": "PLATFORM_OPS, ",
-  "was": "",
+  "now": "isClosed, closeRoster, settleClosedRoster, mutateRoster, applyOp, validateTarget, indexUpdate, isProfile, OPS, CALLABLE_OPS, CLI_ONLY_OPS, INVITE_OPS, PLATFORM",
+  "was": "mutateRoster, applyOp, validateTarget, indexUpdate, isProfile, OPS, CALLABLE_OPS, CLI_ONLY_OPS, INVITE",
   "times": 1
  },
  {
@@ -220,32 +226,44 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/endpoint.js",
-  "now": ", ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),\n      ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)",
-  "was": " };",
+  "now": ", ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),\n      ...(deps.adminAuth ? { adminAuth: deps.adminAuth } : {}),   // B13 S5b: the Auth admin a brand delete revokes devices through\n      ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)\n    let key = null; let row = null; let missing = false; let closing = false;\n    if (write) {\n      try {\n        if (spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }\n        if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;\n        else if (au.closingOk !== true && (await brandClosing(deps.db, await au.target(ctx, p.args)))) closing = true;\n        else {\n        key = (deps.newAuditKey || AUDIT.newKey)();\n        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}), ...(au.markSettled === true ? { markSettled",
+  "was": " };\n    let key = null; let row = null; let missing = false;\n    if (write) {\n      try {\n        if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;\n        else {\n        key = (deps.newAuditKey || AUDIT.newKey)();\n        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent",
   "times": 1
  },
  {
   "file": "admin/endpoint.js",
-  "now": "spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }\n        if (",
+  "now": "  if (closing) return reply(409, { error: 'brand_closing' });   // B13 S5b: the brand is being deleted — nothing attempted\n    ",
   "was": "",
   "times": 1
  },
  {
   "file": "admin/endpoint.js",
-  "now": ", ...(au.markSettled === true ? { markSettled: true } : {})",
+  "now": "B13 S5b (delta Q-B) — ONE check for every Sherpa-admin WRITE that does not run under the brand's lifecycle lock (config init /\n// section / publish, and the rest alike): the brand its audit target names carries `closing` while its delete is in flight ⇒ the\n// write is refused before anything is attempted. The lifecycle writes are serialized by the lock the delete holds; the delete's own\n// endpoint opts out (`closingOk`: its retry must reach its own op). `target` = { brand_id? , rid? } (ids only).\nasync function brandClosing(db, target) {\n  if (!isObj(target)) return false;\n  const read = async (p) => (await db.ref(p).once('value')).val();\n  let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;\n  if (!brandId && typeof target.rid === 'string' && target.rid) {\n    const b = (await read(`restaurants/${target.rid}/identity/brand_id`)) || (await read(`restaurants/${target.rid}/draft/brand_id`));\n    brandId = typeof b === 'string' && b ? b : target.rid;   // a legacy singleton is its own brand\n  }\n  return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;\n}\n\n// ",
   "was": "",
   "times": 1
  },
  {
   "file": "admin/functions.js",
-  "now": "OWNER = require('./owner-writes');\nconst ACTIVATION = require('./activation-writes');\nconst ",
+  "now": "OWNER = require('./owner-writes');\nconst ACTIVATION = require('./activation-writes');\nconst DELETE = require('./delete-writes');\nconst ",
   "was": "",
   "times": 1
  },
  {
   "file": "admin/functions.js",
-  "now": "CreateBrand = admin(OWNER.ENDPOINTS.adminCreateBrand);   // G6 S4: a new brand + its owner invite\nexports.adminResendOwnerInvite = admin(OWNER.ENDPOINTS.adminResendOwnerInvite);\nexports.adminMarkOwnerInviteSent = admin(OWNER.ENDPOINTS.adminMarkOwnerInviteSent);\nexports.adminPreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages);\n// G6 S5a: the readiness preview and the brand's activation / deactivation (ONE evaluator: branches/readiness.js)\nexports.adminGetReadiness = admin(ACTIVATION.ENDPOINTS.adminGetReadiness);\nexports.adminActivateBrand = admin(ACTIVATION.ENDPOINTS.adminActivateBrand);\nexports.adminDeactivateBrand = admin(ACTIVATION.ENDPOINTS.adminDeactivateBrand",
+  "now": "adminAuth: getAuth(), ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "admin/functions.js",
+  "now": "CreateBrand = admin(OWNER.ENDPOINTS.adminCreateBrand);   // G6 S4: a new brand + its owner invite\nexports.adminResendOwnerInvite = admin(OWNER.ENDPOINTS.adminResendOwnerInvite);\nexports.adminMarkOwnerInviteSent = admin(OWNER.ENDPOINTS.adminMarkOwnerInviteSent);\nexports.adminPreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages);\n// G6 S5a: the readiness preview and the brand's activation / deactivation (ONE evaluator: branches/readiness.js)\nexports.adminGetReadiness = admin(ACTIVATION.ENDPOINTS.adminGetReadiness);\nexports.adminActivateBrand = admin(ACTIVATION.ENDPOINTS.adminActivateBrand);\nexports.adminDeactivateBrand = admin(ACTIVATION.ENDPOINTS.adminDeactivateBrand);\n// B13 S5b: delete a restaurant that never opened (ids retired, name freed)\nexports.adminDeleteDraftBrand = admin(DELETE.ENDPOINTS.adminDeleteDraftBrand",
   "was": "PreviewMessages = admin(PREVIEW.ENDPOINTS.adminPreviewMessages",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-check.js",
+  "now": "// B13 S5b: { retired: true } and nothing else is what a brand DELETE leaves of each of its op ids (so the creating op can never\n    // be replayed into a new brand) — the one mapping that resolves to nothing by design\n    if (isObj(mp) && mp.retired === true && Object.keys(mp).length === 1 && !isObj(brand)) continue;\n    ",
+  "was": "",
   "times": 1
  },
  {
@@ -256,13 +274,37 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branch-store.js",
-  "now": " && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),\n  deactivate_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))",
-  "was": "),\n  deactivate_brand: (i) => i == null || isObj(i",
+  "now": "// ANY order of a rid, whatever its status (B13 S5b: a brand with an order is never deleted)\nasync function anyOrders(db, rid) {\n  const all = (await db.ref('orders').orderByChild('restaurant_id').equalTo(rid).once('value')).val();\n  return isObj(all) && Object.keys(all).length > 0;\n}\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": " && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),\n  deactivate_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),\n  delete_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0)) && (i.op_id == null || (typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id)))),   // B13 S5b",
+  "was": "),\n  deactivate_brand: (i) => i == null || isObj(i),",
   "times": 1
  },
  {
   "file": "branches/branch-store.js",
   "now": "// THE FIRST EFFECT of an admitted op (activate, activate_brand) = its first BUSINESS write: on a branch identity or on the brand\n// record. The saved plan and the admission checkpoint (plan.admit 'done', written BEFORE that write — admitOnce) are the op's own\n// bookkeeping, never an effect (Codex #914).\n// «BEFORE THE FIRST EFFECT» IS PROVED BY ABSENCE, NEVER BY PRESENCE (Codex #920): the first target is UNTOUCHED — its counter still\n// reads what the plan saw (identity.version; the brand's projection_gen; the membership still `staged`). Our own first write always\n// moves that counter and no writer ever moves one back (every identity write keeps or increments version, no path deletes or\n// rebuilds an identity; projection_gen and the memberships are written only by ops under this lock), so «equal» ⇒ our write is\n// certainly not in, whatever a lock-free writer did (a profile edit bumps the version: that reads as ALTERED, not as «our write»).\n// Each step reads its own target (`untouched`), inside the step, at the moment it decides.\n//   untouched ⇒ the facts the plan was built on may have changed (a handheld revoked, a manager removed, a publication, an\n//               integrity observation): a pass that RESUMES such a plan builds it again from the facts as they are now, and may\n//               end not_ready with nothing written (Codex #912). The admission it already holds is kept (never admitted twice).\n//   altered   ⇒ never the re-ask: the op follows its saved plan, whose own transactions recognise this op's write or answer\n//               stale_branch / stale_brand — exactly the path it had before this rule.\n// ONE definition, read by both steps. A plan with no admit field is not judged here: admitOnce refuses it.\nconst beforeFirstEffect = (plan, untouchedNow) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && untouchedNow === true));\nconst admitOf = (plan) => (isObj(plan) && plan.admit === 'done' ? 'done' : 'pending');\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "// B13 S5b (plan r2 §1): the ids of a DELETED brand are retired — its op-id mappings read { retired: true } and its claim is\n    // retired. A replay of one of its creates, or any create aimed at its id, is refused here, before anything is written.\n    if ((isObj(m0) && m0.retired === true) || CLAIMS.isRetired(await val(db, CLAIMS.claimPath(brandId)))) return fail(db, op, callId, 'id_retired');\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "// B13 S5b (plan r1 §3, delta §3.1): a draft delete NEVER closes a brand. `lone` is the case that used to close it (the\n      // never-opened OFF brand's one listed draft): every refusal that stood before it stands unchanged, in its order, and where the\n      // close used to start the answer is brand_last_draft, for every caller (the portal's E10, the CLI) — the brand itself goes\n      // through delete_brand alone. (`plan.closing` further down stays only so a plan an earlier revision saved mid-way still\n      // resumes — rule 27; no new plan carries it.)\n      const lone = onlyStaged(brand, rid) && isObj(brand.activation) && brand.activation.state === 'off';\n      const closing = false;\n      // a draft its brand LISTS goes only together with that listing (Codex r3 #3): the never-opened single-staged OFF brand is\n      // removed whole; any other listing (an ON brand, or other locations) would be left dangling → refused\n      if (!lone && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');\n      if (lone",
+  "was": "const closing = onlyStaged(brand, rid) && isObj(brand.activation) && brand.activation.state === 'off';\n      // a draft its brand LISTS goes only together with that listing (Codex r3 #3): the never-opened single-staged OFF brand is\n      // removed whole; any other listing (an ON brand, or other locations) would be left dangling → refused\n      if (!closing && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');\n      if (closing",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": "  return fail(db, op, callId, 'brand_last_draft');\n      ",
   "was": "",
   "times": 1
  },
@@ -316,38 +358,62 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branch-store.js",
+  "now": "\n  // ── Sherpa admin: DELETE A BRAND THAT NEVER OPENED (B13 S5b; plan r1 §3, r2 §1 §2 §6, r3 §2; delta + advisor 12-17), under the brand lock ──\n  // The ONE way a brand goes (delete_draft no longer closes one). inputs { expected_gen?, op_id? }. What lives outside this module —\n  // the catalog (Firestore), the roster, the devices' Auth users, the public listing, the config source — is reached through\n  // ctx.fx (branches/brand-delete-effects.js): each effect is idempotent and, like every write here, runs right after fresh().\n  //   start      EVERY refusal the lock freezes, decided before anything is written: no brand, a stale generation, ever activated\n  //              (or on), a legacy brand, a member location, an open branch, ANY order of one of its rids, a rid that is not this\n  //              brand's — and a first, advisory look at the catalog (a published menu ⇒ not_a_draft).\n  //   planned    brands/{b}.closing = { op_id, at } (CAS on the generation): the shared admin path and pairing refuse a closing brand.\n  //   closing    THE DECISION — ONE catalog transaction: a menu was published ⇒ `closing` is undone, not_a_draft, nothing else was\n  //              touched; otherwise the catalog is closed for good. From here nothing can refuse: the op only moves forward.\n  //   catalog    the roster's permanent tombstone (one transaction), then its cleanup (the members' index, the invites).\n  //   roster     the devices of every rid revoked; the public listing's tombstone, verified.\n  //   projection per rid: the config source, then restaurants/{rid} reduced to its draft count (+ 1: a stalled creator of a draft\n  //              there is refused by it), the reservation; the integrity node; every op-id mapping rewritten { retired: true } and\n  //              the create receipt marked superseded (a replay of the create answers id_retired).\n  //   cleaned    the brand record, only while it still carries THIS op's `closing` — the name is free from this write.\n  //   brand_removed  the rids' claims and the brand's claim RETIRED (never released: no later brand or branch lands on them), then\n  //              the delete's own receipt result.\n  // A resume with no effects (a caller that cannot reach the other stores) writes nothing and leaves the op where it is.\n  async delete_brand(db, op, callId, clk, ctx = {}) {\n    const brandId = op.brand_id; const at = op.at; const fx = ctx.fx;\n    const expectedGen = op.inputs && Number.isSafeInteger(op.inputs.expected_gen) ? op.inputs.expected_gen : null;\n    const opId = op.inputs && typeof op.inputs.op_id === 'string' ? op.inputs.op_id : null;\n    if (!isObj(fx)) return { ok: false, error: 'interrupted' };\n    if (!(await fresh(db, op, callId, clk))) return LOST;\n    let plan = op.plan;\n    if (!plan) {\n      const brand = await val(db, `brands/${brandId}`);\n      if (!isObj(brand)) return fail(db, op, callId, 'brand_not_found');\n      if (expectedGen !== null && (brand.projection_gen || 0) !== expectedGen) return fail(db, op, callId, 'stale');\n      const state = isObj(brand.activation) ? brand.activation.state : null;\n      if (brand.ever_activated === true || state === 'on') return fail(db, op, callId, 'ever_activated');\n      const locs = isObj(brand.locations) ? brand.locations : {};\n      if (state !== 'off' || Object.values(locs).some((s) => s !== 'staged')) return fail(db, op, callId, 'not_a_draft');\n      const maps = keyedMap(await val(db, `branch_op_ids/${brandId}`));\n      const all = new Set(Object.keys(locs));\n      for (const m of Object.values(maps)) if (isObj(m) && typeof m.rid === 'string') all.add(m.rid);\n      const rids = {};\n      for (const rid of [...all].sort()) {\n        const node = await val(db, `restaurants/${rid}`);\n        const [d, idn] = [isObj(node) ? node.draft : null, isObj(node) ? node.identity : null];\n        if ((d != null && !(isObj(d) && d.brand_id === brandId)) || (idn != null && !(isObj(idn) && idn.brand_id === brandId))) return fail(db, op, callId, 'membership_conflict');\n        if ((isObj(idn) && idn.active === true) || (await anyOrders(db, rid))) return fail(db, op, callId, 'not_a_draft');\n        const [claim, res] = [await val(db, CLAIMS.claimPath(rid)), await val(db, `rid_reservations/${rid}`)];\n        rids[rid] = { seen: true,\n          ...(isObj(claim) && claim.kind === 'location' && claim.brand_id === brandId && !CLAIMS.isRetired(claim) ? { claim } : {}),\n          ...(isObj(res) && res.brand_id === brandId ? { res } : {}) };\n      }\n      if (await fx.catalogPublished(brandId)) return fail(db, op, callId, 'not_a_draft');\n      const bc = await val(db, CLAIMS.claimPath(brandId));\n      plan = { gen: brand.projection_gen || 0, brand_hash: hashOf(brand), rids, maps: Object.keys(maps).sort(),\n        ...(isObj(bc) && bc.kind === 'brand' && bc.brand_id === brandId && !CLAIMS.isRetired(bc) ? { brand_claim: bc } : {}) };\n      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;\n    }\n    const mine = (cur) => isObj(cur) && isObj(cur.closing) && cur.closing.op_id === op.op_id;\n    const ridList = Object.keys(isObj(plan.rids) ? plan.rids : {}).sort();\n    if (op.step === 'planned') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {\n        if (!isObj(cur)) return stop('brand_not_found');\n        if (mine(cur)) return undefined;   // this op's own earlier write\n        if (hashOf(cur) !== plan.brand_hash) return stop('brand_changed');   // changed by ANY writer since it was observed (its generation included): kept, nothing deleted\n        const next = { ...cur, closing: { op_id: op.op_id, at }, projection_gen: plan.gen + 1 };\n        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');\n      });\n      if (b.stop) return fail(db, op, callId, b.stop);\n      if (!(await fresh(db, op, callId, clk, 'closing'))) return LOST;\n    }\n    if (op.step === 'closing') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const decided = await fx.closeCatalog(brandId, at);\n      if (decided !== 'closed') {\n        // a menu was published before the catalog could be closed: the ONLY thing this op wrote is its `closing` flag — undone here\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await txn(db, `brands/${brandId}`, (cur) => { if (!mine(cur)) return undefined; const next = { ...cur, projection_gen: (cur.projection_gen || 0) + 1 }; delete next.closing; return next; });\n        return fail(db, op, callId, 'not_a_draft');\n      }\n      if (!(await fresh(db, op, callId, clk, 'catalog'))) return LOST;\n    }\n    if (op.step === 'catalog') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await fx.closeRoster(brandId, at);\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await fx.settleRoster(brandId);\n      if (!(await fresh(db, op, callId, clk, 'roster'))) return LOST;\n    }\n    if (op.step === 'roster') {\n      for (const rid of ridList) {\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await fx.revokeDevices(rid, at);\n      }\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const stands = await fx.tombstoneProjection(brandId, plan.gen + 2);\n      if (stands !== true) return { ok: false, error: 'projection_unverified' };   // the op stays for a resume: the brand is not removed before its listing is\n      if (!(await fresh(db, op, callId, clk, 'projection'))) return LOST;\n    }\n    if (op.step === 'projection') {\n      for (const rid of ridList) {\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await fx.removeConfig(rid);\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await txn(db, `restaurants/${rid}`, (cur) => (isObj(cur) && Object.keys(cur).some((k) => k !== 'draft_seq') ? { draft_seq: (cur.draft_seq || 0) + 1 } : undefined));\n        if (!plan.rids[rid].res) continue;\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await removeIfSame(db, `rid_reservations/${rid}`, plan.rids[rid].res);\n      }\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await removeOwned(db, `catalog_integrity/${brandId}`, () => true);\n      for (const k of Array.isArray(plan.maps) ? plan.maps : []) {\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await txn(db, `branch_op_ids/${brandId}/${k}`, (cur) => (cur == null || (isObj(cur) && cur.retired === true && Object.keys(cur).length === 1) ? undefined : { retired: true }));\n        if (!(await fresh(db, op, callId, clk))) return LOST;\n        await txn(db, `admin_ops/${k}`, (cur) => (isObj(cur) && cur.kind === 'create_brand' && cur.brand_id === brandId && cur.superseded_by_delete !== true ? { ...cur, superseded_by_delete: true } : undefined));\n      }\n      if (!(await fresh(db, op, callId, clk, 'cleaned'))) return LOST;\n    }\n    if (op.step === 'cleaned') {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? undefined : (mine(cur) ? null : stop('brand_changed'))));\n      if (b.stop) return { ok: false, error: b.stop };   // never expected (the record is this op's since `closing`): the op stays for a person\n      if (!(await fresh(db, op, callId, clk, 'brand_removed'))) return LOST;\n    }\n    for (const [id, held] of [...ridList.map((rid) => [rid, plan.rids[rid].claim]), [brandId, plan.brand_claim]]) {\n      if (!held) continue;\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await CLAIMS.retireClaim(db, id, held, at);\n    }\n    const result = { ok: true, brand_id: brandId };\n    if (opId) {\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await txn(db, `admin_ops/${opId}`, (cur) => (isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined && cur.refused === undefined ? { ...cur, result } : undefined));\n    }\n    return (await finish(db, op, callId)) ? result : LOST;\n  },\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
+  "now": ", fx }) {\n  const b = brandId || (rid ? await brandOfRid(db, rid) : null);\n  if (!b) return { ok: false, error: 'no_op' };\n  return runOp(db, b, { kind: null, inputs: null }, callId, now, clock, { live: false, ...(isObj(fx) ? { fx } : {}) });   // fx (B13 S5b): what a delete_brand resume needs",
+  "was": " }) {\n  const b = brandId || (rid ? await brandOfRid(db, rid) : null);\n  if (!b) return { ok: false, error: 'no_op' };\n  return runOp(db, b, { kind: null, inputs: null }, callId, now, clock, { live: false });",
+  "times": 1
+ },
+ {
+  "file": "branches/branch-store.js",
   "now": "// G6 S5a: gathered by the ONE evaluator (branches/readiness.js branchFacts); this is its legacy shape, for planSetActive\nconst ioOf = (db, readers) => ({ val: (p) => val(db, p), liveOrders: (rid) => liveOrders(db, rid), unrevoked, readers });\nconst legacyFacts = (f) => ({ membership: f.membership, brandState: f.brandState, handheldSeen: f.handheldSeen, teamCount: f.teamCount, menuPublished: f.catalog.published });\nasync function readinessFacts(db, rid, brandId, brand, devices, readers) {\n  return legacyFacts(await READY.branchFacts(ioOf(db, readers), { rid, brandId, brand, keys: ['team', 'handheld', 'catalog'], devices }))",
   "was": "async function readinessFacts(db, rid, brandId, brand, devices, readers) {\n  const teamCount = typeof readers.teamCount === 'function' ? await readers.teamCount(rid) : 0;\n  const menuPublished = typeof readers.menuPublished === 'function' ? (await readers.menuPublished(brandId)) === true : (await val(db, `menus/${brandId}`)) != null;\n  return {\n    membership: isObj(brand) && isObj(brand.locations) ? brand.locations[rid] : undefined,\n    brandState: isObj(brand) && isObj(brand.activation) ? brand.activation.state : undefined,\n    handheldSeen: devices.some((h) => Number.isFinite(h.last_seen)), teamCount, menuPublished,\n  }",
   "times": 1
  },
  {
   "file": "branches/branch-store.js",
-  "now": "G6 S5a. readinessPreview = the evaluator's answer, nothing written, no lock (adminGetReadiness; the CLI's dry run).\n// activationTarget = the node an activation attempt's audit row must name: the plan's first write of an op already in flight (a\n// retry joins it), else what the evaluator would choose now — the first open branch outside `open`, or the brand record.\nconst readinessPreview = (db, { brandId, open, now, readers = {} }) => READY.evaluateReadiness(ioOf(db, readers), { brandId, open, now });\nasync function activationTarget(db, brandId, open) {\n  const op = await val(db, lockPath(brandId));\n  if (isObj(op) && op.kind === 'activate_brand' && isObj(op.plan) && typeof op.plan.first === 'string') return op.plan.first;\n  const brand = await val(db, `brands/${brandId}`);\n  const locs = isObj(brand) && isObj(brand.locations) ? brand.locations : {};\n  for (const rid of Object.keys(locs).filter((x) => (locs[x] === 'staged' || locs[x] === 'member') && !(Array.isArray(open) && open.includes(x))).sort()) {\n    if ((await val(db, `restaurants/${rid}/identity/active`)) === true) return `restaurants/${rid}/identity`;\n  }\n  return `brands/${brandId}`;\n}\n\n// `proof` + `proofTarget` = a Sherpa-admin call's audit participant and the node its row names (admin/activation-writes.js); the CLI passes none\nasync function activateBrand(db, { brandId, open = [], expectedGen, now, readers = {}, checkOnly = false, callId = newCallId('activate'), clock, proof, proofTarget }) {\n  if (checkOnly) {   // the CLI's dry run: every check, no write, no lock\n    const r = await readinessPreview(db, { brandId, open, now, readers });\n    if (!r.ok) return { ok: false, error: r.error, ...(r.extra || {}) };\n    return r.ready ? { ok: true, ready: open, closes: r.closes } : { ok: false, error: 'not_ready', branches: r.branches, closing: r.closing };\n  }\n  const inputs = { open, ...(Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}) };\n  return runOp(db, brandId, { kind: 'activate_brand', inputs, at: now }, callId, now, clock, { live: true, readers, proof, proofTarget });\n}\n\nasync function deactivateBrand(db, { brandId, expectedGen, now, callId = newCallId('deactivate'), clock, proof }) {\n  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}, at: now }, callId, now, clock, { live: true, proof",
+  "now": "G6 S5a. readinessPreview = the evaluator's answer, nothing written, no lock (adminGetReadiness; the CLI's dry run).\n// activationTarget = the node an activation attempt's audit row must name: the plan's first write of an op already in flight (a\n// retry joins it), else what the evaluator would choose now — the first open branch outside `open`, or the brand record.\nconst readinessPreview = (db, { brandId, open, now, readers = {} }) => READY.evaluateReadiness(ioOf(db, readers), { brandId, open, now });\nasync function activationTarget(db, brandId, open) {\n  const op = await val(db, lockPath(brandId));\n  if (isObj(op) && op.kind === 'activate_brand' && isObj(op.plan) && typeof op.plan.first === 'string') return op.plan.first;\n  const brand = await val(db, `brands/${brandId}`);\n  const locs = isObj(brand) && isObj(brand.locations) ? brand.locations : {};\n  for (const rid of Object.keys(locs).filter((x) => (locs[x] === 'staged' || locs[x] === 'member') && !(Array.isArray(open) && open.includes(x))).sort()) {\n    if ((await val(db, `restaurants/${rid}/identity/active`)) === true) return `restaurants/${rid}/identity`;\n  }\n  return `brands/${brandId}`;\n}\n\n// `proof` + `proofTarget` = a Sherpa-admin call's audit participant and the node its row names (admin/activation-writes.js); the CLI passes none\nasync function activateBrand(db, { brandId, open = [], expectedGen, now, readers = {}, checkOnly = false, callId = newCallId('activate'), clock, proof, proofTarget }) {\n  if (checkOnly) {   // the CLI's dry run: every check, no write, no lock\n    const r = await readinessPreview(db, { brandId, open, now, readers });\n    if (!r.ok) return { ok: false, error: r.error, ...(r.extra || {}) };\n    return r.ready ? { ok: true, ready: open, closes: r.closes } : { ok: false, error: 'not_ready', branches: r.branches, closing: r.closing };\n  }\n  const inputs = { open, ...(Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}) };\n  return runOp(db, brandId, { kind: 'activate_brand', inputs, at: now }, callId, now, clock, { live: true, readers, proof, proofTarget });\n}\n\n// B13 S5b — delete a brand that never opened. `fx` = the effects outside this store (branches/brand-delete-effects.js effectsOf);\n// `opId` = the admin endpoint's receipt (admin/delete-writes.js), absent for the owner CLI.\nasync function deleteBrand(db, { brandId, expectedGen, opId, now, callId = newCallId('delete'), clock, fx }) {\n  if (!isObj(fx)) throw new Error('branch-store: deleteBrand needs its effects');\n  const inputs = { ...(Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}), ...(typeof opId === 'string' ? { op_id: opId } : {}) };\n  return runOp(db, brandId, { kind: 'delete_brand', inputs, at: now }, callId, now, clock, { live: true, fx });\n}\n\nasync function deactivateBrand(db, { brandId, expectedGen, now, callId = newCallId('deactivate'), clock, proof }) {\n  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}, at: now }, callId, now, clock, { live: true, proof",
   "was": "readiness for every branch being opened (an already-active one needs none); the observed identity versions are the CAS basis\nasync function activationReadiness(db, brandId, open, now, readers) {\n  const brand = await val(db, `brands/${brandId}`);\n  if (!isObj(brand)) return { ok: false, error: 'brand_not_found' };\n  if (isObj(brand.activation) && brand.activation.state === 'legacy') return { ok: false, error: 'legacy_cutover_is_o3' };\n  const locs = isObj(brand.locations) ? brand.locations : {};\n  const bad = open.filter((rid) => locs[rid] !== 'staged' && locs[rid] !== 'member');\n  if (bad.length) return { ok: false, error: 'not_staged', extra: { rids: bad } };\n  const unmet = {}; const gaps = {}; const seen = {};\n  for (const rid of open) {\n    const identity = await val(db, `restaurants/${rid}/identity`);\n    seen[rid] = isObj(identity) ? identity.version : null;\n    if (isObj(identity) && identity.active === true) continue;\n    const facts = await readinessFacts(db, rid, brandId, brand, unrevoked(await val(db, `restaurants/${rid}/handhelds`)), readers);\n    const plan = P.planSetActive({ identity, active: true, facts: { ...facts, brandState: 'on', brandId }, now, expectedVersion: isObj(identity) ? identity.version : undefined });\n    if (!plan.ok) {\n      // O1b T6 (ruling 2026-10-21): `unmet` holds ONLY the six readiness codes — a planner ERROR (stale_branch, noop, …) is returned\n      // top-level with its rid, never inside unmet\n      if (plan.error !== 'not_ready') return { ok: false, error: plan.error, extra: { rid } };\n      unmet[rid] = plan.unmet;\n      if (plan.identity_gaps) gaps[rid] = plan.identity_gaps;\n    }\n  }\n  if (Object.keys(unmet).length) return { ok: false, error: 'not_ready', extra: Object.keys(gaps).length ? { unmet, identity_gaps: gaps } : { unmet } };\n  return { ok: true, seen, gen: brand.projection_gen || 0 };\n}\n\nasync function activateBrand(db, { brandId, open = [], now, readers = {}, checkOnly = false, callId = newCallId('activate'), clock }) {\n  if (checkOnly) {   // the CLI's dry run: every check, no write, no lock\n    const r = await activationReadiness(db, brandId, open, now, readers);\n    return r.ok ? { ok: true, ready: open } : { ok: false, error: r.error, ...(r.extra || {}) };\n  }\n  return runOp(db, brandId, { kind: 'activate_brand', inputs: { open }, at: now }, callId, now, clock, { live: true, readers });\n}\n\nasync function deactivateBrand(db, { brandId, now, callId = newCallId('deactivate'), clock }) {\n  return runOp(db, brandId, { kind: 'deactivate_brand', inputs: {}, at: now }, callId, now, clock, { live: true",
   "times": 1
  },
  {
   "file": "branches/branch-store.js",
-  "now": "brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget",
+  "now": "deleteBrand, brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget",
   "was": "renameBranch, renameBrand, validBrandName, readinessFacts",
   "times": 1
  },
  {
   "file": "branches/branches-admin-core.js",
-  "now": "// G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)\nconst unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };\nconst refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)",
-  "was": "const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''",
-  "times": 1
- },
- {
-  "file": "branches/branches-admin-core.js",
-  "now": ", fs = null",
+  "now": " | delete-brand <brandId>",
   "was": "",
   "times": 1
  },
  {
   "file": "branches/branches-admin-core.js",
-  "now": "// G6 S5a: the REAL readers of every readiness item (branches/activation-readers.js), as the admin endpoint passes them — a\n    // run with no catalog store fails closed on the items it cannot read\n    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
-  "was": "const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true",
+  "now": ", brand_last_draft: 'es el único borrador de la marca: borrá la marca con delete-brand' };\n// G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)\nconst unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };\nconst refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)",
+  "was": " };\nconst refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": ", fs = null, adminAuth = null }) {\n  // B13 S5b: what a brand delete (and the resume of one) reaches outside the branch store — the catalog, the roster, the devices\n  const deleteFx = () => (fs && adminAuth ? require('./brand-delete-effects').effectsOf({ db: rtdb, fs, adminAuth }) : null);",
+  "was": " }) {",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": "fx = rec.kind === 'delete_brand' ? deleteFx() : null;\n    if (rec.kind === 'delete_brand' && !fx) { log('branches-admin: resuming a brand delete needs the catalog store and the Auth admin — nothing written'); return 1; }\n    const r = await S.resumeBranchOp(rtdb, { brandId, now, callId, ...(fx ? { fx } : {}) });\n    if (!r.ok) { log(refusedLine(r)); return 1; }\n    if (rec.kind === 'delete_brand') { log(`branches-admin: ${id} resumed → brand ${brandId} deleted (its ids are retired)`); return 0; }   // nothing to publish: the listing is its tombstone",
+  "was": "r = await S.resumeBranchOp(rtdb, { brandId, now, callId });\n    if (!r.ok) { log(refusedLine(r)); return 1; }",
+  "times": 1
+ },
+ {
+  "file": "branches/branches-admin-core.js",
+  "now": "// B13 S5b — delete a brand that NEVER OPENED (the same store op the admin endpoint runs; a draft delete never closes a brand)\n  if (op === 'delete-brand') {\n    const brand = await read(`brands/${id}`);\n    if (!brand) { log(refusedLine({ error: 'brand_not_found' })); return 1; }\n    const fx = deleteFx();\n    if (!fx) { log('branches-admin: delete-brand needs the catalog store and the Auth admin — nothing written'); return 1; }\n    log(show(`delete-brand ${id}`, apply, { locations: brand.locations || {}, activation: brand.activation || null, ever_activated: brand.ever_activated === true }));\n    if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }\n    const r = await S.deleteBrand(rtdb, { brandId: id, now, callId, fx });\n    if (!r.ok) { log(refusedLine(r)); return 1; }\n    log(`branches-admin: brand ${id} deleted (its ids are retired; its name is free)`);\n    return 0;\n  }\n\n  if (op === 'activate-brand') {\n    const open = opts.open || [];\n    // G6 S5a: the REAL readers of every readiness item (branches/activation-readers.js), as the admin endpoint passes them — a\n    // run with no catalog store fails closed on the items it cannot read\n    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers",
+  "was": "if (op === 'activate-brand') {\n    const open = opts.open || [];\n    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true",
   "times": 1
  },
  {
@@ -358,7 +424,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/id-claims.js",
-  "now": "RETIRE a BRAND id (B13 S4, Codex #903 P1 — advisor ruling 12-15: «ids are never reused», at the root): when a never-opened brand\n// is removed with its last draft, its id is NOT freed. Records keyed by a brand id outlive the brand (its catalog, its roster\n// node, its owner invite), so a later brand on the same id would inherit them. The claim `held` — the exact value the delete\n// observed under the brand lock, as releaseClaim — is rewritten as\n//     id_claims/{id} = { kind: 'brand', brand_id, retired: true, at }\n// which carries NO op_id: `owns` is false for every op (the one that held it included), so claimId answers `id_taken` to\n// everybody, forever, and releaseClaim never matches it. Nothing un-retires an id. A resumed delete finds it retired: a no-op.\n// A deleted brand's NAME is free again and gets the next candidate id. Location rids keep their existing rule (released).\n// → true when the claim is retired (by this call or an earlier one)\nconst isRetired = (cur) => isObj(cur) && cur.retired === true;\nasync function retireClaim(db, id, held, at) {\n  if (!isStr(id) || !okOwner(held) || held.kind !== 'brand' || !isStr(held.inc) || !Number.isFinite(at)) return false;\n  let done = false;\n  const r = await db.ref(claimPath(id)).transaction((cur) => {\n    done = false;\n    if (cur === null) return null;                                  // null-first safe; a claim that is truly gone is not re-made\n    if (isRetired(cur)) { done = true; return undefined; }\n    if (!sameClaim(cur, held)) return undefined;                    // another incarnation's claim: left alone, as a release\n    done = true;\n    return { kind: 'brand', brand_id: cur.brand_id, retired: true, at };\n  });\n  return done && isRetired(r.snapshot.val());\n}\n\n// ",
+  "now": "RETIRE a BRAND id (B13 S4, Codex #903 P1 — advisor ruling 12-15: «ids are never reused», at the root): when a never-opened brand\n// is removed with its last draft, its id is NOT freed. Records keyed by a brand id outlive the brand (its catalog, its roster\n// node, its owner invite), so a later brand on the same id would inherit them. The claim `held` — the exact value the delete\n// observed under the brand lock, as releaseClaim — is rewritten as\n//     id_claims/{id} = { kind: 'brand', brand_id, retired: true, at }\n// which carries NO op_id: `owns` is false for every op (the one that held it included), so claimId answers `id_taken` to\n// everybody, forever, and releaseClaim never matches it. Nothing un-retires an id. A resumed delete finds it retired: a no-op.\n// A deleted brand's NAME is free again and gets the next candidate id.\n// LOCATION rids (B13 S5b, Q-1): the rids of a brand that is DELETED (branch-store.js delete_brand) are retired the same way, keeping\n// their kind — records keyed by a rid outlive it too (a revoked device's row, a config document). A draft deleted inside a LIVING\n// brand keeps its existing rule (released: delete_draft).\n// → true when the claim is retired (by this call or an earlier one)\nconst isRetired = (cur) => isObj(cur) && cur.retired === true;\nasync function retireClaim(db, id, held, at) {\n  if (!isStr(id) || !okOwner(held) || !isStr(held.inc) || !Number.isFinite(at)) return false;\n  let done = false;\n  const r = await db.ref(claimPath(id)).transaction((cur) => {\n    done = false;\n    if (cur === null) return null;                                  // null-first safe; a claim that is truly gone is not re-made\n    if (isRetired(cur)) { done = true; return undefined; }\n    if (!sameClaim(cur, held)) return undefined;                    // another incarnation's claim: left alone, as a release\n    done = true;\n    return { kind: cur.kind, brand_id: cur.brand_id, retired: true, at };\n  });\n  return done && isRetired(r.snapshot.val());\n}\n\n// ",
   "was": "",
   "times": 1
  },
@@ -388,13 +454,43 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "brands/brand-model.js",
-  "now": "ever_activated', '",
+  "now": "closing', 'ever_activated', '",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-model.js",
+  "now": "// closing (B13 S5b): { op_id, at } — written by the delete of a never-opened brand (branch-store.js delete_brand) as its first write on\n  // the record, and removed only by that op (undone when a publication won, else with the whole record). Only an OFF brand that was\n  // never activated carries it.\n  if (isObj(rec) && own(rec, 'closing')) {\n    const c = rec.closing;\n    if (!(isObj(c) && typeof c.op_id === 'string' && c.op_id.length > 0 && Number.isFinite(c.at) && Object.keys(c).length === 2)) e.push('closing must be { op_id, at }');\n    if (!(isObj(rec.activation) && rec.activation.state === 'off') || rec.ever_activated === true) e.push('closing lives only on a brand that never opened');\n  }\n  ",
   "was": "",
   "times": 1
  },
  {
   "file": "brands/brand-model.js",
   "now": "// ever_activated (G6 S5a, plan r0 D-7): written `true` by the brand's FIRST activation, in the write that turns it on; never unset.\n  // Absent = never activated. (A legacy brand has none: it was never activated through the op — its cutover is O3.)\n  if (isObj(rec) && own(rec, 'ever_activated')) {\n    if (rec.ever_activated !== true) e.push('ever_activated is true or absent');\n    if (isObj(rec.activation) && rec.activation.state === 'legacy') e.push('ever_activated is written by an activation, never on a legacy brand');\n    if (own(rec, 'founding_rid')) e.push('founding_rid lives only while the brand has never been activated');\n  }\n  if (prev !== undefined && isObj(rec) && isObj(prev) && prev.ever_activated === true && rec.ever_activated !== true) e.push('ever_activated is never unset');\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-store.js",
+  "now": "if (isTombstone(cur)) { verdict = 'deleted'; return undefined; }   // terminal (B13 S5b): never overwritten, at ANY generation\n    ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-store.js",
+  "now": "deleted') return { ok: false, error: 'brand_deleted' };\n  if (verdict === '",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-store.js",
+  "now": "B13 S5b (plan r3 §2) — THE TOMBSTONE of a deleted brand: public/brands/{b} = { deleted: true, source: { gen } } and nothing else\n// (no name, no branch). It is written whatever the node holds (a projection, or nothing: a draft-only brand never had one), is\n// never removed and never overwritten: applyPublish refuses a tombstone at any generation, and the brand id is retired, so no\n// publish for it can exist again. Readers see a brand with no location — exactly an absent one. → true when the tombstone stands\nconst isTombstone = (cur) => !!cur && typeof cur === 'object' && cur.deleted === true;\nasync function tombstoneProjection(rtdb, brandId, gen) {\n  if (!isBrandId(brandId) || !Number.isSafeInteger(gen) || gen < 0) throw new Error('brand-store: a brand id and a generation are required');\n  const r = await rtdb.ref(publicPath(brandId)).transaction((cur) => (isTombstone(cur) ? undefined : { deleted: true, source: { gen } }));\n  return isTombstone(r.snapshot.val());\n}\n\n// ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "brands/brand-store.js",
+  "now": "isTombstone, tombstoneProjection, ",
   "was": "",
   "times": 1
  },
@@ -441,6 +537,18 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/brand-catalog.js",
+  "now": "// B13 S5b — CLOSING THE CATALOG OF A BRAND THAT IS BEING DELETED. ONE transaction reads the active pointer, the source and the\n// parent marker and decides, at that instant, the one fact about this brand that is not under its lifecycle lock:\n//   a pointer exists            ⇒ 'published': a menu was published — NOTHING is written (the delete answers not_a_draft)\n//   otherwise                   ⇒ 'closed': the source becomes the CLOSED MARKER { restaurant_id, state: 'closed', closed_at }\n//                                 (created when the catalog never existed), and the parent marker document is removed\n// The marker is permanent. Every writer of this document refuses it on the read it already makes: the publication's flip\n// (catalog-publish.js, inside its own transaction — so a publication either committed before this one, and we refuse, or meets the\n// marker and writes nothing), the draft save and the draft reset; and createBrandCatalog finds a source and creates nothing — so a\n// create that stopped before its catalog step can never build a catalog under a retired id. The parent marker is what the catalog\n// listings enumerate (the integrity monitor): without it the closed catalog is no longer listed.\nconst CLOSED = 'closed';\nconst isClosedSource = (data) => isObj(data) && data.state === CLOSED;\nasync function closeBrandCatalog(fs, brandId, at) {\n  if (!isBrandId(brandId) || !Number.isFinite(at)) throw new Error('brand-catalog: a brand id and a time are required');\n  const [parentRef, sourceRef, pointerRef] = [parentRefOf(fs, brandId), sourceRefOf(fs, brandId), require('./catalog-firestore').activePointerRef(fs, brandId)];\n  const hwmRef = parentRef.collection('meta').doc('display_id_hwm');   // the draft's display-id counter (catalog/add-product-io.js): goes with the draft\n  return fs.runTransaction(async (tx) => {\n    const [pointer, src, parent] = [await tx.get(pointerRef), await tx.get(sourceRef), await tx.get(parentRef)];   // every read first\n    if (pointer.exists) return 'published';\n    if (!(src.exists && isClosedSource(src.data()))) tx.set(sourceRef, { restaurant_id: brandId, state: CLOSED, closed_at: at });\n    if (parent.exists) tx.delete(parentRef);\n    tx.delete(hwmRef);\n    return CLOSED;\n  });\n}\n\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/brand-catalog.js",
+  "now": "loseBrandCatalog, isClosedSource, CLOSED, c",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "catalog/candidate-validate.js",
   "now": "// `opts.firstMenu` (B12b): the SAVE of a catalog with no active pointer passes its trusted authoring context, so a first menu's empty or\n// staged-only draft can be stored. PUBLICATION never passes it: what goes live is validated strictly, always.\nfunction assertCandidateValid(restaurantId, candidate, where, opts) {\n  try {\n    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefine",
   "was": "function assertCandidateValid(restaurantId, candidate, where) {\n  try {\n    validateSource(candidate, restaurantI",
@@ -465,6 +573,12 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
+  "file": "catalog/catalog-publish.js",
+  "now": "/ B13 S5b: the catalog of a brand that is being DELETED is closed for good (catalog/brand-catalog.js closeBrandCatalog). Read here,\n    // in the flip's own transaction, on the read it already makes: nothing is activated over a closed source.\n    if (draftSnap && draftSnap.exists && (draftSnap.data() || {}).state === 'closed') throw new Error(`catalog_closed: the catalog was closed (versionId=${versionId})`);\n    /",
+  "was": "",
+  "times": 1
+ },
+ {
   "file": "catalog/draft-assess.js",
   "now": ", paired BY SECTION ID (B12b, Codex #889: with\n    // the sections switch a save may reorder, add or promote sections, so a position says nothing — a swap read back as two\n    // renames and held the editor), and whether ANYTHING besides a name differs: changesNothingElse (the rule rename_not_alone\n    // enforces) or a section operation, by the ONE definition the save and the review use (review-diff s4OpPresent: a reorder,\n    // a new section, subsections, staging, availability",
   "was": " (paired by index — compareToActive has\n    // just proved the ids, order and count equal), and whether ANYTHING besides a name differs (changesNothingElse, the\n    // rule rename_not_alone enforces",
@@ -485,6 +599,12 @@ const HUNKS = Object.freeze([
  {
   "file": "catalog/edit-catalog-handler.js",
   "now": " const firstMenu = liveRes.firstMenu === true;   // B12b: the trusted authoring context — from the pointer read, never from the body",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "catalog/edit-catalog-handler.js",
+  "now": "if (stored.state === 'closed') return reply(409, { error: 'catalog_closed' });   // B13 S5b: a deleted brand's catalog (brand-catalog.js closeBrandCatalog) — never written again\n  ",
   "was": "",
   "times": 1
  },
@@ -808,7 +928,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "index.js",
-  "now": "exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent; exports.adminGetReadiness = require('./admin/functions').adminGetReadiness; exports.adminActivateBrand = require('./admin/functions').adminActivateBrand; exports.adminDeactivateBrand = require('./admin/functions').adminDeactivateBrand;   // G6 S4 (PLAN-5f-G6-B13-admin-cores): a new brand + its owner invite · G6 S5a: readiness + the brand's activation\n",
+  "now": "exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent; exports.adminGetReadiness = require('./admin/functions').adminGetReadiness; exports.adminActivateBrand = require('./admin/functions').adminActivateBrand; exports.adminDeactivateBrand = require('./admin/functions').adminDeactivateBrand; exports.adminDeleteDraftBrand = require('./admin/functions').adminDeleteDraftBrand;   // G6 S4 (PLAN-5f-G6-B13-admin-cores): a new brand + its owner invite · G6 S5a: readiness + the brand's activation · S5b: the delete of a never-opened brand\n",
   "was": "",
   "times": 1
  },
@@ -821,6 +941,30 @@ const HUNKS = Object.freeze([
  {
   "file": "menu-pricing.js",
   "now": " weekendRefusal,",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "merchant/merchant-devices.js",
+  "now": "// B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.\n  let closing;\n  try {\n    const b = (await db.ref(`restaurants/${rid}/identity/brand_id`).once('value')).val();\n    closing = (await db.ref(`brands/${typeof b === 'string' && b ? b : rid}/closing`).once('value')).val() != null;\n  } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }\n  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "merchant/merchant-devices.js",
+  "now": "await revokeRow({ db, adminAuth, now }, rid, uid, row, by);\n  return { ok: true, uid };\n}\n// THE revocation of one registered handheld row, by whoever was authorized to do it (the manager above; the platform when a brand\n// that never opened is deleted — branches/brand-delete-effects.js). Steps in order, each idempotent.\nasync function revokeRow({ db, adminAuth, now }, rid, uid, row, by) {\n  ",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "merchant/merchant-devices.js",
+  "now": "uid);\n}\n",
+  "was": "uid);\n  return { ok: true, uid };\n}\n",
+  "times": 1
+ },
+ {
+  "file": "merchant/merchant-devices.js",
+  "now": "revokeRow, ",
   "was": "",
   "times": 1
  },
@@ -852,6 +996,12 @@ const HUNKS = Object.freeze([
   "file": "pixelpay-hosted-charge.js",
   "now": "admissionStanding, ",
   "was": "",
+  "times": 1
+ },
+ {
+  "file": "portal/branch-lifecycle-core.js",
+  "now": "brand_last_draft: 409, identity_conflict: 409, rid_conflict: 409,   // brand_last_draft (B13 S5b): the brand's one draft goes only with its brand (adminDeleteDraftBrand)",
+  "was": "identity_conflict: 409, rid_conflict: 409,",
   "times": 1
  },
  {
@@ -934,19 +1084,37 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_branch-races.js",
+  "now": "// B13 S5b: a brand goes ONLY through the brand delete (a draft delete answers brand_last_draft for a brand's one listed draft) —\n// the REAL store op with its REAL effects (test/_delete-brand.js). `root` = the scenario's own database when `h` is its gated\n// handle, so both share one catalog store.\nconst DB = require('./_delete-brand');\nconst dropBrand = (h, brandId, more = {}, root = h) => DB.dropBrand(h, brandId, { ...more, fs: DB.fsOf(root) });\nconst GONE = (brandId) => ({ ok: true, brand_id: brandId });\n",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
   "now": "require('./_ready-readers').readyReaders();   // G6 S5a: these cells are the RACES; the readiness rule is admin/admin-activate.test.js\n// G6 S5a: a brand activation exists only from OFF and opens at least one branch. A brand that WAS on and is off again, as its\n// deactivation leaves it: off + ever_activated, its one branch still a member and active (with a handheld that reported)\nasync function offBrand(db, brandId, rid, name) {\n  await db.ref(`brands/${brandId}`).set({ name, active: true, locations: { [rid]: 'member' }, activation: { state: 'off', since: 1 }, ever_activated: true, projection_gen: 1 });\n  await db.ref(`restaurants/${rid}/identity`).set({ name, brand_id: brandId, location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20, hub_lat: 15.6,\n    hub_lng: -88.0, address_line: 'Calle 1', zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 1 });\n  await db.ref(`restaurants/${rid}/handhelds/h1`).set({ revoked: false, last_seen: 5 });\n  await db.ref(`menus/${brandId}`).set({ v: 1 });\n  await require('./_pricing-live').live(db);\n}",
   "was": "{ teamCount: async () => 1 };",
   "times": 1
  },
  {
   "file": "test/_branch-races.js",
-  "now": "RETIRED, never reused (B13 S4, Codex #903)",
-  "was": "reusable",
+  "now": "await S.createBrandWithDraft(db, { brandId: 'rc_two', brandName: 'Dos', input: input('rc_two', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });\n    const { rid } = await S.createDraft(db, { input: input('rc_two', 'Norte'), opId: 'o2', callerUid: 'own', now: NOW });   // B13 S5b: a draft that CAN be deleted alone (not the brand's one listed draft)",
+  "was": "const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_two', brandName: 'Dos', input: input('rc_two', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });",
   "times": 1
  },
  {
   "file": "test/_branch-races.js",
-  "now": "false, error: 'id_taken' }, `RACE-F2-SIBLING a deleted brand's id was handed out again (${JSON.stringify(again)})`);\n    const ret = await read('id_claims/rc_three');\n    assert.deepStrictEqual([ret && ret.kind, ret && ret.retired, ret && 'op_id' in ret, await read('brands/rc_three')], ['brand', true, false, null], 'RACE-F2-SIBLING the id is retired on its claim; nothing was created');\n    const other = await S.createBrandWithDraft(db, { brandId: 'rc_three_b', brandName: 'Tres', input: input('rc_three_b', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 2 });\n    assert.strictEqual(other.ok, true, `RACE-F2-SIBLING the freed NAME is usable under a new id (${JSON.stringify(other)})`",
+  "now": "brand delete removes it; the brand id is RETIRED, never reused (B13 S4, Codex #903)",
+  "was": "last delete removes it; the brand id is reusable",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "false, error: 'brand_last_draft' }, 'RACE-F2-SIBLING the brand\\'s one listed draft is never deleted alone (B13 S5b)');\n    assert.ok(await read('brands/rc_three') != null && await read(`restaurants/${r1.rid}/draft`) != null, 'RACE-F2-SIBLING the refusal removed nothing');\n    assert.deepStrictEqual(await dropBrand(db, 'rc_three', { now: NOW }), GONE('rc_three'), 'RACE-F2-SIBLING then the brand delete removes it",
+  "was": "true }, 'RACE-F2-SIBLING then the first draft deletes",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "false, error: 'id_retired' }, `RACE-F2-SIBLING a deleted brand's id was handed out again (${JSON.stringify(again)})`);\n    const ret = await read('id_claims/rc_three');\n    assert.deepStrictEqual([ret && ret.kind, ret && ret.retired, ret && 'op_id' in ret, await read('brands/rc_three')], ['brand', true, false, null], 'RACE-F2-SIBLING the id is retired on its claim; nothing was created');\n    const other = await S.createBrandWithDraft(db, { brandId: 'rc_three_b', brandName: 'Tres', input: input('rc_three_b', 'Centro'), opId: 'o3', callerUid: 'own', now: NOW + 2 });\n    assert.strictEqual(other.ok, true, `RACE-F2-SIBLING the freed NAME is usable under a new id (${JSON.stringify(other)})`",
   "was": "true, rid: r1.rid }, 'RACE-F2-SIBLING a removed brand id can be created again'",
   "times": 1
  },
@@ -958,14 +1126,20 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_branch-races.js",
+  "now": "await S.createBrandWithDraft(db, { brandId: 'rc_six', brandName: 'Seis', input: input('rc_six', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });\n    const { rid } = await S.createDraft(db, { input: input('rc_six', 'Norte'), opId: 'o2', callerUid: 'own', now: NOW });   // B13 S5b: a draft that can be deleted alone",
+  "was": "const { rid } = await S.createBrandWithDraft(db, { brandId: 'rc_six', brandName: 'Seis', input: input('rc_six', 'Centro'), opId: 'o1', callerUid: 'own', now: NOW });",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
   "now": "changes nothing once a resume finished the delete — the brand id is retired and cannot be recreated",
   "was": "never erases a RECREATED draft or reservation",
   "times": 1
  },
  {
   "file": "test/_branch-races.js",
-  "now": "// B13 S4: the brand id is retired by the delete, so «the brand recreated on the freed rid» cannot happen any more (r2 2b\n    // keeps the recreated-rid race, inside a live brand). The freed NAME goes to a new brand under a new id.\n    const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: false, error: 'id_taken' }, `RACE-R2-2 a deleted brand's id was handed out again (${JSON.stringify(c)})`);\n    const n = await S.createBrandWithDraft(db, { brandId: 'rc_seven_n', brandName: 'Siete', input: input('rc_seven_n', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 6 });\n    assert.strictEqual(n.ok, true, `RACE-R2-2 premise: the freed name is taken by a new brand (${JSON.stringify(n)})`);\n    const snap = async () => ({ old: [await read(`restaurants/${rid}/draft`), await read(`rid_reservations/${rid}`), await read('brands/rc_seven'), await read('id_claims/rc_seven')],\n      fresh: [await read(`restaurants/${n.rid}/draft`), await read(`rid_reservations/${n.rid}`), await read('branch_op_ids/rc_seven_n/o9'), await read('brands/rc_seven_n'), await read('id_claims/rc_seven_n'), await read(`id_claims/${n.rid}`)] });\n    const before = await snap();\n    assert.ok(before.old[3] && before.old[3].retired === true && before.old[2] === null, 'RACE-R2-2 premise: the old id is retired, its brand gone');\n    atWrite.release();\n    await A;\n    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2 the expired delete changed the retired claim or the new brand of that name",
-  "was": "const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: true, rid }, 'RACE-R2-2 premise: the brand is recreated, reusing the freed rid');\n    const before = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    atWrite.release();\n    await A;\n    const after = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    assert.deepStrictEqual(after, before, 'RACE-R2-2 the expired delete erased the recreated draft / reservation / mapping / brand",
+  "now": "brand delete's FIRST write on the brand (B13 S5b: its closing flag)\n    const atWrite = g.pause('transaction', 'brands/rc_seven');\n    const A = dropBrand(g.db, 'rc_seven', { now: NOW, callId: 'cA' }, db);\n    await atWrite.reached;\n    const b = await S.resumeBranchOp(db, { rid, brandId: 'rc_seven', now: LATER, callId: 'cB', fx: DB.fxOf(db) });   // A's lease expired: B finishes the delete\n    assert.strictEqual(b.ok, true, `RACE-R2-2 premise: the resumer completes the delete (${JSON.stringify(b)})`);\n    // B13 S4: the brand id is retired by the delete, so «the brand recreated on the freed rid» cannot happen any more (r2 2b\n    // keeps the recreated-rid race, inside a live brand). The freed NAME goes to a new brand under a new id.\n    const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: false, error: 'id_retired' }, `RACE-R2-2 a deleted brand's id was handed out again (${JSON.stringify(c)})`);\n    const n = await S.createBrandWithDraft(db, { brandId: 'rc_seven_n', brandName: 'Siete', input: input('rc_seven_n', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 6 });\n    assert.strictEqual(n.ok, true, `RACE-R2-2 premise: the freed name is taken by a new brand (${JSON.stringify(n)})`);\n    const snap = async () => ({ old: [await read(`restaurants/${rid}/draft`), await read(`rid_reservations/${rid}`), await read('brands/rc_seven'), await read('id_claims/rc_seven')],\n      fresh: [await read(`restaurants/${n.rid}/draft`), await read(`rid_reservations/${n.rid}`), await read('branch_op_ids/rc_seven_n/o9'), await read('brands/rc_seven_n'), await read('id_claims/rc_seven_n'), await read(`id_claims/${n.rid}`)] });\n    const before = await snap();\n    assert.ok(before.old[3] && before.old[3].retired === true && before.old[2] === null, 'RACE-R2-2 premise: the old id is retired, its brand gone');\n    atWrite.release();\n    const a = await A;\n    assert.strictEqual(a.ok, false, `RACE-R2-2 the expired delete does not report success (${JSON.stringify(a)})`);\n    assert.deepStrictEqual(await snap(), before, 'RACE-R2-2 the expired delete changed the retired claim or the new brand of that name",
+  "was": "delete's FIRST destructive write: r1's root multi-path update, or r2's draft transaction on restaurants/{rid}\n    const atWrite = g.pause((m, p) => (m === 'update' && p === '') || (m === 'transaction' && p === `restaurants/${rid}`), () => true);\n    const A = S.deleteBranchDraft(g.db, { rid, brandId: 'rc_seven', now: NOW, callId: 'cA' });\n    await atWrite.reached;\n    const b = await S.resumeBranchOp(db, { rid, brandId: 'rc_seven', now: LATER, callId: 'cB' });   // A's lease expired: B finishes the delete\n    assert.strictEqual(b.ok, true, `RACE-R2-2 premise: the resumer completes the delete (${JSON.stringify(b)})`);\n    const c = await S.createBrandWithDraft(db, { brandId: 'rc_seven', brandName: 'Siete', input: input('rc_seven', 'Centro'), opId: 'o9', callerUid: 'own', now: LATER + 5 });\n    assert.deepStrictEqual(c, { ok: true, rid }, 'RACE-R2-2 premise: the brand is recreated, reusing the freed rid');\n    const before = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    atWrite.release();\n    await A;\n    const after = { draft: await read(`restaurants/${rid}/draft`), res: await read(`rid_reservations/${rid}`), map: await read('branch_op_ids/rc_seven/o9'), brand: await read('brands/rc_seven') };\n    assert.deepStrictEqual(after, before, 'RACE-R2-2 the expired delete erased the recreated draft / reservation / mapping / brand",
   "times": 1
  },
  {
@@ -976,14 +1150,50 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_branch-races.js",
-  "now": "// …while an activation is tried. G6 S5a: a brand whose only branch is a draft can no longer be switched on (was: on with nothing\n    // open) — the attempt is refused and writes nothing, and the removal ends as below either way\n    const act = await S.activateBrand(db, { brandId: 'rc_eight', open: [rid], now: NOW + 1, readers: team });\n    assert.strictEqual(act.ok, false, `RACE-R2-3 a draft-only brand is never switched on (${JSON.stringify(act)})`);\n    assert.notStrictEqual(((await read('brands/rc_eight')) || { activation: {} }).activation.state, 'on', 'RACE-R2-3 the brand is not on');",
-  "was": "await S.activateBrand(db, { brandId: 'rc_eight', open: [], now: NOW + 1, readers: team });   // …while the brand is switched on",
+  "now": "dropBrand(g.db, 'rc_eight', { now: NOW, callId: 'cD' }, db);   // about to write on the brand (B13 S5b: the brand delete)…\n    await atBrand.reached;\n    // …while an activation is tried. G6 S5a: a brand whose only branch is a draft can no longer be switched on (was: on with nothing\n    // open) — the attempt is refused and writes nothing, and the removal ends as below either way\n    const act = await S.activateBrand(db, { brandId: 'rc_eight', open: [rid], now: NOW + 1, readers: team });\n    assert.strictEqual(act.ok, false, `RACE-R2-3 a draft-only brand is never switched on (${JSON.stringify(act)})`);\n    assert.notStrictEqual(((await read('brands/rc_eight')) || { activation: {} }).activation.state, 'on', 'RACE-R2-3 the brand is not on');\n    atBrand.release();\n    await D;\n    await S.resumeBranchOp(db, { rid, brandId: 'rc_eight', now: LATER, callId: 'cR', fx: DB.fxOf(db)",
+  "was": "S.deleteBranchDraft(g.db, { rid, brandId: 'rc_eight', now: NOW, callId: 'cD' });   // about to remove the brand…\n    await atBrand.reached;\n    await S.activateBrand(db, { brandId: 'rc_eight', open: [], now: NOW + 1, readers: team });   // …while the brand is switched on\n    atBrand.release();\n    await D;\n    await S.resumeBranchOp(db, { rid, brandId: 'rc_eight', now: LATER, callId: 'cR'",
   "times": 1
  },
  {
   "file": "test/_branch-races.js",
-  "now": "// B13 S4: a removed brand's id is retired — «usable» now means the NAME under a new id\n      assert.deepStrictEqual(again, { ok: false, error: 'id_taken' }, `RACE-R2-3-USABLE a removed brand's id was handed out again (${JSON.stringify(again)})`);\n      const fresh = await S.createBrandWithDraft(db, { brandId: 'rc_eight_n', brandName: 'Ocho', input: input('rc_eight_n', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 6 });\n      assert.strictEqual(fresh.ok, true, `RACE-R2-3-USABLE the removed brand's name cannot be created again under a new id (${JSON.stringify(fresh",
+  "now": "// B13 S4: a removed brand's id is retired — «usable» now means the NAME under a new id\n      assert.deepStrictEqual(again, { ok: false, error: 'id_retired' }, `RACE-R2-3-USABLE a removed brand's id was handed out again (${JSON.stringify(again)})`);\n      const fresh = await S.createBrandWithDraft(db, { brandId: 'rc_eight_n', brandName: 'Ocho', input: input('rc_eight_n', 'Centro'), opId: 'o3', callerUid: 'own', now: LATER + 6 });\n      assert.strictEqual(fresh.ok, true, `RACE-R2-3-USABLE the removed brand's name cannot be created again under a new id (${JSON.stringify(fresh",
   "was": "assert.strictEqual(again.ok, true, `RACE-R2-3-USABLE a removed brand id cannot be created again (${JSON.stringify(again",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "dropBrand(g.db, 'rc_eight_b', { now: NOW, callId: 'cD' }, db);   // planned the removal (B13 S5b: the brand delete)",
+  "was": "S.deleteBranchDraft(g.db, { rid, brandId: 'rc_eight_b', now: NOW, callId: 'cD' });   // planned the removal",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "dropBrand(g.db, 'rc_nine', { now: NOW + 2, callId: 'cD' }, db);   // its delete (B13 S5b: the brand delete) is about to write on",
+  "was": "S.deleteBranchDraft(g.db, { rid: s.rid, brandId: 'rc_nine', now: NOW + 2, callId: 'cD' });   // its delete is about to remove",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "dropBrand(db, 'rc_eleven', { now: LATER + 1, callId: 'cD' });   // …then the never-opened brand (its draft with it) is deleted\n    assert.deepStrictEqual(d, GONE('rc_eleven')",
+  "was": "S.deleteBranchDraft(db, { rid, brandId: 'rc_eleven', now: LATER + 1, callId: 'cD' });   // …then the draft (and the never-opened brand) is deleted\n    assert.deepStrictEqual(d, { ok: true }",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "dropBrand(db, 'rc_eleven_r', { now: LATER + 1, callId: 'cD' }), GONE('rc_eleven_r')",
+  "was": "S.deleteBranchDraft(db, { rid, brandId: 'rc_eleven_r', now: LATER + 1, callId: 'cD' }), { ok: true }",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "dropBrand(db, 'rc_fifteen', { now: LATER + 1, callId: 'cD' }), GONE('rc_fifteen')",
+  "was": "S.deleteBranchDraft(db, { rid: b.rid, brandId: 'rc_fifteen', now: LATER + 1, callId: 'cD' }), { ok: true }",
+  "times": 1
+ },
+ {
+  "file": "test/_branch-races.js",
+  "now": "const stray = map != null && Object.values(map).some((m) => !(m && m.retired === true && Object.keys(m).length === 1));   // B13 S5b: the delete leaves the mapping RETIRED — that is not a stray\n    if (stray",
+  "was": "if (map != null",
   "times": 1
  },
  {
@@ -1012,7 +1222,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "test/_formless-world.js",
-  "now": ", deps = {}, more = {}) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io, ...deps }, { restaurantId: loc, source, baseSourceUpdateTime: t, ...more }, rq('POST')));   // more: the request's other fields (the removal's loaded base); deps: the endpoint's other dependencies, when a cell needs one (photos)\n  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion, mirror: MIRROR(rtdb)",
+  "now": ", deps = {}, more = {}) => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io, ...deps }, { restaurantId: loc, source, baseSourceUpdateTime: t, ...more }, rq('POST')));   // more: the request's other fields (the removal's loaded base); deps: the endpoint's other dependencies, when a cell needs one (photos)\n  // `deps` (B13 S5b): a cell may wrap the REAL version publisher to act between the publication's checks and its flip transaction\n  const publish = (s, deps = {}) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion: deps.wrapPublishVersion ? deps.wrapPublishVersion(publishVersion) : publishVersion, mirror: MIRROR(rtdb)",
   "was": ") => quiet(() => editCatalogCore({ db: fs, authorize, readActiveBuilt, toPrecondition, addProduct: io }, { restaurantId: loc, source, baseSourceUpdateTime: t }, rq('POST')));\n  const publish = (s) => quiet(() => publishEditedCore({ db: fs, authorize, readActiveBuilt, readDraft: (r) => PR.readDraftFrom(fs, r), publishVersion",
   "times": 1
  },
@@ -1114,7 +1324,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/branches-admin.js",
-  "now": "fs: admin.firestore(), ",
+  "now": "fs: admin.firestore(), adminAuth: admin.auth(), ",
   "was": "",
   "times": 1
  },
@@ -1186,13 +1396,25 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "owner-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/",
+  "now": "delete-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/endpoint.js|read|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/owner-writes.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"admin/",
   "was": "",
   "times": 1
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
   "now": "activation-readers.js|val|once|{}\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"branches/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "branch-store.js|anyOrders|once|orders\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"branches/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
+  "now": "pairDevice|once|restaurants/{}/identity/brand_id\": {\n   \"count\": 1,\n   \"disposition\": \"SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)\"\n  },\n  \"merchant/merchant-devices.js|",
   "was": "",
   "times": 1
  },
@@ -1216,7 +1438,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "ActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminResendOwnerInvit",
+  "now": "ActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminResendOwnerInvit",
   "was": "GetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit\",\n   \"admin/functions.js|exports.adminRenam",
   "times": 1
  },
@@ -1234,20 +1456,14 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "ownerInviteOf > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val\"\n  ],\n  \"admin/owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-write",
+  "now": "ownerInviteOf > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val\"\n  ],\n  \"admin/delete-writes.js|val\": [\n   \"admin/delete-writes.js|deleteCore > admin/delete-writes.js|val\",\n   \"admin/delete-writes.js|present > admin/delete-writes.js|val\"\n  ],\n  \"admin/endpoint.js|read\": [\n   \"admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\",\n   \"admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read\"\n  ],\n  \"admin/owner-writes.js|val\": [\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|createCore > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|invitePresent > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val\",\n   \"admin/owner-writes.js|sentCore > admin/owner-write",
   "was": "val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val\",\n   \"admin/brand-reads.js|listBrandsCore > admin/brand-read",
   "times": 1
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "activation-readers.js|val\": [\n   \"branches/activation-readers.js|integrity > branches/activation-readers.js|integrityFacts > branches/activation-readers.js|val\"\n  ],\n  \"branches/",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "-store.js|activate_brand > branches/branch-store.js|liveOrders\",\n   \"branches/branch",
-  "was": "",
+  "now": "activation-readers.js|val\": [\n   \"branches/activation-readers.js|integrity > branches/activation-readers.js|integrityFacts > branches/activation-readers.js|val\"\n  ],\n  \"branches/branch-check.js|val\": [\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val\"\n  ],\n  \"branches/branch-store.js|anyOrders\": [\n   \"branches/branch-store.js|delete_brand > branches/branch-store.js|anyOrders\"\n  ],\n  \"branches/branch-store.js|liveOrders\": [\n   \"admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders\",\n   \"branches/branch-store.js|activate_brand",
+  "was": "branch-check.js|val\": [\n   \"branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val\"\n  ],\n  \"branches/branch-store.js|liveOrders\": [\n   \"admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation",
   "times": 1
  },
  {
@@ -1258,8 +1474,8 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand",
-  "was": "readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness",
+  "now": "untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|val\",\n   \"branches/branch-store.js|deactivate_brand > branches/branch-store.js|val\",\n   \"branches/branch-store.js|dele",
+  "was": "readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|val\",\n   \"branches/branch-store.js|deactiva",
   "times": 1
  },
  {
@@ -1288,6 +1504,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "pairDevice\": [\n   \"access/membership-admin-core.js|runMembershipAdmin > access/membership-admin-core.js|compareCutover > access/membership-admin-core.js|deviceResults > merchant/merchant-devices.js|pairDevice\"\n  ],\n  \"merchant/merchant-devices.js|",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|createOrderApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity\",\n   \"index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity\",\n   \"portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader",
   "was": "index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|createOrderApp.all > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity\",\n   \"index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity\",\n   \"index.js|readMenu > catalog/public-menu.js|defaultIsActive",
   "times": 1
@@ -1305,7 +1527,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","seed_identity.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/hours-tripwire.allow.json","tools/hours-tripwire.baseline.json","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","access/roster.js","admin/audit.js","admin/brand-reads.js","admin/endpoint.js","admin/functions.js","branches/branch-check.js","branches/branch-store.js","branches/branches-admin-core.js","branches/id-claims.js","branches/readiness-readers.js","branches/rid-alloc.js","brands/brand-model.js","brands/brand-store.js","catalog/add-product-io.js","catalog/add-product.js","catalog/brand-catalog.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/catalog-publish.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","merchant/merchant-devices.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","seed_identity.js","test/_b12-baseline-capture.js","test/_branch-races.js","test/_formless-world.js","test/_pricing-admit-scenarios.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/hours-tripwire.allow.json","tools/hours-tripwire.baseline.json","tools/id-claims-seed-core.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

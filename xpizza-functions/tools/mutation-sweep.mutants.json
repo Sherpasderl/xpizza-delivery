@@ -22016,7 +22016,7 @@
   "id": "o1a-r3-listed",
   "label": "r3 #3: a draft the brand lists is deleted, leaving a dangling listing",
   "file": "branches/branch-store.js",
-  "from": "      if (!closing && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');\n",
+  "from": "      if (!lone && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');\n",
   "to": "",
   "kills_with": [
    "RACE-R3-3"
@@ -22091,8 +22091,8 @@
   "id": "o1a-cli-listed-hint",
   "label": "CLI: the brand_lists_draft refusal does not say what to do",
   "file": "branches/branches-admin-core.js",
-  "from": "const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero' };",
-  "to": "const HINTS = {};",
+  "from": "const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero', brand_last_draft:",
+  "to": "const HINTS = { brand_last_draft:",
   "kills_with": [
    "CLI-LISTED"
   ],
@@ -59160,9 +59160,9 @@
  {
   "id": "b13s4-17",
   "slice": "b13-s4",
-  "label": "a brand id freed by a draft delete is released, not retired",
+  "label": "a brand id freed by the brand delete is released, not retired",
   "file": "branches/branch-store.js",
-  "from": "      if (retire) await CLAIMS.retireClaim(db, id, held, op.at); else await CLAIMS.releaseClaim(db, id, held);",
+  "from": "      await CLAIMS.retireClaim(db, id, held, at);",
   "to": "      await CLAIMS.releaseClaim(db, id, held);",
   "command": [
    "node",
@@ -59177,7 +59177,7 @@
   "slice": "b13-s4",
   "label": "a retired claim keeps its op, so that op still owns the id",
   "file": "branches/id-claims.js",
-  "from": "    return { kind: 'brand', brand_id: cur.brand_id, retired: true, at };",
+  "from": "    return { kind: cur.kind, brand_id: cur.brand_id, retired: true, at };",
   "to": "    return { ...cur, retired: true, at };",
   "command": [
    "node",
@@ -60063,6 +60063,441 @@
   "to": "    const tx = { committed: !(await ref.once('value')).exists() }; if (tx.committed) await ref.set(id);",
   "kills_with": [
    "AA-SEED-LATE: the late seed writes nothing"
+  ]
+ },
+ {
+  "id": "b13s5b-01",
+  "slice": "b13-s5b",
+  "label": "a brand that WAS on (and is off again) is deleted",
+  "file": "branches/branch-store.js",
+  "from": "      if (brand.ever_activated === true || state === 'on') return fail(db, op, callId, 'ever_activated');",
+  "to": "      if (state === 'on') return fail(db, op, callId, 'ever_activated');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REFUSED"
+  ]
+ },
+ {
+  "id": "b13s5b-02",
+  "slice": "b13-s5b",
+  "label": "a branch that holds an order is deleted with its brand",
+  "file": "branches/branch-store.js",
+  "from": "        if ((isObj(idn) && idn.active === true) || (await anyOrders(db, rid))) return fail(db, op, callId, 'not_a_draft');",
+  "to": "        if (isObj(idn) && idn.active === true) return fail(db, op, callId, 'not_a_draft');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REFUSED: a branch with an order"
+  ]
+ },
+ {
+  "id": "b13s5b-03",
+  "slice": "b13-s5b",
+  "label": "a published menu is found only at the catalog step (the brand record is touched first)",
+  "file": "branches/branch-store.js",
+  "from": "      if (await fx.catalogPublished(brandId)) return fail(db, op, callId, 'not_a_draft');",
+  "to": "      if (false) return fail(db, op, callId, 'not_a_draft');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REFUSED: a brand with a published menu is left exactly as it was"
+  ]
+ },
+ {
+  "id": "b13s5b-04",
+  "slice": "b13-s5b",
+  "label": "the delete writes its flag on a brand that changed since it was observed",
+  "file": "branches/branch-store.js",
+  "from": "        if (hashOf(cur) !== plan.brand_hash) return stop('brand_changed');",
+  "to": "        if (false) return stop('brand_changed');",
+  "command": [
+   "node",
+   "branches/branch-races.test.js"
+  ],
+  "kills_with": [
+   "RACE-R2-3B"
+  ]
+ },
+ {
+  "id": "b13s5b-05",
+  "slice": "b13-s5b",
+  "label": "the catalog is closed over a published menu",
+  "file": "catalog/brand-catalog.js",
+  "from": "    if (pointer.exists) return 'published';\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-RACE-FIRST"
+  ]
+ },
+ {
+  "id": "b13s5b-06",
+  "slice": "b13-s5b",
+  "label": "a delete refused at the catalog leaves its closing flag on the brand",
+  "file": "branches/branch-store.js",
+  "from": "const next = { ...cur, projection_gen: (cur.projection_gen || 0) + 1 }; delete next.closing; return next; });",
+  "to": "const next = { ...cur, projection_gen: (cur.projection_gen || 0) + 1 }; return next; });",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-RACE-FIRST: the closing flag is undone"
+  ]
+ },
+ {
+  "id": "b13s5b-07",
+  "slice": "b13-s5b",
+  "label": "the flip activates a version over a closed source",
+  "file": "catalog/catalog-publish.js",
+  "from": "    if (draftSnap && draftSnap.exists && (draftSnap.data() || {}).state === 'closed') throw",
+  "to": "    if (false) throw",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-RACE-LATE: the flip refuses a closed source"
+  ]
+ },
+ {
+  "id": "b13s5b-08",
+  "slice": "b13-s5b",
+  "label": "a save is accepted on a closed source",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "  if (stored.state === 'closed') return reply(409, { error: 'catalog_closed' });",
+  "to": "  if (false) return reply(409, { error: 'catalog_closed' });",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-CRASH-CATALOG: a save on the closed source"
+  ]
+ },
+ {
+  "id": "b13s5b-09",
+  "slice": "b13-s5b",
+  "label": "a roster op is applied to the tombstone",
+  "file": "access/roster.js",
+  "from": "  if (isClosed(cur)) return { code: 'brand_closing' };",
+  "to": "  if (false) return { code: 'brand_closing' };",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "on the tombstone"
+  ]
+ },
+ {
+  "id": "b13s5b-10",
+  "slice": "b13-s5b",
+  "label": "the roster step leaves the open invites open",
+  "file": "access/roster.js",
+  "from": "(cur) => (cur === 'open' ? 'cancelled' : (cur === null ? null : undefined))",
+  "to": "(cur) => (cur === null ? null : undefined)",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-DRAFT: the owner invite is cancelled"
+  ]
+ },
+ {
+  "id": "b13s5b-11",
+  "slice": "b13-s5b",
+  "label": "the roster step leaves the member index",
+  "file": "access/roster.js",
+  "from": "if (typeof p === 'string' && p.startsWith('member_of/')) await db.ref(p).remove();",
+  "to": "if (false) await db.ref(p).remove();",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-MATERIALIZED: the owner's index no longer names the brand"
+  ]
+ },
+ {
+  "id": "b13s5b-12",
+  "slice": "b13-s5b",
+  "label": "a listing publication overwrites the tombstone",
+  "file": "brands/brand-store.js",
+  "from": "    if (isTombstone(cur)) { verdict = 'deleted'; return undefined; }",
+  "to": "    if (false) { verdict = 'deleted'; return undefined; }",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-TOMBSTONES: a late listing publication"
+  ]
+ },
+ {
+  "id": "b13s5b-13",
+  "slice": "b13-s5b",
+  "label": "the devices of a deleted brand are not revoked",
+  "file": "branches/branch-store.js",
+  "from": "        await fx.revokeDevices(rid, at);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-MATERIALIZED: the device's Auth user is disabled"
+  ]
+ },
+ {
+  "id": "b13s5b-14",
+  "slice": "b13-s5b",
+  "label": "the config source of a deleted branch is left",
+  "file": "branches/branch-store.js",
+  "from": "        await fx.removeConfig(rid);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "no config source left"
+  ]
+ },
+ {
+  "id": "b13s5b-16",
+  "slice": "b13-s5b",
+  "label": "the op-id mapping of a deleted brand is left as it was",
+  "file": "branches/branch-store.js",
+  "from": "(cur) => (cur == null || (isObj(cur) && cur.retired === true && Object.keys(cur).length === 1) ? undefined : { retired: true }));",
+  "to": "(cur) => undefined);",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "the op-id mapping"
+  ]
+ },
+ {
+  "id": "b13s5b-17",
+  "slice": "b13-s5b",
+  "label": "the create receipt of a deleted brand still replays its 200",
+  "file": "admin/owner-writes.js",
+  "from": "  if (rec && rec.superseded_by_delete === true) return refuse(409, 'id_retired');",
+  "to": "  if (false) return refuse(409, 'id_retired');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-AGAIN"
+  ]
+ },
+ {
+  "id": "b13s5b-18",
+  "slice": "b13-s5b",
+  "label": "an admin write is attempted on a closing brand",
+  "file": "admin/endpoint.js",
+  "from": "else if (au.closingOk !== true && (await brandClosing(deps.db, await au.target(ctx, p.args)))) closing = true;",
+  "to": "else if (false) closing = true;",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-FAMILIES: adminInitConfig on a closing brand"
+  ]
+ },
+ {
+  "id": "b13s5b-19",
+  "slice": "b13-s5b",
+  "label": "a device is paired on a closing brand",
+  "file": "merchant/merchant-devices.js",
+  "from": "  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');",
+  "to": "  if (false) throw new HttpsError('failed-precondition', 'brand_closing');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-CRASH-CATALOG: a pairing on a closing brand"
+  ]
+ },
+ {
+  "id": "b13s5b-20",
+  "slice": "b13-s5b",
+  "label": "a retry that finds the result never releases the dead attempt's lock",
+  "file": "admin/delete-writes.js",
+  "from": "    if (isObj(lock) && lock.kind === KIND && isObj(lock.inputs) && lock.inputs.op_id === opId) {",
+  "to": "    if (false) {",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "the lock is released"
+  ]
+ },
+ {
+  "id": "b13s5b-21",
+  "slice": "b13-s5b",
+  "label": "the draft delete removes a brand's one listed draft",
+  "file": "branches/branch-store.js",
+  "from": "        return fail(db, op, callId, 'brand_last_draft');\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-LAST-DRAFT"
+  ]
+ },
+ {
+  "id": "b13s5b-22",
+  "slice": "b13-s5b",
+  "label": "the brand is removed without its listing tombstone",
+  "file": "branches/branch-store.js",
+  "from": "      const stands = await fx.tombstoneProjection(brandId, plan.gen + 2);",
+  "to": "      const stands = true;",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "the public listing is the tombstone"
+  ]
+ },
+ {
+  "id": "b13s5b-23",
+  "slice": "b13-s5b",
+  "label": "the checker reports the retired mark of a deleted brand as an orphan",
+  "file": "branches/branch-check.js",
+  "from": "    if (isObj(mp) && mp.retired === true && Object.keys(mp).length === 1 && !isObj(brand)) continue;\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "the consistency check finds nothing left over"
+  ]
+ },
+ {
+  "id": "b13s5b-24",
+  "slice": "b13-s5b",
+  "label": "a refused delete keeps a live proof (the sweep would record it committed)",
+  "file": "admin/delete-writes.js",
+  "from": "    if (live && live.settled !== true) { next.audit_keys = { ...cur.audit_keys, [cur.proof_key]: 'void' }; delete next.proof_key; }",
+  "to": "    if (false) { next.audit_keys = { ...cur.audit_keys, [cur.proof_key]: 'void' }; delete next.proof_key; }",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REFUSED: a refused delete stays refused after the sweep"
+  ]
+ },
+ {
+  "id": "b13s5b-25",
+  "slice": "b13-s5b",
+  "label": "the draft's id counter is left under the closed catalog",
+  "file": "catalog/brand-catalog.js",
+  "from": "    tx.delete(hwmRef);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "of the catalog only the closed marker is left"
+  ]
+ },
+ {
+  "id": "b13s5b-26",
+  "slice": "b13-s5b",
+  "label": "a retired rid claim loses its kind",
+  "file": "branches/id-claims.js",
+  "from": "    return { kind: cur.kind, brand_id: cur.brand_id, retired: true, at };",
+  "to": "    return { kind: 'brand', brand_id: cur.brand_id, retired: true, at };",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "is retired"
+  ]
+ },
+ {
+  "id": "b13s5b-27",
+  "slice": "b13-s5b",
+  "label": "the delete ignores the generation the screen read",
+  "file": "branches/branch-store.js",
+  "from": "      if (expectedGen !== null && expectedGen !== (brand.projection_gen || 0)) return fail(db, op, callId, 'stale');",
+  "to": "      if (false) return fail(db, op, callId, 'stale');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REFUSED: a stale generation"
+  ]
+ },
+ {
+  "id": "b13s5b-28",
+  "slice": "b13-s5b",
+  "label": "CLI: the brand_last_draft refusal does not name the command to use",
+  "file": "branches/branches-admin-core.js",
+  "from": ", brand_last_draft: 'es el único borrador de la marca: borrá la marca con delete-brand' };",
+  "to": " };",
+  "command": [
+   "node",
+   "branches/branches-admin-core.test.js"
+  ],
+  "kills_with": [
+   "CLI-LAST-DRAFT"
+  ]
+ },
+ {
+  "id": "b13s5b-29",
+  "slice": "b13-s5b",
+  "label": "the create receipt of a deleted brand is not marked",
+  "file": "branches/branch-store.js",
+  "from": "cur.superseded_by_delete !== true ? { ...cur, superseded_by_delete: true } : undefined));",
+  "to": "cur.superseded_by_delete !== true ? undefined : undefined));",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-DRAFT: the create receipt is kept, marked superseded"
+  ]
+ },
+ {
+  "id": "b13s5b-30",
+  "slice": "b13-s5b",
+  "label": "the roster of a deleted brand is left open",
+  "file": "branches/branch-store.js",
+  "from": "      await fx.closeRoster(brandId, at);\n      if (!(await fresh(db, op, callId, clk))) return LOST;\n      await fx.settleRoster(brandId);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "the roster is exactly its tombstone"
   ]
  }
 ]

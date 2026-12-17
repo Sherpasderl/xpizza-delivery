@@ -170,6 +170,18 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
       assert.deepStrictEqual(after, before, `${L}: an ever-activated brand is left exactly as it was`);
       assert.deepStrictEqual(await docOf(sourceRefOf(w.fs, c.brandId)), fsBefore, `${L}: its catalog source too`);
       assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['refused'], `${L}: one refused record`);
+      await quiet(() => w.sweep(w.tick() + 3 * 60 * 60 * 1000));
+      assert.deepStrictEqual([outcomes(w, 'adminDeleteDraftBrand'), w.db.get('admin_audit_outbox')], [['refused'], null], `🔴 ${L}: a refused delete stays refused after the sweep (its proof was voided), no intent left open`);
+    }
+    {   // a branch with an order. No real writer gives a never-opened brand an order, so the row is written here by hand: the refusal is the fence for that state
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken);
+      await w.db.ref('orders/o_fence').set({ restaurant_id: c.rid, status: 'delivered', total: 100 });
+      const before = everything(w);
+      const r = await del(w, c.brandId);
+      assert.deepStrictEqual([r.status, r.body], [409, { error: 'not_a_draft' }], `🔴 ${L}: a branch with an order: ${JSON.stringify(r.body)}`);
+      const after = everything(w); delete after.admin_ops; delete before.admin_ops;
+      assert.deepStrictEqual(after, before, `${L}: a branch with an order: nothing changed`);
     }
     {   // a published menu, never activated
       const w = await world();

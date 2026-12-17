@@ -268,8 +268,8 @@ async function settleClosedRoster(db, brandId) {
   const node = (await db.ref(`brand_members/${brandId}`).once('value')).val();
   if (!isClosed(node)) throw new Error('roster: not closed');
   const pending = isObj(node.pending) ? node.pending : {};
-  const idx = {}; for (const p of (Array.isArray(pending.index_paths) ? pending.index_paths : [])) if (typeof p === 'string' && p.startsWith('member_of/')) idx[p] = null;
-  if (Object.keys(idx).length) await db.ref().update(idx);
+  // one removal per index entry (each idempotent: a resumed delete repeats them)
+  for (const p of (Array.isArray(pending.index_paths) ? pending.index_paths : [])) if (typeof p === 'string' && p.startsWith('member_of/')) await db.ref(p).remove();
   for (const id of Object.keys(isObj(pending.invites) ? pending.invites : {})) {
     await db.ref(`member_invites/${id}/state`).transaction((cur) => (cur === 'open' ? 'cancelled' : (cur === null ? null : undefined)));
   }

@@ -1089,7 +1089,7 @@ const STEPS = {
     if (!plan) {
       const brand = await val(db, `brands/${brandId}`);
       if (!isObj(brand)) return fail(db, op, callId, 'brand_not_found');
-      if (expectedGen !== null && (brand.projection_gen || 0) !== expectedGen) return fail(db, op, callId, 'stale');
+      if (expectedGen !== null && expectedGen !== (brand.projection_gen || 0)) return fail(db, op, callId, 'stale');
       const state = isObj(brand.activation) ? brand.activation.state : null;
       if (brand.ever_activated === true || state === 'on') return fail(db, op, callId, 'ever_activated');
       const locs = isObj(brand.locations) ? brand.locations : {};

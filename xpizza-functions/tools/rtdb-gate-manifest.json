@@ -105,6 +105,14 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/delete-writes.js|val|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "admin/endpoint.js|read|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "admin/owner-writes.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -134,6 +142,10 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "branches/branch-store.js|liveOrders|once|orders": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "branches/branch-store.js|anyOrders|once|orders": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -744,6 +756,10 @@
   "merchant/merchant-brand.js|makeResolveBrand|once|restaurants/{}/identity": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
+  "merchant/merchant-devices.js|pairDevice|once|restaurants/{}/identity/brand_id": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "merchant/merchant-devices.js|val|once|{}": {
    "count": 1,
@@ -1482,6 +1498,7 @@
    "admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
@@ -1558,6 +1575,28 @@
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
   ],
+  "admin/delete-writes.js|val": [
+   "admin/delete-writes.js|deleteCore > admin/delete-writes.js|val",
+   "admin/delete-writes.js|present > admin/delete-writes.js|val"
+  ],
+  "admin/endpoint.js|read": [
+   "admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read"
+  ],
   "admin/owner-writes.js|val": [
    "admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val",
    "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val",
@@ -1593,6 +1632,9 @@
   "branches/branch-check.js|val": [
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
+  "branches/branch-store.js|anyOrders": [
+   "branches/branch-store.js|delete_brand > branches/branch-store.js|anyOrders"
+  ],
   "branches/branch-store.js|liveOrders": [
    "admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "branches/branch-store.js|activate_brand > branches/branch-store.js|liveOrders",
@@ -1623,6 +1665,7 @@
    "branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
    "branches/branch-store.js|create_draft > branches/branch-store.js|val",
    "branches/branch-store.js|deactivate_brand > branches/branch-store.js|val",
+   "branches/branch-store.js|delete_brand > branches/branch-store.js|val",
    "branches/branch-store.js|delete_draft > branches/branch-store.js|val",
    "branches/branch-store.js|edit_draft > branches/branch-store.js|val",
    "branches/branch-store.js|enrich_legacy > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
@@ -2194,6 +2237,9 @@
   ],
   "merchant/merchant-brand.js|makeResolveBrand": [
    "merchant/merchant-brand.js|(top) > merchant/merchant-brand.js|makeResolveBrand"
+  ],
+  "merchant/merchant-devices.js|pairDevice": [
+   "access/membership-admin-core.js|runMembershipAdmin > access/membership-admin-core.js|compareCutover > access/membership-admin-core.js|deviceResults > merchant/merchant-devices.js|pairDevice"
   ],
   "merchant/merchant-devices.js|val": [
    "access/membership-admin-core.js|merchantMyLocations > merchant/merchant-devices.js|myLocations > merchant/merchant-devices.js|val"
