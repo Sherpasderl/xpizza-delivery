@@ -10,7 +10,7 @@
 //   AD-REPLAY       the same op_id ⇒ the same 200; another request under it ⇒ op_conflict; the ORIGINAL create replayed ⇒ id_retired
 // Run: node admin/admin-delete.test.js
 const assert = require('assert');
-const { world, quiet, clone, LOC } = require('../test/_activation-world');
+const { world, quiet, clone, LOC, COPY, READY_TIME } = require('../test/_activation-world');
 const S = require('../branches/branch-store');
 const CLAIMS = require('../branches/id-claims');
 const CF = require('../catalog/catalog-firestore');
@@ -131,6 +131,28 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     const M = require('../access/membership');
     assert.deepStrictEqual(await M.myLocations({ db: w.db }, { uid: 'ownerN1', token: {} }), [], `${L}: the owner's locations are empty`);
     assert.deepStrictEqual(await M.myOwnerBrands({ db: w.db }, { uid: 'ownerN1', token: {} }), [], `${L}: the owner's brands are empty`);
+    // the former owner's next LOGIN (delta §9): both first reads of the portal answer 200 with an empty list, never an error
+    const get = { method: 'GET', get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer t_owner' : undefined) };
+    const vt = async () => ({ uid: 'ownerN1', email: 'duena@taqueria.hn', email_verified: true });
+    const branches = await quiet(() => require('../portal/ops-core').getMyBranchesCore({ db: w.db, verifyIdToken: vt, now: () => w.tick(), fs: w.fs }, get));
+    const restaurants = await quiet(() => require('../catalog/portal-reads').getMyRestaurantsCore({ db: w.db, verifyIdToken: vt }, get));
+    assert.deepStrictEqual([branches.status, branches.body.branches, restaurants.status, restaurants.body.restaurants], [200, [], 200, []], `🔴 ${L}: the login reads: ${JSON.stringify([branches.body, restaurants.body]).slice(0, 300)}`);
+  });
+
+  await cell('AD-PII: ids, codes and numbers only in the delete\'s receipt, its audit rows and its op record — never a name, an address or a phone', async (L) => {
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken);
+    const gen = w.gen(c.brandId); const at = w.tick(); let lock = null;
+    w.db.hooks[`brand_members/${c.brandId}`] = async () => { lock = clone(w.db.get(`brand_ops/${c.brandId}`)); };   // the op record, mid-way
+    const r = await del(w, c.brandId, 'delete-pii-0001', gen, at);
+    assert.strictEqual(r.status, 200, `${L}: ${JSON.stringify(r.body)}`);
+    const stale = await del(w, c.brandId, 'delete-pii-0002', gen);   // a refused one too
+    assert.strictEqual(stale.status, 404, `${L}: a second op on the deleted brand: ${JSON.stringify(stale.body)}`);
+    await quiet(() => w.sweep(at + 60 * 60 * 1000));
+    const text = JSON.stringify([lock, w.db.get('admin_ops/delete-pii-0001'), w.db.get('admin_ops/delete-pii-0002'), w.records().filter((x) => x.op === 'adminDeleteDraftBrand'), w.db.get('admin_audit_outbox'), w.db.get('admin_audit_done'), w.db.get(`admin_audit_last`),
+      w.db.get(`brand_members/${c.brandId}`), w.db.get(`public/brands/${c.brandId}`), await docOf(sourceRefOf(w.fs, c.brandId)), w.db.get(CLAIMS.claimPath(c.brandId)), w.db.get(CLAIMS.claimPath(c.rid))]);
+    assert.ok(lock && lock.kind === 'delete_brand', `${L}: setup — the op record was captured mid-way`);
+    for (const secret of ['Taquería', 'Dueñ', 'duena@', '@taqueria', '+504', '9999', 'Blvd', 'Tablet'])   // (the ids taqueria_sol / …_centro are ids, not the name) assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `🔴 ${L}: «${secret}» appears in what the delete wrote or left: ${text.slice(Math.max(0, text.toLowerCase().indexOf(secret.toLowerCase()) - 80), text.toLowerCase().indexOf(secret.toLowerCase()) + 60)}`);
   });
 
   await cell('AD-REFUSED: ever activated, a published menu, a stale generation ⇒ refused and NOTHING changed', async (L) => {
@@ -400,6 +422,62 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
       assert.deepStrictEqual([outcomes(w, 'adminDeleteDraftBrand').filter((o) => o === 'committed').length, w.db.get('admin_audit_outbox')], [1, null], `🔴 ${L} (k=${k}): ONE committed record, no intent left open: ${JSON.stringify(outcomes(w, 'adminDeleteDraftBrand'))}`);
     }
     assert.ok(points >= 20, `${L}: the delete was cut at every one of its writes (${points})`);
+  });
+
+  await cell('AD-FAMILIES: every writer family outside the lifecycle lock meets the delete at its own decision point — admin config and owner-invite writes (brand_closing), every roster op (the tombstone), team / branch operations / pairing of the former owner (no longer a member)', async (L) => {
+    const R = require('../access/roster'); const T = require('../access/team-core'); const OPS = require('../portal/ops-core'); const M = require('../access/membership');
+    const { verifyIdToken } = require('../test/_activation-world');
+    const owner = { uid: 'ownerN1', token: { email: 'duena@taqueria.hn', email_verified: true, name: 'Dueña' } };
+    const teamDeps = (w) => ({ db: w.db, now: () => w.tick(), randomToken: () => `adTok${String(w.tick()).slice(-6)}BBBBBBBBBBBBBBBBBBBB` });
+    // (1) INSIDE a delete — it died after closing the catalog; the roster still stands, the brand is closing
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); await w.config(c.rid);
+    const gen = w.gen(c.brandId); const at = w.tick();
+    w.db.hooks[`brand_members/${c.brandId}`] = async () => { throw new Error('outage (test): before the roster tombstone'); };
+    assert.strictEqual((await quiet(() => del(w, c.brandId, 'delete-fam-0001', gen, at))).status, 503, `${L}: setup — the delete died mid-way`);
+    const mid = everything(w); delete mid.admin_ops;
+    const admin = {
+      adminInitConfig: { rid: c.rid, expected_rev: null, value: { whatsapp_copy: COPY, ready_time: READY_TIME } },
+      adminSetConfigSection: { rid: c.rid, section: 'ready_time', expected_rev: 2, value: { default_min: 25 } },
+      adminPublishConfig: { rid: c.rid, expected_rev: 2 },
+      adminResendOwnerInvite: { brand_id: c.brandId, invite_rev: 1 },
+      adminMarkOwnerInviteSent: { brand_id: c.brandId, invite_rev: 1, ok: true },
+    };
+    for (const [name, body] of Object.entries(admin)) {
+      const r = await w.call(name, body);
+      assert.deepStrictEqual([r.status, r.body], [409, { error: 'brand_closing' }], `🔴 ${L}: ${name} on a closing brand: ${r.status} ${JSON.stringify(r.body)}`);
+    }
+    const now1 = everything(w); delete now1.admin_ops;
+    assert.deepStrictEqual(now1, mid, `🔴 ${L}: the refused admin writes changed nothing`);
+    // a team invite the owner sends in this window LANDS (the roster is still open) — and the delete's roster step cancels it
+    const inv = await quiet(() => T.teamInvite(teamDeps(w), owner, { name: 'Ana Gerente', brandId: c.brandId, rids: [c.rid], email: 'ana@taqueria.hn' }));
+    assert.ok(inv && inv.ok === true && typeof inv.inviteId === 'string', `${L}: setup — a team invite sent inside the window: ${JSON.stringify(inv)}`);
+    assert.strictEqual(w.db.get(`member_invites/${inv.inviteId}/state`), 'open', `${L}: setup — it is open`);
+    const fin = await del(w, c.brandId, 'delete-fam-0001', gen, at + S.LEASE_MS + 60 * 1000);
+    assert.deepStrictEqual([fin.status, fin.body.outcome], [200, 'committed'], `${L}: the retry finishes: ${JSON.stringify(fin.body)}`);
+    await assertGone(w, L, c);
+    assert.deepStrictEqual([w.db.get(`member_invites/${inv.inviteId}/state`), w.db.get(`member_invites/${c.inviteId}/state`), w.db.get('member_of')], ['cancelled', 'consumed', null], `🔴 ${L}: the invite sent inside the window is cancelled by the delete; no membership index is left`);
+    // (2) the roster tombstone refuses EVERY op type the roster knows, for every kind of actor
+    const tomb = w.db.get(`brand_members/${c.brandId}`);
+    for (const type of R.OPS) for (const actor of [{ kind: 'owner', uid: 'ownerN1' }, { kind: 'cli', operator: 'ops' }, { kind: 'platform' }]) {
+      assert.deepStrictEqual(R.applyOp(clone(tomb), actor, { type }, w.tick()), { code: 'brand_closing' }, `🔴 ${L}: ${type} by ${actor.kind} on the tombstone`);
+    }
+    // (3) AFTER the delete — the former owner is no member of anything: every merchant writer stops at the membership check
+    const access = await M.resolveAccess({ db: w.db }, owner, c.rid);
+    assert.deepStrictEqual([access.caps, Object.values(access.facts || { x: true }).some((v) => v === true), access.tier], [[], false, null], `🔴 ${L}: the former owner holds no role and no capability on the deleted branch: ${JSON.stringify(access)}`);
+    const after = JSON.stringify(everything(w)); const fsAfter = fsDump(w);
+    const t2 = await quiet(() => T.teamInvite(teamDeps(w), owner, { name: 'Ana Gerente', brandId: c.brandId, rids: [c.rid], email: 'ana2@taqueria.hn' }));
+    assert.ok(t2 && t2.ok !== true, `🔴 ${L}: a team invite for the deleted brand: ${JSON.stringify(t2)}`);
+    const post = (body) => ({ method: 'POST', body, get: (h) => (String(h).toLowerCase() === 'authorization' ? 'Bearer t_owner' : undefined), headers: { authorization: 'Bearer t_owner' } });
+    const vt = async () => ({ uid: 'ownerN1', email: 'duena@taqueria.hn', email_verified: true });
+    const pause = await quiet(() => OPS.setBranchPauseCore({ db: w.db, verifyIdToken: vt, now: () => w.tick() }, post({ rid: c.rid, op: 'pause', reason: 'Otro', dur_min: null })));
+    assert.ok(pause.status === 403 || pause.status === 404, `🔴 ${L}: a branch pause by the former owner: ${pause.status} ${JSON.stringify(pause.body)}`);
+    const upd = await quiet(() => OPS.updateBranchCore({ db: w.db, verifyIdToken: vt }, post({ rid: c.rid, expectedVersion: 1, patch: { prep_default_min: 30 } })));
+    assert.ok(upd.status === 403 || upd.status === 404, `🔴 ${L}: a branch edit by the former owner: ${upd.status} ${JSON.stringify(upd.body)}`);
+    let pairErr = null; try { await w.handheld(c.rid); } catch (e) { pairErr = e; }
+    assert.ok(pairErr && typeof pairErr.code === 'string', `🔴 ${L}: a pairing by the former owner: ${pairErr && pairErr.stack}`);
+    assert.deepStrictEqual([JSON.stringify(everything(w)), fsDump(w)], [after, fsAfter], `🔴 ${L}: none of it wrote anything, in either store`);
+    void verifyIdToken;
   });
 
   finished = true;

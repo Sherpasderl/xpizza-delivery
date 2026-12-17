@@ -220,5 +220,49 @@ const run = async (db, op, id, opts = {}, apply = false) => {
   }
   ok('status <brand>: every branch as draft / staged / inactive / active; read-only');
 
+  // ── B13 S5b: delete-brand (the same store op the admin endpoint runs), and delete-draft on a brand's one draft ──
+  {
+    const { makeDb: makeFs } = require('../catalog/firestore-fake');
+    const full = (db, fs) => async (op, id, apply = false, callId = 'cli1', nowMs = NOW) => { const lines = []; const code = await runBranchesAdmin({ rtdb: db, fs, adminAuth: { updateUser: async () => ({}), revokeRefreshTokens: async () => {} }, op, id, opts: {}, apply, nowMs, callId, log: (l) => lines.push(l) }); return { code, out: lines.join('\n') }; };
+    const o = { name: 'Sola', firstBranch: 'Centro', phone: '+50499990000', prep: 20, hours: H7 };
+    const fresh = async () => { const db = (await seeded_base(fakeRtdb(state()))); const c = await run(db, 'create-brand', 'tb_sola', o, true); assert.strictEqual(c.code, 0, `setup — create-brand: ${c.out}`); db.writes.length = 0; return db; };
+    let db = await fresh(); let fs = makeFs(); let cli = full(db, fs);
+    const rid = Object.keys(db.get('brands/tb_sola/locations'))[0];
+    let r = await run(db, 'delete-draft', rid, {}, true);
+    assert.strictEqual(r.code, 1, `CLI-LAST-DRAFT ${r.out}`);
+    assert.match(r.out, /REFUSED — brand_last_draft: es el único borrador de la marca: borrá la marca con delete-brand/, 'CLI-LAST-DRAFT the refusal names the command to use');
+    assert.ok(db.get(`restaurants/${rid}/draft`) && db.get('brands/tb_sola') && db.get('brand_ops/tb_sola') === null, 'CLI-LAST-DRAFT nothing removed, the lock released');
+    db.writes.length = 0;
+    r = await cli('delete-brand', 'tb_sola');
+    assert.deepStrictEqual([r.code, db.writes.length, fs._raw.size], [0, 0, 0], `CLI-DELETE-BRAND-DRY a dry run writes nothing, in either store: ${r.out}`);
+    assert.match(r.out, /dry run/, 'CLI-DELETE-BRAND-DRY says so');
+    r = await run(db, 'delete-brand', 'tb_sola', {}, true);   // no catalog store / Auth admin handed in
+    assert.deepStrictEqual([r.code, db.writes.length], [1, 0], `CLI-DELETE-BRAND-NOFX refused with nothing written: ${r.out}`);
+    r = await cli('delete-brand', 'tb_brand', true);
+    assert.strictEqual(r.code, 1, `CLI-DELETE-BRAND-ON ${r.out}`);
+    assert.match(r.out, /REFUSED — ever_activated/, 'CLI-DELETE-BRAND-ON a brand that is (or was) on is never deleted');
+    assert.ok(db.get('brands/tb_brand') && db.get('restaurants/tb_norte/identity'), 'CLI-DELETE-BRAND-ON nothing removed');
+    assert.strictEqual((await cli('delete-brand', 'tb_nada', true)).code, 1, 'CLI-DELETE-BRAND-NONE an unknown brand');
+    r = await cli('delete-brand', 'tb_sola', true);
+    assert.strictEqual(r.code, 0, `CLI-DELETE-BRAND ${r.out}`);
+    const claims = db.get('id_claims');
+    assert.deepStrictEqual([db.get('brands/tb_sola'), db.get(`restaurants/${rid}`), db.get('brand_ops/tb_sola'), claims.tb_sola.retired, claims[rid].retired, db.get('brand_members/tb_sola/_closed'), db.get('public/brands/tb_sola/deleted')],
+      [null, { draft_seq: 1 }, null, true, true, true, true], 'CLI-DELETE-BRAND the brand is gone, its ids retired, its roster and listing are tombstones');
+    assert.strictEqual((await run(db, 'create-brand', 'tb_sola', o, true)).code, 1, 'CLI-DELETE-BRAND its id is never created again');
+    // an interrupted delete: `resume` finishes it — only with the stores a delete needs
+    db = await fresh(); fs = makeFs(); cli = full(db, fs);
+    db.hooks['brand_members/tb_sola'] = async () => { throw new Error('outage (test)'); };
+    let died = null; try { await cli('delete-brand', 'tb_sola', true, 'cliA'); } catch (e) { died = e; }
+    assert.ok(died && db.get('brand_ops/tb_sola/kind') === 'delete_brand' && db.get('brands/tb_sola'), 'CLI-RESUME-DELETE premise: the delete died mid-way, its op record left');
+    const LATER = NOW + 20 * 60 * 1000;
+    r = await (async () => { const lines = []; const code = await runBranchesAdmin({ rtdb: db, op: 'resume', id: 'tb_sola', opts: {}, apply: true, nowMs: LATER, callId: 'cliB', log: (l) => lines.push(l) }); return { code, out: lines.join('\n') }; })();
+    assert.ok(r.code === 1 && db.get('brand_ops/tb_sola/kind') === 'delete_brand' && db.get('brands/tb_sola'), `CLI-RESUME-DELETE without the stores a resume is refused and writes nothing: ${r.out}`);
+    r = await cli('resume', 'tb_sola', true, 'cliB', LATER);
+    assert.strictEqual(r.code, 0, `CLI-RESUME-DELETE ${r.out}`);
+    assert.match(r.out, /resumed → brand tb_sola deleted/, 'CLI-RESUME-DELETE says what it finished');
+    assert.deepStrictEqual([db.get('brands/tb_sola'), db.get('brand_ops/tb_sola'), db.get('id_claims/tb_sola/retired')], [null, null, true], 'CLI-RESUME-DELETE the brand is gone, the lock released, the id retired');
+  }
+  ok('delete-brand: dry run ZERO writes; refused without its stores, for a brand that was on, for an unknown brand; apply removes the never-opened brand and retires its ids; resume finishes an interrupted one. delete-draft on a brand\'s one draft ⇒ brand_last_draft');
+
   console.log(`\nbranches-admin-core: OK (${n})`);
 })().catch((e) => { console.error('branches-admin-core FAILED:', e); process.exit(1); });

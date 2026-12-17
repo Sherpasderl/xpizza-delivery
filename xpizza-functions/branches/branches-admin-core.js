@@ -40,7 +40,7 @@ function parseOpts(argv) {
 // brand_busy (one lifecycle lock per brand): another op holds the brand — live (retry later) or interrupted (resume it first)
 const busyLine = (r) => `branches-admin: REFUSED — brand_busy: otra operación en curso, reintentá${r.holder ? ` (${r.holder}` : ''}${r.holder ? (r.interrupted ? `, interrumpida: branches-admin resume ${r.brand} --apply)` : ')') : ''}`;
 // what the operator does about a refusal that needs a decision first (Codex r3 #3)
-const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero' };
+const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero', brand_last_draft: 'es el único borrador de la marca: borrá la marca con delete-brand' };
 // G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)
 const unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };
 const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)}`);
