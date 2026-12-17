@@ -312,10 +312,10 @@ export function dateText(ms) {
 }
 // adminGetBrand.last_change { kind, at } → the quiet line, mapped HERE only. kind = the admin endpoint's name (5f S5a); a kind without its own
 // verb reads «Cambiado»; absent (nothing recorded) ⇒ no line. (A deleted draft has no page: its line is the list's own toast.)
-const VERB = Object.freeze({ adminCreateBrand: 'Creado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminRename: 'Renombrado' });
+export const CHANGE_VERB = Object.freeze({ adminCreateBrand: 'Creado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminRename: 'Renombrado' });
 export function whoLine(change) {
   const d = isObj(change) && typeof change.kind === 'string' ? dateText(change.at) : null;
-  return d ? `${own(VERB, change.kind) ? VERB[change.kind] : 'Cambiado'} por Sherpa · ${d}` : null;
+  return d ? `${own(CHANGE_VERB, change.kind) ? CHANGE_VERB[change.kind] : 'Cambiado'} por Sherpa · ${d}` : null;
 }
 
 // ── the detail (PROVISIONAL wire, 5f r0 §3 + 12-02: absent keys are «not yet», never null-as-data) ─────────────────────────────

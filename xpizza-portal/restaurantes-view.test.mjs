@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
 import { realWorld } from './restaurantes-s1-world.mjs';
-import { hoursSummary } from './restaurantes-logic.js';
+import { hoursSummary, dateText } from './restaurantes-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -175,15 +175,25 @@ test('[PROVISIONAL] frames 9 → 12: per-branch checklist; «Activar» stays off
   assert.equal(srv.f.seed.brandOf('pdv').activation, 'off', 'nothing written');
 });
 
-test('[PROVISIONAL] last_change { kind, at } (5f S5a): the detail reads «Creado / Activado por Sherpa · fecha» from kind; absent ⇒ no line', async () => {
-  const at = Date.UTC(2026, 11, 1, 22, 5);
-  for (const [activation, kind, want] of [['off', 'adminCreateBrand', 'Creado por Sherpa · '], ['on', 'adminActivateBrand', 'Activado por Sherpa · '], ['off', null, null]]) {
-    const srv = server((s) => s.brand({ id: 'pdv', name: 'Pizzería Del Valle', activation, ever_activated: activation === 'on', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: activation === 'on' ? 'active' : 'draft' }], owners: 1 }));
-    if (kind) srv.f.seed.brandOf('pdv').last_change = { kind, at };
-    const P = await page({ srv }); await P.signIn(); await P.open(); P.host().querySelector('.rs-q').click(); await settle(60);
-    const lines = [...P.host().querySelectorAll('.rs-aud')].map((e) => e.textContent.replace(/\u00A0/g, ' '));
-    assert.deepEqual(lines, want ? [`${want}mar 1 dic, 4:05 p. m.`] : [], `the line for ${kind}`);
-  }
+test('[S5a REAL] last_change: the detail\'s line comes from what the admin endpoints recorded — none before any, then «Creado» (an invite-sent mark moves nothing), «Renombrado», and «Cambiado»', async () => {
+  const w = realWorld(); await w.brand('cli', 'Hecha por CLI', 'Centro'); const srv = server(null, { real: w });
+  const lineOf = async (brandId) => {
+    const real = (await w.call('adminGetBrand', { brand_id: brandId })).body; const P = await page({ srv }); await P.signIn(); await P.open();
+    [...P.host().querySelectorAll('.rs-q')].find((q) => q.textContent.includes(real.brand.name)).click(); await settle(60);
+    return [real.last_change ? real.last_change.kind : null, [...P.host().querySelectorAll('.rs-aud')].map((e) => e.textContent.replace(/\u00A0/g, ' '))];
+  };
+  const when = `por Sherpa · ${dateText(w.now()).replace(/\u00A0/g, ' ')}`;
+  assert.deepEqual(await lineOf('cli'), [null, []], 'no admin change on record ⇒ no line');
+  const c = await w.call('adminCreateBrand', { op_id: 'op_lc_create', name: 'Pizzería Nueva', first_branch: w.firstBranch('Centro'), owner: { name: 'Ana Reyes', email: OWNER_EMAIL } });
+  assert.equal(c.status, 200, JSON.stringify(c.body)); const id = c.body.brand_id;
+  assert.deepEqual(await lineOf(id), ['adminCreateBrand', [`Creado ${when}`]]);
+  const m = await w.call('adminMarkOwnerInviteSent', { brand_id: id, invite_rev: c.body.invite.invite_rev, ok: true }); assert.equal(m.status, 200);
+  assert.deepEqual(await lineOf(id), ['adminCreateBrand', [`Creado ${when}`]], 'a sent mark is not a change');
+  const gen = (await w.call('adminGetBrand', { brand_id: id })).body.brand.generation;
+  const r = await w.call('adminRename', { op_id: 'op_lc_rename', kind: 'brand', id, name: 'Pizzería Nueva SPS', expected: gen }); assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(await lineOf(id), ['adminRename', [`Renombrado ${when}`]]);
+  const loc = await w.call('adminMaterialize', { rid: c.body.rid, draft_token: (await w.call('adminGetBrand', { brand_id: id })).body.branches[0].draft_token, location: w.LOC }); assert.equal(loc.status, 200, JSON.stringify(loc.body));
+  assert.deepEqual(await lineOf(id), ['adminMaterialize', [`Cambiado ${when}`]], 'a change without its own verb');
 });
 
 test('[PROVISIONAL] frame 13: «Eliminar borrador» only on a never-activated Borrador; one op_id across a lost answer; back to the list with the toast', async () => {
@@ -630,20 +640,13 @@ function contrastSweep(P, where, theme) {
   }
   return bad;
 }
-test('[S4 REAL + PROVISIONAL last_change] #635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
+test('[S4 + S5a REAL] #635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
   const P = await page(); await P.signIn(); await P.open();
   const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
   const bad = [];
   bad.push(...contrastSweep(P, 'list', 'light'), ...contrastSweep(P, 'list', 'dark'));
-  // the create is the REAL S4 core's. 🔴 PROVISIONAL until the rebase onto 5f S5a FINAL: S4's adminGetBrand has no last_change, so S5a's published
-  // { kind, at } is added to the real answer here (without it the banner has no audit line and this cell would measure nothing). REMOVE it on
-  // S5a and re-run this cell on the real answer, before G6-a is FINAL (advisor 12-16, rule 29).
-  const w = realWorld(); await w.seed(); const srv = server(null, { real: w }); const answer = srv.handle;
-  srv.handle = async (fn, params, body) => {
-    const r = await answer(fn, params, body); if (fn !== 'adminGetBrand' || !r || !r.ok) return r;
-    const j = await r.json(); assert.ok(!('last_change' in j), 'PROVISIONAL last_change: the real core serves it now — remove this augmentation');
-    return okJson({ ...j, last_change: { kind: 'adminCreateBrand', at: Date.UTC(2026, 11, 16, 18) } });
-  };
+  // the create and the detail's last_change are the REAL cores' (5f S4 + S5a)
+  const w = realWorld(); await w.seed(); const srv = server(null, { real: w });
   const C = await page({ srv }); await C.signIn(); await C.open(); await settle(30);
   const cs = C.d.createElement('style'); cs.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); C.d.head.append(cs);
   await fillCreate(C); C.btns('Crear restaurante').at(-1).click();

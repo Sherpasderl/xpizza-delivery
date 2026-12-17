@@ -1,6 +1,7 @@
 // «Restaurantes» (G6-a) — the pure decisions (restaurantes-logic.js). The cells marked [PROVISIONAL] run against the CONTRACT FAKE
 // (restaurantes-contract-fake.mjs), never a real writer: each is re-pinned to 5f's REAL admin cores when S1/S4/S5 land (advisor 12-02).
 // Run: node --test xpizza-portal/restaurantes-logic.test.mjs
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -123,6 +124,16 @@ test('who · when: last_change { kind, at } (5f S5a; kind = the endpoint name) �
   assert.deepEqual(['adminCreateBrand', 'adminActivateBrand', 'adminDeactivateBrand', 'adminRename', 'adminSetConfigSection'].map((kind) => L.whoLine({ kind, at })),
     ['Creado', 'Activado', 'Desactivado', 'Renombrado', 'Cambiado'].map((v) => v + tail), 'the endpoint name, mapped in one place');
   assert.deepEqual([null, undefined, {}, { kind: 'adminCreateBrand', at: 0 }, { at }, { op: 'adminCreateBrand', at }].map((c) => L.whoLine(c)), [null, null, null, null, null, null], 'absent or unreadable ⇒ no line');
+});
+
+// the drift cell against 5f's ONE list (admin/change-kinds.js): a kind added, renamed or dropped there fails here until its words are decided
+test('[S5a REAL] CHANGE_KINDS: every operation that moves last_change has its decided verb, and no verb names an operation the server lacks', () => {
+  const KINDS = createRequire(import.meta.url)('../xpizza-functions/admin/change-kinds.js'); const at = Date.UTC(2026, 11, 1, 22, 5);
+  const WORDS = { adminCreateBrand: 'Creado', adminRename: 'Renombrado', adminMaterialize: 'Cambiado', adminSetLocation: 'Cambiado', adminInitConfig: 'Cambiado', adminSetConfigSection: 'Cambiado',
+    adminPublishConfig: 'Cambiado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminCorrectOwnerEmail: 'Cambiado' };
+  assert.deepEqual([...KINDS.CHANGE_KINDS].sort(), Object.keys(WORDS).sort(), 'the decided list is the server\'s list');
+  assert.deepEqual(KINDS.CHANGE_KINDS.map((kind) => [kind, L.whoLine({ kind, at }).split(' por Sherpa')[0]]), KINDS.CHANGE_KINDS.map((kind) => [kind, WORDS[kind]]));
+  assert.deepEqual(Object.keys(L.CHANGE_VERB).filter((k) => !KINDS.CHANGE_KINDS.includes(k)), [], 'no verb for an operation that never moves it');
 });
 
 test('detail: invite chip/note, resend availability, team line, delete only on a never-activated Borrador', () => {

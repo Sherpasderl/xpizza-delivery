@@ -20,6 +20,7 @@ const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the 
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
 const { draftTokenOf } = require('./test/_draft-token');
 const OWNER = require('./admin/owner-writes');   // G6 S4 (5f cc6926cbe): adminCreateBrand, adminMarkOwnerInviteSent, adminResendOwnerInvite
+const RENAME = require('./admin/rename-writes');   // G6 S3: adminRename
 const CLAIMS = require('./branches/id-claims');
 const INVITES = require('./access/invites');     // the ordinary preview + acceptance of the invite a create makes
 const { projectionRef } = require('./platform-config/projection');
@@ -65,6 +66,7 @@ export function realWorld() {
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(RENAME.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
   for (const e of Object.values(OWNER.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
   let V = 0; const randomToken = () => `invite${String(++V).padStart(4, '0')}AAAAAAAAAAAAAAAAAA`;   // the invite id (as admin-create.test.js)
   const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
@@ -73,6 +75,9 @@ export function realWorld() {
     db, fs, FNS: Object.keys(eps),
     async brand(brandId, name, branch = 'Centro') { await ensureSeeded(); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
+    LOC,
+    now: () => NOW,   // the endpoints' clock
+    firstBranch: (name) => { const { brand_id: _b, ...first } = draftIn('x', name); return first; },
     seed: ensureSeeded,   // the owner's id-claim seed on a platform with no brand yet (a create through the page needs it)
     // another brand takes the NAME / another holder takes the ID after the server's own check, before the brand step (AC-RACE's two
     // interleavings, through the real writers). `id` = the id the create under test was allocated
