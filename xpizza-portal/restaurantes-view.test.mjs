@@ -188,13 +188,14 @@ test('[S5a REAL] frames 9 → 12: the seven real items; «Activar» stays off wh
 test('[S5a REAL] «Desactivar» sends the brand and its generation, nothing else; the brand goes off and its branches keep their state', async () => {
   const w = await activationWorld(); const c = await w.a.readyBrand('Pizzería Del Valle'); await w.on(c.brandId, [c.rid]);
   const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const centro = () => { const r = [...P.host().querySelectorAll('.rs-row')].find((x) => x.querySelector('b').textContent === 'Centro'); return [r.querySelector('s').textContent, r.querySelector('.rs-chip').textContent]; };
+  assert.deepEqual(centro(), ['Abierta · recibe pedidos', 'Activo'], 'on: the open branch says so');
   const gen = w.a.gen(c.brandId);
   P.btn('Desactivar').click(); await settle(5); P.btn('Desactivar').click(); await settle(80);
   assert.deepEqual(bodies(P, 'adminDeactivateBrand'), [{ brand_id: c.brandId, expected_generation: gen }]);
   assert.deepEqual([w.state(c.brandId), w.active(c.rid)], ['off', true]);
   assert.ok(P.text().includes('Desactivado: no recibe pedidos en ninguna sucursal.') && /Desactivado por Sherpa/.test(P.text()), P.text().slice(0, 400));
-  const row = [...P.host().querySelectorAll('.rs-row')].find((r) => r.querySelector('b').textContent === 'Centro');
-  assert.deepEqual([row.querySelector('s').textContent, row.querySelector('.rs-chip').textContent], ['No recibe pedidos', 'Desactivado'], 'an open branch of a brand that is off never reads «recibe pedidos»');
+  assert.deepEqual(centro(), ['No recibe pedidos', 'Desactivado'], 'an open branch of a brand that is off never reads «recibe pedidos»');
 });
 
 const NORTE = 'Norte tiene pedidos activos o programados. Resolvelos desde Central antes de activar.';
