@@ -35,6 +35,10 @@ async function asManager({ db, resolveBrand, HttpsError, authorizeManager: authz
 // integers only: an exhausted counter (MAX_SAFE_INTEGER) refuses BEFORE incrementing, so a generation is never imprecise or repeated.
 const nextPairGen = (cur) => (cur === null ? 1 : Number.isSafeInteger(cur) && cur >= 1 && cur < Number.MAX_SAFE_INTEGER ? cur + 1 : undefined);
 
+// the registry of a branch whose brand was deleted: shut for good (the rid is retired). The one fact pairing commits against.
+const registryClosed = (node) => isObj(node) && node._closed === true;
+const CLOSED_REGISTRY = Object.freeze({ _closed: true });
+
 async function pairDevice(deps, auth, data) {
   const { db, adminAuth, HttpsError, now, randomId } = deps;
   onlyKeys(data, ['rid', 'label'], HttpsError);
@@ -42,13 +46,6 @@ async function pairDevice(deps, auth, data) {
   if (!rid || !label) throw new HttpsError('invalid-argument', 'bad rid/label');
   if (!(await pairingEnabled(db))) throw new HttpsError('failed-precondition', 'not_enabled');
   const by = await asManager(deps, auth, rid);
-  // B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.
-  let closing;
-  try {
-    const b = await deps.resolveBrand(db, rid);   // the handheld's one brand derivation (merchant-brand.js)
-    closing = (await db.ref(`brands/${b}/closing`).once('value')).val() != null;
-  } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }
-  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');
   let base;
   try { base = V.vPrepBase((await db.ref(`restaurants/${rid}/identity/prep_default_min`).once('value')).val()); } catch (_) { throw new HttpsError('unavailable', 'identity unreadable'); }
   if (base === null) throw new HttpsError('failed-precondition', 'no_prep_base');
@@ -58,7 +55,17 @@ async function pairDevice(deps, auth, data) {
   catch (_) { throw new HttpsError('unavailable', 'pair generation unavailable'); }
   if (!g || !g.committed || !Number.isInteger(pairGen) || g.snapshot.val() !== pairGen) throw new HttpsError('unavailable', 'pair generation unavailable');
   await adminAuth.createUser({ uid });
-  await db.ref(`restaurants/${rid}/handhelds/${uid}`).set({ kind: 'handheld', label, paired_at: now(), paired_by: by, revoked: false, pair_gen: pairGen });
+  // THE registration commit (B13 S5b, Codex #925): ONE transaction on the branch's registry, which a brand delete SHUTS first
+  // (`_closed`, branches/brand-delete-effects.js closeDevices) and only then scans. So a pairing either lands before the door and
+  // is revoked by the delete's scan, or meets the door: no row, the Auth user it created is deleted, and no token is ever issued.
+  const row = { kind: 'handheld', label, paired_at: now(), paired_by: by, revoked: false, pair_gen: pairGen };
+  let reg;
+  try { reg = await db.ref(`restaurants/${rid}/handhelds`).transaction((cur) => (registryClosed(cur) ? undefined : { ...(isObj(cur) ? cur : {}), [uid]: row })); }
+  catch (_) { throw new HttpsError('unavailable', 'registry unavailable'); }   // outcome unknown: nothing is deleted, no token is issued
+  if (!reg || reg.committed !== true) {
+    try { await adminAuth.deleteUser(uid); } catch (_) { /* a row-less, token-less Auth user opens nothing */ }
+    throw new HttpsError('failed-precondition', 'brand_closing');
+  }
   const custom_token = await adminAuth.createCustomToken(uid, { handheld: true, rid });
   return { uid, custom_token };
 }
@@ -117,4 +124,4 @@ async function myLocations(deps, auth, _data) {
   return out.sort((a, z) => (a.brand_id < z.brand_id ? -1 : a.brand_id > z.brand_id ? 1 : a.rid < z.rid ? -1 : a.rid > z.rid ? 1 : 0));
 }
 
-module.exports = { revokeRow, pairDevice, revokeDevice, heartbeat, myLocations };
+module.exports = { registryClosed, CLOSED_REGISTRY, revokeRow, pairDevice, revokeDevice, heartbeat, myLocations };

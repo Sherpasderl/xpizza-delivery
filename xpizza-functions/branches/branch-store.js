@@ -241,6 +241,9 @@ async function runOp(db, brandId, spec, callId, now, clock, ctx = {}) {
   return STEPS[a.op.kind](db, a.op, callId, clk, { ...ctx, takeover: a.takeover });
 }
 
+// what a brand delete leaves of a branch: { draft_seq, handhelds: { _closed: true } } and nothing else
+const retiredBranch = (n) => isObj(n) && Object.keys(n).sort().join() === 'draft_seq,handhelds' && isObj(n.handhelds) && Object.keys(n.handhelds).join() === '_closed' && n.handhelds._closed === true;
+
 // rid → its brand (routing only; every step re-verifies under the lock)
 async function brandOfRid(db, rid) {
   const d = await val(db, `restaurants/${rid}/draft`);
@@ -1140,6 +1143,12 @@ const STEPS = {
       if (!(await fresh(db, op, callId, clk, 'catalog'))) return LOST;
     }
     if (op.step === 'catalog') {
+      // the catalog is closed: the delete only moves forward from here. Shut every branch's device registry FIRST (Codex #925), so
+      // the device scan of the next step sees every device that will ever register.
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await fx.closeDevices(rid);
+      }
       if (!(await fresh(db, op, callId, clk))) return LOST;
       await fx.closeRoster(brandId, at);
       if (!(await fresh(db, op, callId, clk))) return LOST;
@@ -1161,7 +1170,7 @@ const STEPS = {
         if (!(await fresh(db, op, callId, clk))) return LOST;
         await fx.removeConfig(rid);
         if (!(await fresh(db, op, callId, clk))) return LOST;
-        await txn(db, `restaurants/${rid}`, (cur) => (isObj(cur) && Object.keys(cur).some((k) => k !== 'draft_seq') ? { draft_seq: (cur.draft_seq || 0) + 1 } : undefined));
+        await txn(db, `restaurants/${rid}`, (cur) => (isObj(cur) && !retiredBranch(cur) ? { draft_seq: (cur.draft_seq || 0) + 1, handhelds: { _closed: true } } : undefined));   // what is left of a deleted branch: its draft counter and its shut device registry
         if (!plan.rids[rid].res) continue;
         if (!(await fresh(db, op, callId, clk))) return LOST;
         await removeIfSame(db, `rid_reservations/${rid}`, plan.rids[rid].res);

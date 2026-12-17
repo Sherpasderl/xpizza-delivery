@@ -45,7 +45,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
   assert.ok(claim && claim.retired === true && claim.kind === 'brand' && claim.op_id === undefined, `${L}: the brand id is retired: ${JSON.stringify(claim)}`);
   for (const rid of rids) {
     const node = w.db.get(`restaurants/${rid}`);
-    assert.deepStrictEqual(Object.keys(node || {}), ['draft_seq'], `${L}: restaurants/${rid} keeps only the draft count: ${JSON.stringify(node).slice(0, 200)}`);
+    assert.deepStrictEqual([Object.keys(node || {}).sort(), (node || {}).handhelds], [['draft_seq', 'handhelds'], { _closed: true }], `${L}: restaurants/${rid} keeps only the draft count and its shut device registry: ${JSON.stringify(node).slice(0, 200)}`);
     const rc = w.db.get(CLAIMS.claimPath(rid));
     assert.ok(rc && rc.retired === true && rc.kind === 'location' && rc.op_id === undefined, `${L}: the rid ${rid} is retired: ${JSON.stringify(rc)}`);
     assert.strictEqual(w.db.get(`rid_reservations/${rid}`), null, `${L}: no reservation left for ${rid}`);
@@ -126,7 +126,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     const r = await del(w, c.brandId);
     assert.deepStrictEqual([r.status, r.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `${L}: ${JSON.stringify(r.body)}`);
     await assertGone(w, L, c);
-    assert.deepStrictEqual(w.authCalls, [['updateUser', device, { disabled: true }], ['revokeRefreshTokens', device]], `${L}: the device's Auth user is disabled and its tokens revoked: ${JSON.stringify(w.authCalls)}`);
+    assert.deepStrictEqual(w.authCalls, [['createUser', device], ['createCustomToken', device], ['updateUser', device, { disabled: true }], ['revokeRefreshTokens', device]], `${L}: the device's Auth user is disabled and its tokens revoked: ${JSON.stringify(w.authCalls)}`);
     assert.strictEqual(w.db.get(`member_of/ownerN1/brands/${c.brandId}`), null, `${L}: the owner's index no longer names the brand`);
     const M = require('../access/membership');
     assert.deepStrictEqual(await M.myLocations({ db: w.db }, { uid: 'ownerN1', token: {} }), [], `${L}: the owner's locations are empty`);
@@ -325,9 +325,11 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     // a Sherpa-admin write outside the lifecycle lock, and a pairing
     const cfg = await w.call('adminSetConfigSection', { rid: c.rid, section: 'ready_time', expected_rev: 2, value: { default_min: 25 } });
     assert.deepStrictEqual([cfg.status, cfg.body], [409, { error: 'brand_closing' }], `${L}: a config write on a closing brand: ${JSON.stringify(cfg.body)}`);
+    assert.deepStrictEqual([JSON.stringify(everything(w)), fsDump(w)], [mid, fsMid], `${L}: every refusal wrote nothing, in either store`);
+    const regMid = JSON.stringify(w.db.get('restaurants'));
     let pairErr = null; try { await w.handheld(c.rid); } catch (e) { pairErr = e; }
     assert.ok(pairErr && /brand_closing/.test(String(pairErr.message)), `${L}: a pairing on a closing brand: ${pairErr && pairErr.message}`);
-    assert.deepStrictEqual([JSON.stringify(everything(w)), fsDump(w)], [mid, fsMid], `${L}: every refusal wrote nothing, in either store`);
+    assert.deepStrictEqual([JSON.stringify(w.db.get('restaurants')), w.authCalls.filter((x) => x[0] === 'createCustomToken').length], [regMid, 0], `${L}: the refused pairing registered nothing and was issued no token (it only spent a pairing number)`);
     // the retry (the same op, after the dead call's lease)
     const again = await del(w, c.brandId, 'delete-crash-0001', gen, at + S.LEASE_MS + 1);
     assert.deepStrictEqual([again.status, again.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `${L}: the retry finishes: ${JSON.stringify(again.body)}`);
@@ -413,6 +415,85 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     assert.deepStrictEqual(seen.map((x) => [x.status, x.body.error]), [[409, 'brand_busy'], [409, 'brand_busy']], `🔴 ${L}: ${JSON.stringify(seen.map((x) => x.body))}`);
     assert.deepStrictEqual([r.status, r.body.outcome], [200, 'committed'], `${L}: the delete finishes: ${JSON.stringify(r.body)}`);
     await assertGone(w, L, c);
+  });
+
+  await cell('AD-SAME-OP: two requests of the SAME op meet — the one that finds the brand busy never spends the op: the holder finishes (the receipt is done), or the holder dies and the retry resumes and finishes', async (L) => {
+    for (const crash of [false, true]) {
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken);
+      const gen = w.gen(c.brandId); const at = w.tick(); const OP = 'delete-same-0001';
+      let release; const aDone = new Promise((r) => { release = r; });
+      let holding; const bHolds = new Promise((r) => { holding = r; });
+      let pB;
+      w.db.hooks[`brand_ops/${c.brandId}`] = async () => {   // request A has created the receipt and is about to take the lock: request B takes it first…
+        w.db.hooks[`brands/${c.brandId}`] = async () => {    // …and holds it (right before its closing flag) until A has answered
+          holding(); await aDone;
+          if (crash) w.db.hooks[`brand_members/${c.brandId}`] = async () => { throw new Error('outage (test): before the roster tombstone'); };
+        };
+        pB = del(w, c.brandId, OP, gen, at + 1);
+        await bHolds;
+      };
+      let a; let b;
+      await quiet(async () => {   // ONE quiet span over both requests (the dying holder logs its outage)
+      a = await del(w, c.brandId, OP, gen, at);
+      assert.deepStrictEqual([a.status, a.body.error], [409, 'brand_busy'], `${L} [crash=${crash}]: the request that met its own op's lock: ${JSON.stringify(a.body)}`);
+      assert.deepStrictEqual([w.db.get(`admin_ops/${OP}/refused`), typeof w.db.get(`admin_ops/${OP}/proof_key`)], [null, 'string'], `🔴 ${L} [crash=${crash}]: a busy answer never spends the op — the receipt stays open, its proof live`);
+      release(); b = await pB;
+      });
+      if (!crash) {
+        assert.deepStrictEqual([b.status, b.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `${L}: the holder finishes: ${JSON.stringify(b.body)}`);
+        assert.deepStrictEqual([typeof w.db.get(`admin_ops/${OP}/result`), w.db.get(`admin_ops/${OP}/refused`)], ['object', null], `🔴 ${L}: the holder finished ⇒ the receipt is DONE, not refused`);
+      } else {
+        assert.deepStrictEqual([b.status, b.body], [503, { error: 'unavailable', retryable: true }], `${L}: the holder dies: ${JSON.stringify(b.body)}`);
+        assert.deepStrictEqual([w.db.get(`brand_members/${c.brandId}`)._closed, w.db.get(`admin_ops/${OP}/refused`)], [undefined, null], `${L}: premise — the roster still stands, the receipt is open`);
+      }
+      const again = await del(w, c.brandId, OP, gen, at + S.LEASE_MS + 60 * 1000);
+      assert.deepStrictEqual([again.status, again.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `🔴 ${L} [crash=${crash}]: the retry of the same op ${crash ? 'resumes and finishes' : 'answers the same 200'}: ${again.status} ${JSON.stringify(again.body)}`);
+      await assertGone(w, L, c);
+      await quiet(() => w.sweep(w.tick() + 3 * 60 * 60 * 1000));
+      assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand').filter((o) => o === 'committed'), ['committed'], `🔴 ${L} [crash=${crash}]: exactly ONE committed record for the delete: ${outcomes(w, 'adminDeleteDraftBrand')}`);
+    }
+  });
+
+  await cell('AD-PAIR-RACE: a pairing in flight meets the delete, both orders — it finds the registry shut (no device row, no Auth user, no token), or it registers first and the delete revokes it', async (L) => {
+    const paired = (w, uid) => w.authCalls.filter((x) => x[1] === uid).map((x) => (x[0] === 'updateUser' ? `updateUser:${JSON.stringify(x[2])}` : x[0]));
+    {   // the pairing passed every check and is paused creating its Auth user; the delete runs to its 200; the pairing resumes
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); await w.config(c.rid);
+      let d = null; let uid = null;
+      w.onCreateUser = async (u) => { uid = u; d = await del(w, c.brandId); };
+      let err = null; try { await w.handheld(c.rid); } catch (e) { err = e; }
+      assert.deepStrictEqual([d && d.status, d && d.body.outcome], [200, 'committed'], `${L}: premise — the delete finished while the pairing was paused: ${JSON.stringify(d && d.body)}`);
+      assert.ok(err && /brand_closing/.test(String(err.message)), `🔴 ${L}: the late pairing is refused: ${err && err.message}`);
+      assert.deepStrictEqual(w.db.get(`restaurants/${c.rid}`), { draft_seq: w.db.get(`restaurants/${c.rid}/draft_seq`), handhelds: { _closed: true } }, `🔴 ${L}: the late pairing left no device row: ${JSON.stringify(w.db.get(`restaurants/${c.rid}`))}`);
+      assert.deepStrictEqual(paired(w, uid), ['createUser', 'deleteUser'], `🔴 ${L}: the late pairing left no Auth user and was issued no token: ${JSON.stringify(paired(w, uid))}`);
+      await assertGone(w, L, c);
+    }
+    {   // the paused pairing resumes AFTER the delete scanned the devices and before the branch is cleaned up: the door was shut first
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); await w.config(c.rid);
+      let err = null; let tried = false;
+      let go; const released = new Promise((r) => { go = r; }); let paused; const isPaused = new Promise((r) => { paused = r; });
+      w.onCreateUser = async () => { paused(); await released; };   // the pairing passed every check and waits, creating its Auth user
+      const pairing = w.handheld(c.rid).then(() => null, (e) => e);
+      await isPaused;
+      w.db.hooks[`public/brands/${c.brandId}`] = async () => { tried = true; go(); err = await pairing; };   // inside the delete, right after its device scan: the pairing resumes
+      const d = await del(w, c.brandId);
+      assert.deepStrictEqual([d.status, d.body.outcome, tried], [200, 'committed', true], `${L}: the delete finishes; a pairing was tried after its device scan: ${JSON.stringify(d.body)}`);
+      assert.ok(err && /brand_closing/.test(String(err.message)), `🔴 ${L}: a pairing after the device scan meets the shut registry: ${err && err.message}`);
+      assert.deepStrictEqual(w.authCalls.map((x) => x[0]), ['createUser', 'deleteUser'], `🔴 ${L}: a pairing after the device scan left no Auth user and no token: ${JSON.stringify(w.authCalls)}`);
+      await assertGone(w, L, c);
+    }
+    {   // the pairing registers right before the delete shuts the registry: the delete's scan (after the door) revokes it
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId); await w.materialize(c.rid, c.draftToken); await w.config(c.rid);
+      let uid = null;
+      w.db.hooks[`restaurants/${c.rid}/handhelds`] = async () => { uid = await w.handheld(c.rid); };   // inside the delete, right before it shuts the registry
+      const d = await del(w, c.brandId);
+      assert.deepStrictEqual([d.status, d.body.outcome, typeof uid], [200, 'committed', 'string'], `${L}: the delete finishes; the pairing had registered: ${JSON.stringify(d.body)}`);
+      assert.deepStrictEqual(paired(w, uid), ['createUser', 'createCustomToken', 'updateUser:{"disabled":true}', 'revokeRefreshTokens'], `🔴 ${L}: a device registered before the door is revoked by the delete (Auth user disabled, tokens revoked): ${JSON.stringify(paired(w, uid))}`);
+      await assertGone(w, L, c);
+    }
   });
 
   await cell('AD-CRASH-STEPS: the delete dies right after ANY of its writes — the retry of the same request finishes it, nothing half-applied, and the audit holds exactly ONE committed record', async (L) => {

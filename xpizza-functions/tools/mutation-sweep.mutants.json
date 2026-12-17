@@ -60321,21 +60321,6 @@
   ]
  },
  {
-  "id": "b13s5b-19",
-  "slice": "b13-s5b",
-  "label": "a device is paired on a closing brand",
-  "file": "merchant/merchant-devices.js",
-  "from": "  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');",
-  "to": "  if (false) throw new HttpsError('failed-precondition', 'brand_closing');",
-  "command": [
-   "node",
-   "admin/admin-delete.test.js"
-  ],
-  "kills_with": [
-   "AD-CRASH-CATALOG: a pairing on a closing brand"
-  ]
- },
- {
   "id": "b13s5b-20",
   "slice": "b13-s5b",
   "label": "a retry that finds the result never releases the dead attempt's lock",
@@ -60498,6 +60483,81 @@
   ],
   "kills_with": [
    "the roster is exactly its tombstone"
+  ]
+ },
+ {
+  "id": "b13s5b-19",
+  "slice": "b13-s5b",
+  "label": "a pairing registers on a shut device registry",
+  "file": "merchant/merchant-devices.js",
+  "from": "(cur) => (registryClosed(cur) ? undefined : { ...(isObj(cur) ? cur : {}), [uid]: row })",
+  "to": "(cur) => ({ ...(isObj(cur) ? cur : {}), [uid]: row })",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-PAIR-RACE: the late pairing is refused"
+  ]
+ },
+ {
+  "id": "b13s5b-31",
+  "slice": "b13-s5b",
+  "label": "a busy brand spends the delete op (Codex #925 P1)",
+  "file": "admin/delete-writes.js",
+  "from": "  if (!Object.prototype.hasOwnProperty.call(FINAL, r.error)) {",
+  "to": "  if (!(Object.prototype.hasOwnProperty.call(FINAL, r.error) || r.error === 'brand_busy')) {",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-SAME-OP [crash=false]: a busy answer never spends the op"
+  ]
+ },
+ {
+  "id": "b13s5b-32",
+  "slice": "b13-s5b",
+  "label": "the delete scans the devices without shutting the registry first",
+  "file": "branches/branch-store.js",
+  "from": "        await fx.closeDevices(rid);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-PAIR-RACE: a pairing after the device scan meets the shut registry"
+  ]
+ },
+ {
+  "id": "b13s5b-33",
+  "slice": "b13-s5b",
+  "label": "a pairing that lost to the delete leaves its Auth user",
+  "file": "merchant/merchant-devices.js",
+  "from": "    try { await adminAuth.deleteUser(uid); } catch (_) { /* a row-less, token-less Auth user opens nothing */ }\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-PAIR-RACE: the late pairing left no Auth user"
+  ]
+ },
+ {
+  "id": "b13s5b-34",
+  "slice": "b13-s5b",
+  "label": "the cleanup of a deleted branch reopens its device registry",
+  "file": "branches/branch-store.js",
+  "from": "? { draft_seq: (cur.draft_seq || 0) + 1, handhelds: { _closed: true } } : undefined));",
+  "to": "? { draft_seq: (cur.draft_seq || 0) + 1 } : undefined));",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "keeps only the draft count and its shut device registry"
   ]
  }
 ]

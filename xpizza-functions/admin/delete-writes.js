@@ -11,7 +11,9 @@
 //           brand_busy { interrupted } | op_conflict (the same op_id with another request) | writes_disabled
 //       503 audit_voided, retryable · 503 unavailable (an interrupted delete: the SAME op_id resumes it)
 //     A retry with the same op_id after a lost reply answers the same 200. After a refusal the op id is SPENT: its receipt keeps
-//     the refusal and keeps answering it (the screen starts a new op).
+//     the refusal and keeps answering it (the screen starts a new op). ONLY a refusal the store decided UNDER the brand lock is
+//     terminal: brand_busy never is (Codex #925 — the holder may be another request of this very op), the receipt stays open and
+//     the same op_id resumes from the saved step.
 //
 // AUDIT. The brand record is removed by this very op, so the proof cannot live there: it is written by the transaction that
 // creates the op's receipt admin_ops/{op_id} — the op's FIRST durable write (fence_absent), never deleted, exactly as
@@ -89,8 +91,7 @@ async function deleteCore(ctx, a) {
 
   const r = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }) });
   if (r.ok === true) return done(await val(db, receiptPath(opId)));
-  const spent = Object.prototype.hasOwnProperty.call(FINAL, r.error) || (r.error === 'brand_busy' && seen === 'created');
-  if (!spent) {
+  if (!Object.prototype.hasOwnProperty.call(FINAL, r.error)) {
     if (r.error === 'brand_busy') return { ...refuse(409, 'brand_busy', { interrupted: r.interrupted === true }), audit: verdict(await val(db, receiptPath(opId)), 'brand_busy') };   // a retry of an op another worker still runs
     const e = new Error('delete_brand'); e.code = r.error === 'lease_lost' ? 'lease_lost' : 'unavailable'; throw e;   // in flight: the same op_id resumes it
   }
@@ -105,8 +106,7 @@ async function deleteCore(ctx, a) {
   });
   const after = v.snapshot.val();
   if (isObj(after) && isObj(after.result)) return done(after);   // an attempt of this op finished meanwhile: that stands
-  const out = refusedAs(r.error, after);
-  return r.error === 'brand_busy' ? { ...out, body: { ...out.body, interrupted: r.interrupted === true } } : out;
+  return refusedAs(r.error, after);
 }
 
 // the brand exists, or this op already has its receipt (a retry after the brand record went)

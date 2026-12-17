@@ -21,6 +21,12 @@ function effectsOf({ db, fs, adminAuth }) {
     closeCatalog: (brandId, at) => closeBrandCatalog(fs, brandId, at),
     closeRoster: (brandId, at) => R.closeRoster(db, brandId, at),
     settleRoster: (brandId) => R.settleClosedRoster(db, brandId),
+    // SHUT the branch's device registry (Codex #925): the one fact a pairing commits against, in its own registration transaction.
+    // It is shut BEFORE the scan below and stays shut for good, so no device registers behind the delete.
+    closeDevices: async (rid) => {
+      const r = await db.ref(`restaurants/${rid}/handhelds`).transaction((cur) => (D.registryClosed(cur) ? undefined : { ...(isObj(cur) ? cur : {}), ...D.CLOSED_REGISTRY }));
+      if (!D.registryClosed(r && r.snapshot ? r.snapshot.val() : null)) throw new Error('brand-delete-effects: the device registry is not shut');
+    },
     // every registered handheld of the branch, through the handheld module's own revocation (row, Auth user, tokens)
     revokeDevices: async (rid, at) => {
       const rows = (await db.ref(`restaurants/${rid}/handhelds`).once('value')).val();
