@@ -15,12 +15,13 @@
 //     terminal: brand_busy never is (Codex #925 — the holder may be another request of this very op), the receipt stays open and
 //     the same op_id resumes from the saved step.
 //
-// AUDIT. The brand record is removed by this very op, so the proof cannot live there: it is written by the transaction that
-// creates the op's receipt admin_ops/{op_id} — the op's FIRST durable write (fence_absent), never deleted, exactly as
-// adminCreateBrand. So an attempt that finished the delete and died before its audit row closed is recorded COMMITTED by the
-// sweep, from the receipt. A refusal replaces the live proof by its void and writes `refused` in ONE transaction on the receipt —
-// never over a proof the sweep already settled (mark_settled), and never once a result is there. The store writes `result` only on
-// a receipt with no `refused`, so a result always stands under a live proof.
+// AUDIT. The brand record is removed by this very op, so the proof cannot live there: it lives on the op's receipt
+// admin_ops/{op_id} (the op's FIRST durable write — fence_absent — never deleted), and it is written by the store's transaction
+// that writes the RESULT there, for the attempt that finished the delete (advisor 2026-12-17). So «committed» is recorded only for
+// a delete that really ran to its end: the finishing attempt (by its reply, or by the sweep if it died before its audit row
+// closed). Every other attempt of the op is recorded refused — brand_busy, replayed, or not_committed by the sweep for one that
+// died mid-way — and a receipt whose op never ran, or stopped half-way, carries no proof and no result: pending, resumable. A
+// refusal writes `refused` on a receipt with no result; the store writes `result` only on a receipt with no `refused`.
 // Ids and numbers only ever enter an outbox row, a proof, a record or a log line.
 const crypto = require('crypto');
 const S = require('../branches/branch-store');
@@ -66,12 +67,12 @@ async function deleteCore(ctx, a) {
     if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }   // FIRST: a voided attempt writes nothing
     if (hasBody(cur)) { seen = mine(cur) ? 'replay' : 'op_conflict'; return undefined; }
     seen = 'created';
-    return proof.stamp({ ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now(), proof_key: key }, cur, { prior_rev: expectedGen, new_rev: null });
+    return { ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() };
   });
   if (seen === 'audit_voided') return VOIDED();
   if (seen === 'op_conflict') return refuse(409, 'op_conflict');
   if (seen !== 'created' && seen !== 'replay') { const e = new Error('receipt'); e.code = 'unavailable'; throw e; }
-  // this attempt committed exactly when ITS proof is live on the receipt; one that resumed or replayed another's op is `replayed`
+  // this attempt committed exactly when ITS proof stands on the receipt (it wrote the result); any other attempt of the op is `replayed`
   const verdict = (node, code = 'replayed') => (AUDIT.proved(node, key) ? { committed: true, priorRev: expectedGen, newRev: null } : { committed: false, code });
   const done = (node) => ({ status: 200, body: { ok: true, brand_id: brandId, outcome: 'committed' }, audit: verdict(node) });
   const refusedAs = (code, node) => ({ ...refuse(FINAL[code] || 409, publicCode(code)), audit: verdict(node, publicCode(code)) });
@@ -82,27 +83,25 @@ async function deleteCore(ctx, a) {
     // (brand_busy here is not a failure).
     const lock = await val(db, `brand_ops/${brandId}`);
     if (isObj(lock) && lock.kind === KIND && isObj(lock.inputs) && lock.inputs.op_id === opId) {
-      const rel = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }) });
+      const rel = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }), resultProof: proof });
       if (rel.ok !== true && rel.error !== 'brand_busy') { const e = new Error('delete_brand'); e.code = 'unavailable'; throw e; }
     }
     return done(rec);
   }
   if (isObj(rec) && typeof rec.refused === 'string') return refusedAs(rec.refused, rec);   // the op id is spent
 
-  const r = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }) });
+  const r = await S.deleteBrand(db, { brandId, expectedGen, opId, now: ctx.now(), fx: effectsOf({ db, fs: ctx.fs, adminAuth: ctx.adminAuth }), resultProof: proof });
   if (r.ok === true) return done(await val(db, receiptPath(opId)));
+  if (r.error === 'audit_voided') return VOIDED();   // the delete is done but this attempt was voided: the same op_id finishes it with its own proof
   if (!Object.prototype.hasOwnProperty.call(FINAL, r.error)) {
     if (r.error === 'brand_busy') return { ...refuse(409, 'brand_busy', { interrupted: r.interrupted === true }), audit: verdict(await val(db, receiptPath(opId)), 'brand_busy') };   // a retry of an op another worker still runs
     const e = new Error('delete_brand'); e.code = r.error === 'lease_lost' ? 'lease_lost' : 'unavailable'; throw e;   // in flight: the same op_id resumes it
   }
-  // ── a refusal that ends the op: ONE transaction on the receipt — `refused`, and the live proof replaced by its void (never a
-  // proof the sweep settled; never once a result is there: the store's result write and this one are on the same node)
+  // ── a refusal that ends the op: `refused` on the receipt, never once a result is there (the store's result write and this one
+  // are on the same node). No proof exists before a result, so there is none to void.
   const v = await db.ref(receiptPath(opId)).transaction((cur) => {
     if (!mine(cur) || cur.result !== undefined || cur.refused !== undefined) return cur === null ? null : undefined;
-    const next = { ...cur, refused: r.error };
-    const live = typeof cur.proof_key === 'string' ? AUDIT.proved(cur, cur.proof_key) : null;
-    if (live && live.settled !== true) { next.audit_keys = { ...cur.audit_keys, [cur.proof_key]: 'void' }; delete next.proof_key; }
-    return next;
+    return { ...cur, refused: r.error };
   });
   const after = v.snapshot.val();
   if (isObj(after) && isObj(after.result)) return done(after);   // an attempt of this op finished meanwhile: that stands
@@ -118,7 +117,7 @@ async function present(ctx, { brandId, opId }) {
 
 const ENDPOINTS = {
   adminDeleteDraftBrand: { name: 'adminDeleteDraftBrand', kind: 'write', parse: parseDelete, core: deleteCore,
-    audit: { store: 'rtdb', fenceAbsent: true, markSettled: true, closingOk: true, present, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
+    audit: { store: 'rtdb', fenceAbsent: true, closingOk: true, present, target: async (ctx, { brandId }) => ({ brand_id: brandId }), targetPath: ({ opId }) => receiptPath(opId),
       summary: ({ expectedGen }) => ({ fields: ['brand'], expected_version: expectedGen }) } },
 };
 

@@ -60381,21 +60381,6 @@
   ]
  },
  {
-  "id": "b13s5b-24",
-  "slice": "b13-s5b",
-  "label": "a refused delete keeps a live proof (the sweep would record it committed)",
-  "file": "admin/delete-writes.js",
-  "from": "    if (live && live.settled !== true) { next.audit_keys = { ...cur.audit_keys, [cur.proof_key]: 'void' }; delete next.proof_key; }",
-  "to": "    if (false) { next.audit_keys = { ...cur.audit_keys, [cur.proof_key]: 'void' }; delete next.proof_key; }",
-  "command": [
-   "node",
-   "admin/admin-delete.test.js"
-  ],
-  "kills_with": [
-   "AD-REFUSED: one refused record"
-  ]
- },
- {
   "id": "b13s5b-25",
   "slice": "b13-s5b",
   "label": "the draft's id counter is left under the closed catalog",
@@ -60558,6 +60543,51 @@
   ],
   "kills_with": [
    "keeps only the draft count and its shut device registry"
+  ]
+ },
+ {
+  "id": "b13s5b-24",
+  "slice": "b13-s5b",
+  "label": "the delete's audit proof is stamped when the receipt is created (a delete that never ran reads committed)",
+  "file": "admin/delete-writes.js",
+  "from": "    return { ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() };\n",
+  "to": "    return proof.stamp({ ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() }, cur, { prior_rev: expectedGen, new_rev: null });\n",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-NEVER-RAN: nothing says the delete is done"
+  ]
+ },
+ {
+  "id": "b13s5b-35",
+  "slice": "b13-s5b",
+  "label": "a finished delete leaves no audit proof with its result",
+  "file": "branches/branch-store.js",
+  "from": "        return rp ? rp.stamp({ ...cur, result }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };",
+  "to": "        return { ...cur, result };",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-DRAFT"
+  ]
+ },
+ {
+  "id": "b13s5b-36",
+  "slice": "b13-s5b",
+  "label": "an attempt the sweep voided still writes the result",
+  "file": "branches/branch-store.js",
+  "from": "        if (rp && rp.state(cur) === 'void') { voided = true; return undefined; }\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-VOIDED: the voided attempt"
   ]
  }
 ]

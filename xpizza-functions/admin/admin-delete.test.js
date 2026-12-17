@@ -331,13 +331,13 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     assert.ok(pairErr && /brand_closing/.test(String(pairErr.message)), `${L}: a pairing on a closing brand: ${pairErr && pairErr.message}`);
     assert.deepStrictEqual([JSON.stringify(w.db.get('restaurants')), w.authCalls.filter((x) => x[0] === 'createCustomToken').length], [regMid, 0], `${L}: the refused pairing registered nothing and was issued no token (it only spent a pairing number)`);
     // the retry (the same op, after the dead call's lease)
-    const again = await del(w, c.brandId, 'delete-crash-0001', gen, at + S.LEASE_MS + 1);
+    const again = await del(w, c.brandId, 'delete-crash-0001', gen, at + S.LEASE_MS + 60 * 1000);
     assert.deepStrictEqual([again.status, again.body], [200, { ok: true, brand_id: c.brandId, outcome: 'committed' }], `${L}: the retry finishes: ${JSON.stringify(again.body)}`);
     await assertGone(w, L, c);
-    // the dead call's audit intent is settled by the sweep from the receipt: COMMITTED, never «refused»; the retry is the replay
-    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['refused'], `${L}: before the sweep — only the retry's replay row`);
+    // «committed» belongs to the attempt that FINISHED the delete (the retry); the dead attempt, which stopped half-way, is settled by the sweep as not committed
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed'], `🔴 ${L}: before the sweep — the retry that finished the delete is the committed record`);
     await quiet(() => w.sweep(at + 2 * S.LEASE_MS + 10 * 60 * 1000));
-    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused'], `${L}: ONE committed record (the dead attempt, settled by the sweep), and the replay`);
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused'], `🔴 ${L}: ONE committed record (the attempt that finished); the attempt that died half-way is recorded not committed`);
     assert.deepStrictEqual(w.db.get('admin_audit_outbox'), null, `${L}: no intent left open`);
   });
 
@@ -437,7 +437,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
       await quiet(async () => {   // ONE quiet span over both requests (the dying holder logs its outage)
       a = await del(w, c.brandId, OP, gen, at);
       assert.deepStrictEqual([a.status, a.body.error], [409, 'brand_busy'], `${L} [crash=${crash}]: the request that met its own op's lock: ${JSON.stringify(a.body)}`);
-      assert.deepStrictEqual([w.db.get(`admin_ops/${OP}/refused`), typeof w.db.get(`admin_ops/${OP}/proof_key`)], [null, 'string'], `🔴 ${L} [crash=${crash}]: a busy answer never spends the op — the receipt stays open, its proof live`);
+      assert.deepStrictEqual([w.db.get(`admin_ops/${OP}/refused`), w.db.get(`admin_ops/${OP}/kind`)], [null, 'delete_brand'], `🔴 ${L} [crash=${crash}]: a busy answer never spends the op — the receipt stays open`);
       release(); b = await pB;
       });
       if (!crash) {
@@ -453,6 +453,40 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
       await quiet(() => w.sweep(w.tick() + 3 * 60 * 60 * 1000));
       assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand').filter((o) => o === 'committed'), ['committed'], `🔴 ${L} [crash=${crash}]: exactly ONE committed record for the delete: ${outcomes(w, 'adminDeleteDraftBrand')}`);
     }
+  });
+
+  await cell('AD-NEVER-RAN: a delete that met ANOTHER op\'s lock and was never retried reads done NOWHERE — its audit row is a refusal, the receipt has no result and no proof, the sweep adds nothing, the brand stands; the same op can still run later', async (L) => {
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId);
+    const gen = w.gen(c.brandId); const OP = 'delete-never-0001'; let r = null;
+    w.db.hooks[`restaurants/${c.rid}`] = async () => { r = await del(w, c.brandId, OP, gen); };   // inside ANOTHER op of the brand (the branch's materialization), which holds the lock
+    const m = await w.call('adminMaterialize', { rid: c.rid, draft_token: c.draftToken, location: LOC });
+    assert.strictEqual(m.status, 200, `${L}: premise — the other op finishes: ${JSON.stringify(m.body)}`);
+    assert.deepStrictEqual([r && r.status, r && r.body.error], [409, 'brand_busy'], `${L}: premise — the delete met another op's lock: ${JSON.stringify(r && r.body)}`);
+    const state = () => [outcomes(w, 'adminDeleteDraftBrand'), w.db.get(`admin_ops/${OP}/result`), w.db.get(`admin_ops/${OP}/refused`), w.db.get(`admin_ops/${OP}/audit_keys`), typeof w.db.get(`brands/${c.brandId}/name`), w.db.get(`admin_audit_last/brand_${c.brandId}/op`) === 'adminDeleteDraftBrand'];
+    assert.deepStrictEqual(state(), [['refused'], null, null, null, 'string', false], `🔴 ${L}: nothing says the delete is done: ${JSON.stringify(state())}`);
+    await quiet(() => w.sweep(w.tick() + 3 * 60 * 60 * 1000));
+    assert.deepStrictEqual(state(), [['refused'], null, null, null, 'string', false], `🔴 ${L}: the sweep adds no committed record: ${JSON.stringify(state())}`);
+    const later = await del(w, c.brandId, OP, gen, w.tick() + 4 * 60 * 60 * 1000);
+    assert.deepStrictEqual([later.status, later.body.outcome], [200, 'committed'], `${L}: the same op, retried later, runs: ${JSON.stringify(later.body)}`);
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused'], `${L}: ONE committed record, for the attempt that finished it`);
+    await assertGone(w, L, c);
+  });
+
+  await cell('AD-VOIDED: an attempt the sweep voided while it was still running writes no result and no proof — it answers audit_voided, and the retry of the same op finishes with the ONE committed record', async (L) => {
+    const w = await world();
+    const c = await w.create(); await w.acceptOwner(c.inviteId);
+    const gen = w.gen(c.brandId); const at = w.tick(); const OP = 'delete-void-0001';
+    w.db.hooks[`brands/${c.brandId}`] = async () => {   // the attempt is running (about to write its closing flag)…
+      w.db.hooks[`admin_ops/${OP}`] = async () => { await quiet(() => w.sweep(at + 3 * 60 * 60 * 1000)); };   // …and the sweep settles its intent right before its result write
+    };
+    const r = await quiet(() => del(w, c.brandId, OP, gen, at));
+    assert.deepStrictEqual([r.status, r.body], [503, { error: 'audit_voided', retryable: true }], `🔴 ${L}: the voided attempt: ${r.status} ${JSON.stringify(r.body)}`);
+    assert.deepStrictEqual([w.db.get(`admin_ops/${OP}/result`), outcomes(w, 'adminDeleteDraftBrand')], [null, ['refused']], `🔴 ${L}: no result, and the audit says not committed`);
+    const again = await del(w, c.brandId, OP, gen, at + S.LEASE_MS + 60 * 1000);
+    assert.deepStrictEqual([again.status, again.body.outcome], [200, 'committed'], `${L}: the retry finishes: ${JSON.stringify(again.body)}`);
+    assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused'], `${L}: ONE committed record`);
+    await assertGone(w, L, c);
   });
 
   await cell('AD-PAIR-RACE: a pairing in flight meets the delete, both orders — it finds the registry shut (no device row, no Auth user, no token), or it registers first and the delete revokes it', async (L) => {
