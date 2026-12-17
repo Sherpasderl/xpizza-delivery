@@ -59923,7 +59923,7 @@
   ],
   "label": "a resume before the first effect skips the readiness evaluation",
   "file": "branches/branch-store.js",
-  "from": "    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await landed() : false);",
+  "from": "    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await untouched() : false);",
   "to": "    const resumedBeforeEffect = false;",
   "kills_with": [
    "AA-RETRY: the retry evaluates again"
@@ -59953,7 +59953,7 @@
   ],
   "label": "the single-branch open resumed before its first effect keeps its old plan",
   "file": "branches/branch-store.js",
-  "from": "    if (!plan || beforeFirstEffect(plan, landedNow)) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
+  "from": "    if (!plan || beforeFirstEffect(plan, untouchedNow)) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
   "to": "    if (!plan) {\n      if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again",
   "kills_with": [
    "AA-E8-RETRY: the retry asks the facts again"
@@ -59983,7 +59983,7 @@
   ],
   "label": "an admitted plan counts as past the first effect (the admission checkpoint taken for an effect)",
   "file": "branches/branch-store.js",
-  "from": "isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && landedNow !== true));",
+  "from": "isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && untouchedNow === true));",
   "to": "isObj(plan) && plan.admit === 'pending';",
   "kills_with": [
    "AA-RETRY: admitted but no effect yet"
@@ -59996,10 +59996,10 @@
    "node",
    "admin/admin-activate.test.js"
   ],
-  "label": "the single-branch open takes its first effect as landed without reading the target",
+  "label": "the single-branch open never finds its first target untouched (an admitted plan with no effect is carried forward)",
   "file": "branches/branch-store.js",
-  "from": "      if (op.step === 'member') return true;\n",
-  "to": "      return true;\n",
+  "from": "      if (op.step === 'member') return false;\n",
+  "to": "      return false;\n",
   "kills_with": [
    "AA-E8-RETRY: admitted but no effect yet"
   ]
@@ -60012,12 +60012,27 @@
    "branches/pricing-admit.test.js",
    "C1"
   ],
-  "label": "the brand activation never recognises its first effect as landed (forward recovery lost)",
+  "label": "the brand activation always finds its first target untouched (forward recovery lost)",
   "file": "branches/branch-store.js",
-  "from": "      if (op.step === 'brand_on') return true;\n      const target",
-  "to": "      if (op.step === 'brand_on') return false;\n      return false;\n      const target",
+  "from": "      if (op.step === 'brand_on') return false;\n      const target",
+  "to": "      if (op.step === 'brand_on') return true;\n      return true;\n      const target",
   "kills_with": [
    "ADMIT-C1"
+  ]
+ },
+ {
+  "id": "b13s5a-40",
+  "slice": "b13-s5a",
+  "command": [
+   "node",
+   "admin/admin-activate.test.js"
+  ],
+  "label": "the brand activation goes back to proving PRESENCE by version arithmetic (seen + 1): another writer's edit reads as «no effect landed»",
+  "file": "branches/branch-store.js",
+  "from": "      return isObj(cur) && cur.version === (plan.seen || {})[target.split('/')[1]];",
+  "to": "      return !(isObj(cur) && cur.active === false && cur.version === (plan.seen || {})[target.split('/')[1]] + 1);",
+  "kills_with": [
+   "AA-RETRY-ALTERED: an altered target is not «no effect landed»"
   ]
  }
 ]

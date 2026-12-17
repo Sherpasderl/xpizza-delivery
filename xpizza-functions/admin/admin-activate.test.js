@@ -358,6 +358,46 @@ async function republish(w, brandId, rid) {
     assert.deepStrictEqual([stale.status, stale.body.error, unmetOf((stale.body.branches || [{ items: [] }])[0].items)], [409, 'not_ready', ['catalog_integrity:integrity_stale']], `🔴 ${L}: judged at the resume's time — ${JSON.stringify(stale.body)}`);
   });
 
+  await cell('AA-RETRY-ALTERED: the first effect is in and ANOTHER writer then moved its target ⇒ never the «no effect» re-ask: the saved plan answers', async (L) => {
+    // brand activation: B is closed by the op (its first write), the worker dies, the merchant edits B's profile (lock-free, version + 1),
+    // the monitor turns red. The retry must NOT conclude «nothing landed» and release on not_ready: B was closed by this very op
+    {
+      const w = await world({ routing: true });
+      const { b, A, B } = await twoOn(w);
+      assert.strictEqual((await deactivate(w, b)).status, 200);
+      assert.strictEqual((await S.setBranchActive(w.db, { rid: A, active: false, expectedVersion: identity(w, A).version, now: w.tick() })).ok, true);
+      const body = { brand_id: b, open: [A], expected_generation: w.gen(b) }; const at = w.tick(); const seen = identity(w, B).version;
+      w.db.failAfter[`restaurants/${B}/identity`] = 1;   // dies right after its first write (B closed)
+      const [crashed] = await quietLines(() => w.call('adminActivateBrand', body, at));
+      assert.deepStrictEqual([crashed.status, identity(w, B).active, identity(w, B).version], [503, false, seen + 1], 'premise: the first effect is in — B closed by the op');
+      assert.deepStrictEqual(await S.updateBranchProfile(w.db, { rid: B, patch: { prep_default_min: 35 }, expected: seen + 1, now: w.tick() }).then((r) => r.ok), true, 'premise: a profile edit moves B on');
+      assert.strictEqual(identity(w, B).version, seen + 2);
+      await w.observe(b, { state: 'violation', at: at + MIN });
+      await quiet(() => w.sweep(at + S.LEASE_MS));
+      const retry = await quiet(() => w.call('adminActivateBrand', body, at + S.LEASE_MS + MIN));
+      assert.notStrictEqual(retry.body.error, 'not_ready', `🔴 ${L}: an altered target is not «no effect landed» — ${JSON.stringify(retry.body)}`);
+      assert.deepStrictEqual([retry.status, retry.body.error, retry.body.rid], [409, 'stale_branch', B], `🔴 ${L}: the saved plan answers (the close's version moved) — ${JSON.stringify(retry.body)}`);
+      assert.deepStrictEqual([identity(w, B).active, w.db.get(`brands/${b}/activation/state`)], [false, 'off'], `🔴 ${L}: B stays closed, the brand off`);
+    }
+    // the single-branch open: the identity write (its first effect here: B is already a member) is in, the worker dies before the
+    // release, the merchant edits the profile, the handheld is revoked. The retry must not re-ask and answer «no handheld»
+    {
+      const w = await world({ routing: true });
+      const { b, B } = await twoOn(w);
+      assert.strictEqual((await S.setBranchActive(w.db, { rid: B, active: false, expectedVersion: identity(w, B).version, now: w.tick() })).ok, true);
+      const readers = RR.activationReaders(w.db, b, w.fs); const v = identity(w, B).version; const at = w.tick();
+      w.db.failAfter[`restaurants/${B}/identity`] = 1;   // dies right after the open is written
+      await quiet(() => assert.rejects(S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at, readers })));
+      assert.deepStrictEqual([identity(w, B).active, identity(w, B).version, w.db.get(`brand_ops/${b}/kind`)], [true, v + 1, 'activate'], 'premise: the open is in, the op not yet released');
+      assert.deepStrictEqual(await S.updateBranchProfile(w.db, { rid: B, patch: { prep_default_min: 35 }, expected: v + 1, now: w.tick() }).then((r) => r.ok), true, 'premise: a profile edit moves B on');
+      const devices = Object.keys(w.db.get(`restaurants/${B}/handhelds`));
+      await w.revokeHandheld(B, devices[0]);
+      const retry = await S.setBranchActive(w.db, { rid: B, active: true, expectedVersion: v, now: at + S.LEASE_MS + MIN, readers });
+      assert.notStrictEqual(retry.error, 'not_ready', `🔴 ${L} (single-branch open): an altered target is not «no effect landed» — ${JSON.stringify(retry)}`);
+      assert.deepStrictEqual([retry.ok, retry.error, identity(w, B).active], [false, 'stale_branch', true], `🔴 ${L} (single-branch open): the saved plan answers; the branch stays open — ${JSON.stringify(retry)}`);
+    }
+  });
+
   await cell('AA-RESUME: a reader-less resume of a plan saved before admission ⇒ interrupted, nothing written, the op released; the retry asks again', async (L) => {
     const w = await world({ routing: true });
     const c = await w.readyBrand(); const b = c.brandId; const rid = c.rid;

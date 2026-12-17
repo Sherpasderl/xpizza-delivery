@@ -172,14 +172,20 @@ async function fail(db, op, callId, error, extra = {}) {
    ⇒ null = admitted, go on | a result to return. */
 // THE FIRST EFFECT of an admitted op (activate, activate_brand) = its first BUSINESS write: on a branch identity or on the brand
 // record. The saved plan and the admission checkpoint (plan.admit 'done', written BEFORE that write — admitOnce) are the op's own
-// bookkeeping, never an effect (Codex #914). Whether the first effect is in is READ FROM ITS TARGET (`landed`, each step's own
-// recogniser of its own write, under the brand lock) — not inferred from a checkpoint. Until it is in, the facts the plan was built
-// on may have changed (a handheld revoked, a manager removed, a publication, an integrity observation — lock-free writers), so a
-// pass that RESUMES such a plan builds it again from the facts as they are now, and may end not_ready with nothing written
-// (Codex #912 P2-2). The admission it already holds is kept (admitOnce never admits a 'done' plan again). Once the first effect is
-// in, the op only moves forward on its saved plan. ONE definition, read by both steps (`landedNow` = the step's own read of its
-// target, asked only for an admitted plan). A plan with no admit field is not judged here: admitOnce refuses it.
-const beforeFirstEffect = (plan, landedNow) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && landedNow !== true));
+// bookkeeping, never an effect (Codex #914).
+// «BEFORE THE FIRST EFFECT» IS PROVED BY ABSENCE, NEVER BY PRESENCE (Codex #920): the first target is UNTOUCHED — its counter still
+// reads what the plan saw (identity.version; the brand's projection_gen; the membership still `staged`). Our own first write always
+// moves that counter and no writer ever moves one back (every identity write keeps or increments version, no path deletes or
+// rebuilds an identity; projection_gen and the memberships are written only by ops under this lock), so «equal» ⇒ our write is
+// certainly not in, whatever a lock-free writer did (a profile edit bumps the version: that reads as ALTERED, not as «our write»).
+// Each step reads its own target (`untouched`), inside the step, at the moment it decides.
+//   untouched ⇒ the facts the plan was built on may have changed (a handheld revoked, a manager removed, a publication, an
+//               integrity observation): a pass that RESUMES such a plan builds it again from the facts as they are now, and may
+//               end not_ready with nothing written (Codex #912). The admission it already holds is kept (never admitted twice).
+//   altered   ⇒ never the re-ask: the op follows its saved plan, whose own transactions recognise this op's write or answer
+//               stale_branch / stale_brand — exactly the path it had before this rule.
+// ONE definition, read by both steps. A plan with no admit field is not judged here: admitOnce refuses it.
+const beforeFirstEffect = (plan, untouchedNow) => isObj(plan) && (plan.admit === 'pending' || (plan.admit === 'done' && untouchedNow === true));
 const admitOf = (plan) => (isObj(plan) && plan.admit === 'done' ? 'done' : 'pending');
 async function admitOnce(db, op, callId, clk) {
   const plan = op.plan;
@@ -822,15 +828,15 @@ const STEPS = {
     const brandId = op.brand_id; const { rid, expected_version: ev } = op.inputs || {};
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    // this op's own first write, read from its target: the membership (staged → member) when the plan has one, else the identity
-    const landed = async () => {
-      if (op.step === 'member') return true;
-      if (plan.membership_to === 'member') return (await val(db, `brands/${brandId}/locations/${rid}`)) === 'member';
+    // the first target as the plan saw it: the membership still `staged` when the plan moves it, else the identity at the caller's version
+    const untouched = async () => {
+      if (op.step === 'member') return false;
+      if (plan.membership_to === 'member') return (await val(db, `brands/${brandId}/locations/${rid}`)) === 'staged';
       const cur = await val(db, `restaurants/${rid}/identity`);
-      return isObj(cur) && isObj(plan.patch) && cur.version === plan.patch.version && cur.active === plan.patch.active;
+      return isObj(cur) && cur.version === ev;
     };
-    const landedNow = isObj(plan) && plan.admit === 'done' ? await landed() : false;
-    if (!plan || beforeFirstEffect(plan, landedNow)) {
+    const untouchedNow = isObj(plan) && plan.admit === 'done' ? await untouched() : false;
+    if (!plan || beforeFirstEffect(plan, untouchedNow)) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');   // a resume before any write: nothing to finish — run it again
       const identity = await val(db, `restaurants/${rid}/identity`);
       if (!isObj(identity) || identity.brand_id !== brandId) return fail(db, op, callId, 'not_a_branch');
@@ -890,16 +896,15 @@ const STEPS = {
     const proof = boundProof(ctx, op, bound);
     if (!(await fresh(db, op, callId, clk))) return LOST;
     let plan = op.plan;
-    // this op's own first write, read from its target (plan.first): the first closed branch's identity, or the brand record
-    const landed = async () => {
-      if (op.step === 'brand_on') return true;
+    // the first target (plan.first) as the plan saw it: the first closed branch's identity at its seen version, or the brand at plan.gen
+    const untouched = async () => {
+      if (op.step === 'brand_on') return false;
       const target = typeof plan.first === 'string' ? plan.first : `brands/${brandId}`;
       const cur = await val(db, target);
-      if (target === `brands/${brandId}`) return isObj(cur) && (cur.projection_gen || 0) === plan.gen + 1 && isObj(cur.activation) && cur.activation.state === 'on';
-      const seen = (plan.seen || {})[target.split('/')[1]];
-      return isObj(cur) && cur.active === false && cur.version === seen + 1 && cur.active_changed_at === now;
+      if (target === `brands/${brandId}`) return isObj(cur) && (cur.projection_gen || 0) === plan.gen;
+      return isObj(cur) && cur.version === (plan.seen || {})[target.split('/')[1]];
     };
-    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await landed() : false);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
+    const resumedBeforeEffect = beforeFirstEffect(plan, isObj(plan) && plan.admit === 'done' ? await untouched() : false);   // evaluated again, at the RESUME's time (see beforeFirstEffect)
     if (!plan || resumedBeforeEffect) {
       if (!ctx.live) return fail(db, op, callId, 'interrupted');
       const io = ioOf(db, ctx.readers || {});
