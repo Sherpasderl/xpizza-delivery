@@ -238,7 +238,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "admin/endpoint.js",
-  "now": "B13 S5b (delta Q-B) — ONE check for every Sherpa-admin WRITE that does not run under the brand's lifecycle lock (config init /\n// section / publish, and the rest alike): the brand its audit target names carries `closing` while its delete is in flight ⇒ the\n// write is refused before anything is attempted. The lifecycle writes are serialized by the lock the delete holds; the delete's own\n// endpoint opts out (`closingOk`: its retry must reach its own op). `target` = { brand_id? , rid? } (ids only).\nasync function brandClosing(db, target) {\n  if (!isObj(target)) return false;\n  const read = async (p) => (await db.ref(p).once('value')).val();\n  let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;\n  if (!brandId && typeof target.rid === 'string' && target.rid) {\n    const b = (await read(`restaurants/${target.rid}/identity/brand_id`)) || (await read(`restaurants/${target.rid}/draft/brand_id`));\n    brandId = typeof b === 'string' && b ? b : target.rid;   // a legacy singleton is its own brand\n  }\n  return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;\n}\n\n// ",
+  "now": "B13 S5b (delta Q-B) — ONE check for every Sherpa-admin WRITE that does not run under the brand's lifecycle lock (config init /\n// section / publish, and the rest alike): the brand its audit target names carries `closing` while its delete is in flight ⇒ the\n// write is refused before anything is attempted. The lifecycle writes are serialized by the lock the delete holds; the delete's own\n// endpoint opts out (`closingOk`: its retry must reach its own op). `target` = { brand_id? , rid? } (ids only).\nasync function brandClosing(db, target) {\n  if (!isObj(target)) return false;\n  const read = async (p) => (await db.ref(p).once('value')).val();\n  let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;\n  if (!brandId && typeof target.rid === 'string' && target.rid) {\n    brandId = (await require('../branches/branch-store').brandOfRid(db, target.rid)) || target.rid;   // the store's one «brand of this branch»; a legacy singleton is its own brand\n  }\n  return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;\n}\n\n// ",
   "was": "",
   "times": 1
  },
@@ -382,7 +382,7 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "branches/branch-store.js",
-  "now": "deleteBrand, brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget",
+  "now": "deleteBrand, brandOfRid, brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget",
   "was": "renameBranch, renameBrand, validBrandName, readinessFacts",
   "times": 1
  },
@@ -946,20 +946,14 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "merchant/merchant-devices.js",
-  "now": "// B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.\n  let closing;\n  try {\n    const b = (await db.ref(`restaurants/${rid}/identity/brand_id`).once('value')).val();\n    closing = (await db.ref(`brands/${typeof b === 'string' && b ? b : rid}/closing`).once('value')).val() != null;\n  } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }\n  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');\n  ",
+  "now": "// B13 S5b: a brand that is being DELETED pairs no new device (its devices are being revoked). One read of the brand's flag.\n  let closing;\n  try {\n    const b = await deps.resolveBrand(db, rid);   // the handheld's one brand derivation (merchant-brand.js)\n    closing = (await db.ref(`brands/${b}/closing`).once('value')).val() != null;\n  } catch (_) { throw new HttpsError('unavailable', 'brand unreadable'); }\n  if (closing) throw new HttpsError('failed-precondition', 'brand_closing');\n  ",
   "was": "",
   "times": 1
  },
  {
   "file": "merchant/merchant-devices.js",
-  "now": "await revokeRow({ db, adminAuth, now }, rid, uid, row, by);\n  return { ok: true, uid };\n}\n// THE revocation of one registered handheld row, by whoever was authorized to do it (the manager above; the platform when a brand\n// that never opened is deleted — branches/brand-delete-effects.js). Steps in order, each idempotent.\nasync function revokeRow({ db, adminAuth, now }, rid, uid, row, by) {\n  ",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "merchant/merchant-devices.js",
-  "now": "uid);\n}\n",
-  "was": "uid);\n  return { ok: true, uid };\n}\n",
+  "now": "await revokeRow({ db, adminAuth }, rid, uid, row, by, now());\n  return { ok: true, uid };\n}\n// THE revocation of one registered handheld row, by whoever was authorized to do it (the manager above; the platform when a brand\n// that never opened is deleted — branches/brand-delete-effects.js). Steps in order, each idempotent.\nasync function revokeRow({ db, adminAuth }, rid, uid, row, by, at) {\n  if (row.revoked !== true) await db.ref(`restaurants/${rid}/handhelds/${uid}`).update({ revoked: true, revoked_at: at, revoked_by: by });\n  await adminAuth.updateUser(uid, { disabled: true });\n  await adminAuth.revokeRefreshTokens(uid)",
+  "was": "if (row.revoked !== true) await db.ref(`restaurants/${rid}/handhelds/${uid}`).update({ revoked: true, revoked_at: now(), revoked_by: by });\n  await adminAuth.updateUser(uid, { disabled: true });\n  await adminAuth.revokeRefreshTokens(uid);\n  return { ok: true, uid }",
   "times": 1
  },
  {
@@ -996,12 +990,6 @@ const HUNKS = Object.freeze([
   "file": "pixelpay-hosted-charge.js",
   "now": "admissionStanding, ",
   "was": "",
-  "times": 1
- },
- {
-  "file": "portal/branch-lifecycle-core.js",
-  "now": "brand_last_draft: 409, identity_conflict: 409, rid_conflict: 409,   // brand_last_draft (B13 S5b): the brand's one draft goes only with its brand (adminDeleteDraftBrand)",
-  "was": "identity_conflict: 409, rid_conflict: 409,",
   "times": 1
  },
  {
@@ -1414,12 +1402,6 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
-  "now": "pairDevice|once|restaurants/{}/identity/brand_id\": {\n   \"count\": 1,\n   \"disposition\": \"SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)\"\n  },\n  \"merchant/merchant-devices.js|",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
   "now": "ED-GET\"\n  },\n  \"sequenci",
   "was": "ED-GET\"\n  },\n  \"seed_identity.js|main|once|restaurants/{}/identity\": {\n   \"count\": 1,\n   \"disposition\": \"ANCESTOR: an ancestor listener is clean (RG-ANC)\"\n  },\n  \"sequenci",
   "times": 1
@@ -1474,6 +1456,12 @@ const HUNKS = Object.freeze([
  },
  {
   "file": "tools/rtdb-gate-manifest.json",
+  "now": "functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val\",\n   \"admin/",
+  "was": "",
+  "times": 1
+ },
+ {
+  "file": "tools/rtdb-gate-manifest.json",
   "now": "untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|untouched > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|val\",\n   \"branches/branch-store.js|deactivate_brand > branches/branch-store.js|val\",\n   \"branches/branch-store.js|dele",
   "was": "readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val\",\n   \"branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val\",\n   \"branches/branch-store.js|create_draft > branches/branch-store.js|val\",\n   \"branches/branch-store.js|deactiva",
   "times": 1
@@ -1499,12 +1487,6 @@ const HUNKS = Object.freeze([
  {
   "file": "tools/rtdb-gate-manifest.json",
   "now": "activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode\",\n   \"admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode\",\n   \"admin/",
-  "was": "",
-  "times": 1
- },
- {
-  "file": "tools/rtdb-gate-manifest.json",
-  "now": "pairDevice\": [\n   \"access/membership-admin-core.js|runMembershipAdmin > access/membership-admin-core.js|compareCutover > access/membership-admin-core.js|deviceResults > merchant/merchant-devices.js|pairDevice\"\n  ],\n  \"merchant/merchant-devices.js|",
   "was": "",
   "times": 1
  },
