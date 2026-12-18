@@ -1215,7 +1215,7 @@ const STEPS = {
       await txn(db, `admin_ops/${opId}`, (cur) => {
         if (!(isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined)) return undefined;
         if (rp && rp.state(cur) === 'void') { voided = true; return undefined; }
-        return rp ? rp.stamp({ ...cur, result }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };
+        return rp ? rp.stamp({ ...cur, result, proof_key: rp.key }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };   // proof_key: the permanent mark of who owns the completion (the proof itself is pruned later)
       });
       if (voided) return { ok: false, error: 'audit_voided' };
     }

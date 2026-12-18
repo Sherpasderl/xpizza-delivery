@@ -60535,7 +60535,7 @@
   "slice": "b13-s5b",
   "label": "a finished delete leaves no audit proof with its result",
   "file": "branches/branch-store.js",
-  "from": "        return rp ? rp.stamp({ ...cur, result }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };",
+  "from": "        return rp ? rp.stamp({ ...cur, result, proof_key: rp.key }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };",
   "to": "        return { ...cur, result };",
   "command": [
    "node",
@@ -60610,7 +60610,7 @@
   "slice": "b13-s5b",
   "label": "a delete finished by the CLI resume is never given its committed record",
   "file": "admin/delete-writes.js",
-  "from": "      return seen === 'replay' && proofless(cur) ? proof.stamp(cur, cur, { prior_rev: expectedGen, new_rev: null }) : undefined;",
+  "from": "      return seen === 'replay' && proofless(cur) ? proof.stamp({ ...cur, proof_key: key }, cur, { prior_rev: expectedGen, new_rev: null }) : undefined;",
   "to": "      return undefined;",
   "command": [
    "node",
@@ -60633,6 +60633,36 @@
   ],
   "kills_with": [
    "AD-RACE-FIRST: the device registries the delete had shut are reopened"
+  ]
+ },
+ {
+  "id": "b13s5b-40",
+  "slice": "b13-s5b",
+  "label": "completion ownership is read from the prunable proof (Codex #930): a replay after pruning becomes a second committed record",
+  "file": "admin/delete-writes.js",
+  "from": "  const proofless = (cur) => isObj(cur.result) && typeof cur.proof_key !== 'string';\n",
+  "to": "  const proofless = (cur) => isObj(cur.result) && !Object.values(isObj(cur.audit_keys) ? cur.audit_keys : {}).some(isObj);\n",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-PRUNED [cli=false]: a replay after the proof was pruned is still a replay"
+  ]
+ },
+ {
+  "id": "b13s5b-41",
+  "slice": "b13-s5b",
+  "label": "the finisher leaves no permanent completion mark with its result",
+  "file": "branches/branch-store.js",
+  "from": "rp.stamp({ ...cur, result, proof_key: rp.key }, cur,",
+  "to": "rp.stamp({ ...cur, result }, cur,",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-DRAFT"
   ]
  }
 ]

@@ -65,13 +65,15 @@ async function deleteCore(ctx, a) {
   // and audit line, and the same op_id is simply decided again under the lock.
   // A result that stands with NO proof (the delete was finished by the owner's CLI resume, which has no audit key) is adopted
   // here, in this same transaction, by the first request that finds it: that request is the delete's one committed record.
-  const proofless = (cur) => isObj(cur.result) && !Object.values(isObj(cur.audit_keys) ? cur.audit_keys : {}).some(isObj);
+  // WHO OWNS THE COMPLETION is the receipt's `proof_key`, written with the result (the finisher) or with the adoption, and never
+  // removed — not the proof itself, which the audit sweep prunes a day after its record is written (Codex #930).
+  const proofless = (cur) => isObj(cur.result) && typeof cur.proof_key !== 'string';
   let seen = null;
   await db.ref(receiptPath(opId)).transaction((cur) => {
     if (proof.state(cur) === 'void') { seen = 'audit_voided'; return cur === null ? null : undefined; }   // FIRST: a voided attempt writes nothing
     if (hasBody(cur)) {
       seen = mine(cur) ? 'replay' : 'op_conflict';
-      return seen === 'replay' && proofless(cur) ? proof.stamp(cur, cur, { prior_rev: expectedGen, new_rev: null }) : undefined;
+      return seen === 'replay' && proofless(cur) ? proof.stamp({ ...cur, proof_key: key }, cur, { prior_rev: expectedGen, new_rev: null }) : undefined;
     }
     seen = 'created';
     return { ...(isObj(cur) ? cur : {}), kind: KIND, brand_id: brandId, payload_hash: hash, at: ctx.now() };

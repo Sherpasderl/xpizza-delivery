@@ -590,6 +590,32 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
     assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand'), ['committed', 'refused', 'refused'], `🔴 ${L}: the first replay adopted the proofless result — ONE committed record, the next replay is a replay: ${outcomes(w, 'adminDeleteDraftBrand')}`);
   });
 
+  await cell('AD-PRUNED: a day later the audit sweep prunes the proof from the receipt — a replay of the op is still a replay: ONE committed record, for a delete an admin request finished and for one the CLI finished and a request adopted', async (L) => {
+    const DAY = 24 * 60 * 60 * 1000;
+    for (const cli of [false, true]) {
+      const w = await world();
+      const c = await w.create(); await w.acceptOwner(c.inviteId);
+      const gen = w.gen(c.brandId); const at = w.tick(); const OP = 'delete-prune-0001'; let t = at;
+      if (cli) {
+        w.db.hooks[`brand_members/${c.brandId}`] = async () => { throw new Error('outage (test): before the roster tombstone'); };
+        await quiet(() => del(w, c.brandId, OP, gen, at));
+        const { fxOf } = require('../test/_delete-brand');
+        t = at + S.LEASE_MS + 60 * 1000;
+        assert.strictEqual((await S.resumeBranchOp(w.db, { brandId: c.brandId, now: t, callId: 'cli-resume-2', fx: fxOf(w.db, w.fs) })).ok, true, `${L} [cli]: premise — the CLI resume finishes`);
+        await quiet(() => w.sweep(t + 60 * 60 * 1000));
+        t += 2 * 60 * 60 * 1000;
+      }
+      const done = await del(w, c.brandId, OP, gen, t);
+      assert.deepStrictEqual([done.status, done.body.outcome, w.db.get(`admin_ops/${OP}/proof_key`) != null, w.db.get(`admin_ops/${OP}/audit_keys`) != null], [200, 'committed', true, true], `${L} [cli=${cli}]: premise — finished${cli ? ' by the CLI and adopted by this request' : ''}, the proof stands: ${JSON.stringify(done.body)}`);
+      for (const k of [2, 4]) await quiet(() => w.sweep(t + k * DAY));   // the record is written, then (a day after) the proof is pruned
+      assert.deepStrictEqual(Object.values(w.db.get(`admin_ops/${OP}/audit_keys`) || {}).filter((v) => v !== null && typeof v === 'object'), [], `${L} [cli=${cli}]: premise — the sweep pruned the proof from the receipt`);
+      const replay = await del(w, c.brandId, OP, gen, t + 5 * DAY);
+      assert.deepStrictEqual([replay.status, replay.body.outcome], [200, 'committed'], `${L} [cli=${cli}]: the replay answers the same 200: ${JSON.stringify(replay.body)}`);
+      await quiet(() => w.sweep(t + 8 * DAY));
+      assert.deepStrictEqual(outcomes(w, 'adminDeleteDraftBrand').filter((o) => o === 'committed'), ['committed'], `🔴 ${L} [cli=${cli}]: a replay after the proof was pruned is still a replay — ONE committed record: ${outcomes(w, 'adminDeleteDraftBrand')}`);
+    }
+  });
+
   await cell('AD-CRASH-STEPS: the delete dies right after ANY of its writes — the retry of the same request finishes it, nothing half-applied, and the audit holds exactly ONE committed record', async (L) => {
     let points = 0;
     for (let k = 1; ; k += 1) {
