@@ -1,6 +1,6 @@
 // «Restaurantes» (G6-a; mockup QQRBFoS9 v5) — the PAGE over the shipped index.html with the REAL app.js, ventas.js, shell.js and
 // restaurantes.js. [… REAL] cells run on 5f's real endpoints (S1–S4 and, since 00072dea1, S5a activation). ⚠ [PROVISIONAL]
-// cells run on restaurantes-contract-fake.mjs; of the writes, «Eliminar borrador» stays there until 5f S5b, then it is re-pinned. The invite mailer is a stub
+// cells run on restaurantes-contract-fake.mjs. «Eliminar borrador» runs on 5f's real S5b endpoint (2093a2fa0) since 12-18. The invite mailer is a stub
 // (invite-mail.js calls Firebase); it records what the page asked it to send.
 // Run: node --test xpizza-portal/restaurantes-view.test.mjs
 import { test } from 'node:test';
@@ -266,23 +266,6 @@ test('[S5a REAL] last_change: the detail\'s line comes from what the admin endpo
   assert.deepEqual(await lineOf(id), ['adminRename', [`Renombrado ${when}`]]);
   const loc = await w.call('adminMaterialize', { rid: c.body.rid, draft_token: (await w.call('adminGetBrand', { brand_id: id })).body.branches[0].draft_token, location: w.LOC }); assert.equal(loc.status, 200, JSON.stringify(loc.body));
   assert.deepEqual(await lineOf(id), ['adminMaterialize', [`Cambiado ${when}`]], 'a change without its own verb');
-});
-
-test('[PROVISIONAL] frame 13: «Eliminar borrador» only on a never-activated Borrador; one op_id across a lost answer; back to the list with the toast', async () => {
-  const srv = server(seedThree); srv.fault.adminDeleteDraftBrand = ['afterDrop'];
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  [...P.host().querySelectorAll('.rs-q')][1].click(); await settle(60);
-  assert.equal(P.btn('Eliminar borrador'), undefined, 'an active brand never shows it');
-  P.host().querySelector('.rs-back').click(); await settle(30);
-  [...P.host().querySelectorAll('.rs-q')][2].click(); await settle(60);
-  P.btn('Eliminar borrador').click(); await settle(5);
-  assert.ok(P.text().includes('Vas a eliminar Brasas del Valle:'));
-  P.btn('Eliminar').click(); await settle(80);
-  const ops = P.n('adminDeleteDraftBrand').map((c) => c.body.op_id);
-  assert.equal(new Set(ops).size, 1);
-  assert.ok(P.text().includes('Borrador eliminado'));
-  assert.equal(srv.f.state.brands.has('bv'), false);
 });
 
 test('[PROVISIONAL] a 403 from the server ⇒ «No tenés acceso», no data, the cache cleared', async () => {
@@ -1736,4 +1719,124 @@ test('[S4 REAL] 16b (SBS 12-16): the review keeps each schedule run whole and th
   const note = P.host().querySelector('.rs-ownacts + .rs-fnote');
   assert.ok(note && note.nextElementSibling, 'premise: the invite note above the team row');
   assert.equal(css(note).paddingBottom, '12px');
+});
+
+// ── «Eliminar borrador» on 5f's REAL S5b endpoint (adminDeleteDraftBrand, 2093a2fa0): frame 13 + crop H, and what the delete answers ──
+const dels = (P) => P.n('adminDeleteDraftBrand').map((c) => c.body);
+const sameDelete = (P) => new Set(dels(P).map((x) => JSON.stringify(x))).size;
+const confirmDelete = async (P) => { P.btn('Eliminar borrador').click(); await settle(5); };
+const sendDelete = async (P) => { await confirmDelete(P); P.btn('Eliminar').click(); await settle(160); };
+const DEL_HELD = ['No se pudo completar.', 'Volvé a intentar en un momento.'];
+const DEL_OFFLINE = ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'];
+const onList = (P) => [P.state().page, P.text().includes(PN)];
+test('[S5b REAL] frame 13: the confirm names what goes; ONE exact request; the real delete; back on the list with the toast and the audit line', async () => {
+  const { w, P } = await invited();
+  const gen = await w.gen('pizzeria_nueva');
+  await confirmDelete(P);
+  assert.ok(P.text().includes('Vas a eliminar Pizzería Nueva: se borran su sucursal en borrador (Centro) y la invitación pendiente a Ana Reyes. No se puede deshacer.'), P.text().slice(-400));
+  assert.equal(dels(P).length, 0, 'the confirm writes nothing');
+  P.btn('Eliminar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, Object.keys(dels(P)[0]).sort(), dels(P)[0].brand_id, dels(P)[0].expected_generation], [1, ['brand_id', 'expected_generation', 'op_id'], 'pizzeria_nueva', gen]);
+  assert.deepEqual([w.db.get('brands/pizzeria_nueva'), w.db.get('brand_members/pizzeria_nueva/_closed')], [null, true], 'the real delete ran: no brand, the roster is its tombstone');
+  assert.deepEqual(onList(P), ['list', false], 'back on the list, the restaurant gone');
+  assert.ok(P.text().includes('Borrador eliminado') && P.text().includes('Pizzería Nueva (borrador) eliminado por Sherpa'), P.text().slice(-300));
+  assert.equal((await w.call('adminGetBrand', { brand_id: 'pizzeria_nueva' })).status, 404);
+});
+test('[S5b REAL] a lost answer: the SAME request again, the real replay answers the same 200 and re-runs nothing', async () => {
+  const { w, srv, P } = await invited(); srv.fault.adminDeleteDraftBrand = ['afterDrop'];
+  await sendDelete(P);
+  assert.deepEqual([dels(P).length, sameDelete(P)], [2, 1], 'the retry is the same request, byte for byte');
+  assert.deepEqual(onList(P), ['list', false]);
+  assert.ok(P.text().includes('Borrador eliminado'));
+  assert.equal(w.db.get('brands/pizzeria_nueva'), null);
+});
+test('[S5b REAL] the delete dies mid-way (503 unavailable): the same op resumes it — once by itself; after three, the held box and «Reintentar»', async () => {
+  const one = await invited(); one.w.dieInDelete('pizzeria_nueva', 1);
+  await sendDelete(one.P);
+  assert.deepEqual([dels(one.P).length, sameDelete(one.P), one.w.db.get('brands/pizzeria_nueva')], [2, 1, null]);
+  assert.ok(one.P.text().includes('Borrador eliminado'));
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/closing/op_id'), 'string', 'premise: the restaurant is half deleted');
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.deepEqual([P.state().page, P.btn('Eliminar borrador'), P.btn('Eliminar'), P.text().includes('sin conexión')], ['detail', undefined, undefined, false], 'no second delete can start beside the pending one');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, sameDelete(P), w.db.get('brands/pizzeria_nueva')], [4, 1, null], 'the same request finishes it');
+  assert.ok(P.text().includes('Borrador eliminado'));
+});
+test('[S5b REAL] a pending delete survives leaving the page: back on the restaurant, the SAME request is offered again (a new one could never finish it)', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  P.host().querySelector('.rs-back').click(); await settle(60);
+  assert.deepEqual(onList(P), ['list', true], 'premise: it is still listed');
+  await openBrand(P, PN);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(P.btn('Eliminar borrador'), undefined);
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([sameDelete(P), w.db.get('brands/pizzeria_nueva')], [1, null]);
+  assert.ok(P.text().includes('Borrador eliminado'));
+  for (let i = 0; i < P.w.sessionStorage.length; i++) assert.equal(/op_id|expected_generation/.test(P.w.sessionStorage.getItem(P.w.sessionStorage.key(i))), false, 'the pending request is not written to the browser');
+});
+test('[S5b REAL] no connection at all: «Seguimos sin conexión», the same request on «Reintentar»', async () => {
+  const { w, srv, P } = await invited(); srv.fault.adminDeleteDraftBrand = ['drop', 'drop', 'drop'];
+  await sendDelete(P);
+  for (const t of DEL_OFFLINE) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'nothing reached the server');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, sameDelete(P), w.db.get('brands/pizzeria_nueva')], [4, 1, null]);
+});
+test('[S5b REAL] brand_busy (another admin\'s delete holds the restaurant): pending, never a refusal; the same request after it ends finds the restaurant gone', async () => {
+  const { w, P } = await invited();
+  const rival = await w.holdDelete('pizzeria_nueva'); await settle(20);
+  await sendDelete(P);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(dels(P).length, 1, 'a busy restaurant is not hammered');
+  rival.open(); assert.equal((await rival.done).status, 200, 'the other delete finishes');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([sameDelete(P), onList(P)], [1, ['list', false]], 'the same request; the restaurant no longer exists: back on the list');
+});
+test('[S5b REAL] crop H `stale`: the restaurant changed since it was read ⇒ nothing deleted, «Volver a revisar» re-reads; a second try is a NEW request', async () => {
+  const { w, P } = await invited();
+  const r = await w.call('adminRename', { op_id: 'op_other_rename', kind: 'brand', id: 'pizzeria_nueva', name: 'Pizzería Otra', expected: await w.gen('pizzeria_nueva') });
+  assert.equal(r.status, 200, `premise — another admin renamed it: ${JSON.stringify(r.body)}`);
+  await sendDelete(P);
+  assert.ok(P.text().includes('Algo cambió mientras revisabas.'), P.text().slice(-300));
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'nothing deleted');
+  P.btn('Volver a revisar').click(); await settle(80);
+  assert.ok(P.text().includes('Pizzería Otra'));
+  await sendDelete(P);
+  assert.deepEqual([dels(P).length, new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [2, 2, null]);
+});
+test('[S5b REAL] writes_disabled (and any refusal with no drawing of its own): the family box where the confirm was, never a silent return', async () => {
+  const { w, P } = await invited(); await w.switchOff();
+  await sendDelete(P);
+  assert.equal(dels(P).length, 1);
+  assert.ok(P.text().includes('No se pudo completar.') && P.text().includes('Volvé a revisar y probá de nuevo.'), P.text().slice(-300));
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string');
+  assert.ok(P.btn('Volver a revisar'), 'the way on is a fresh read');
+});
+test('[S5b REAL] brand_closing: while a delete of the restaurant is half-way, «Reenviar invitación» says so and offers the list (no silent re-read)', async () => {
+  const { w, P } = await invited();
+  w.dieInDelete('pizzeria_nueva', 1);
+  const dead = await w.call('adminDeleteDraftBrand', { brand_id: 'pizzeria_nueva', op_id: 'op_other_delete', expected_generation: await w.gen('pizzeria_nueva') });
+  assert.deepEqual([dead.status, dead.body.error], [503, 'unavailable'], 'premise: another admin\'s delete died half-way');
+  P.btn('Reenviar invitación').click(); await settle(120);
+  assert.deepEqual(P.n('adminResendOwnerInvite').length, 1);
+  assert.ok(P.text().includes('Este restaurante se está eliminando.'), P.text().slice(-400));
+  assert.equal(globalThis.__mail.length, 0, 'no link is mailed for a restaurant that is going');
+});
+test('[S5b REAL] id_retired: a create left half-way whose restaurant was then deleted never loops — that request is spent; the next «Crear» is a NEW one and creates it', async () => {
+  const { w, P } = await s4((x) => x.failCatalog(3));
+  await fillCreate(P); await sendCreate(P);
+  for (const t of HELD) assert.ok(P.text().includes(t), t);
+  const d = await w.call('adminDeleteDraftBrand', { brand_id: 'pizzeria_nueva', op_id: 'op_other_delete', expected_generation: await w.gen('pizzeria_nueva') });
+  assert.equal(d.status, 200, `premise — another admin deleted the half-created restaurant: ${JSON.stringify(d.body)}`);
+  P.btn('Reintentar').click(); await settle(140);
+  assert.equal(P.text().includes(HELD[1]), false, `not held again: ${P.text().slice(-300)}`);
+  assert.ok(P.text().includes('No se pudo completar.') && P.btns('Crear restaurante').length > 0, 'the family refusal, the review open again');
+  await sendCreate(P);
+  assert.ok(P.text().includes('Restaurante creado'), P.text().slice(-300));
+  assert.equal(new Set(ops(P)).size, 2, 'a new request');
+  assert.equal(brandsIn(w).length, 1);
+  assert.notEqual(brandsIn(w)[0], 'pizzeria_nueva', 'a new id: the old one is retired');
 });

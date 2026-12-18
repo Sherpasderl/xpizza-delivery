@@ -21,6 +21,7 @@ const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-l
 const { draftTokenOf } = require('./test/_draft-token');
 const OWNER = require('./admin/owner-writes');   // G6 S4 (5f cc6926cbe): adminCreateBrand, adminMarkOwnerInviteSent, adminResendOwnerInvite
 const RENAME = require('./admin/rename-writes');   // G6 S3: adminRename
+const DELETE = require('./admin/delete-writes');   // B13 S5b (5f 2093a2fa0): adminDeleteDraftBrand
 const CLAIMS = require('./branches/id-claims');
 const INVITES = require('./access/invites');     // the ordinary preview + acceptance of the invite a create makes
 const { projectionRef } = require('./platform-config/projection');
@@ -68,6 +69,9 @@ export function realWorld() {
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
   for (const e of Object.values(RENAME.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
   for (const e of Object.values(OWNER.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(DELETE.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  // the Auth admin the delete revokes devices through (5f's own stub, test/_activation-world.js: it records, it refuses nothing)
+  const authCalls = []; const adminAuth = { updateUser: async (uid, patch) => { authCalls.push(['updateUser', uid, patch]); return {}; }, revokeRefreshTokens: async (uid) => { authCalls.push(['revokeRefreshTokens', uid]); } };
   let V = 0; const randomToken = () => `invite${String(++V).padStart(4, '0')}AAAAAAAAAAAAAAAAAA`;   // the invite id (as admin-create.test.js)
   const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
   let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
@@ -85,6 +89,18 @@ export function realWorld() {
     raceId(id) { db.hooks[`brand_ops/${id}`] = async () => { must(await CLAIMS.claimId(db, id, { kind: 'brand', brand_id: id, op_id: 'op_rival_claim' }, { inc: 'other', seeded: true }), 'rival claim'); }; },
     failCatalog(n) { const run = fs.runTransaction.bind(fs); let left = n; fs.runTransaction = async (fn) => { if (left > 0) { left -= 1; throw new Error('firestore down (test)'); } return run(fn); }; },
     switchOff: () => db.ref('platform_config/membership_writes_enabled').set(false),
+    // B13 S5b seams (admin-delete.test.js's own interleavings, through the real store):
+    //   dieInDelete — the next `n` deletes of the brand die right before the roster tombstone (AD-CRASH-CATALOG: 503 unavailable, the brand closing)
+    //   holdDelete — ANOTHER admin's delete holds the brand's lock, stopped right before its closing flag (AD-BUSY), until `open()`
+    dieInDelete(brandId, n = 1) { const arm = (left) => { db.hooks[`brand_members/${brandId}`] = async () => { if (left > 1) arm(left - 1); throw new Error('outage (test): before the roster tombstone'); }; }; arm(n); },
+    heal(brandId) { delete db.hooks[`brand_members/${brandId}`]; },
+    gen: async (brandId) => (await w.call('adminGetBrand', { brand_id: brandId })).body.brand.generation,
+    async holdDelete(brandId, opId = 'op_rival_delete') {
+      const body = { brand_id: brandId, op_id: opId, expected_generation: await w.gen(brandId) };
+      let open; const gate = new Promise((r) => { open = r; }); db.hooks[`brands/${brandId}`] = () => gate;
+      const done = w.call('adminDeleteDraftBrand', body);
+      return { open, done, body };
+    },
     preview: (inviteId) => INVITES.invitePreview({ db, now: () => NOW }, inviteId),
     accept: (inviteId, uid, email) => INVITES.acceptInvite({ db, now: () => NOW }, { uid, token: { email, email_verified: true } }, inviteId),
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
@@ -110,7 +126,7 @@ export function realWorld() {
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey, randomToken }, req);
+      return ep({ db, fs, adminAuth, verifyIdToken, now: () => NOW, newAuditKey, randomToken }, req);
     },
   };
   return w;
