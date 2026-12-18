@@ -1815,6 +1815,8 @@ test('[S5b REAL] writes_disabled (and any refusal with no drawing of its own): t
   assert.ok(P.text().includes('No se pudo completar.') && P.text().includes('Volvé a revisar y probá de nuevo.'), P.text().slice(-300));
   assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string');
   assert.ok(P.btn('Volver a revisar'), 'the way on is a fresh read');
+  P.host().querySelector('.rs-back').click(); await settle(60); await openBrand(P, PN);
+  assert.deepEqual([!!P.btn('Eliminar borrador'), P.btn('Reintentar'), P.text().includes(DEL_HELD[1])], [true, undefined, false], 'a refused request is over: coming back offers a fresh delete, never the old one again');
 });
 test('[S5b REAL] brand_closing: while a delete of the restaurant is half-way, «Reenviar invitación» says so and offers the list (no silent re-read)', async () => {
   const { w, P } = await invited();
