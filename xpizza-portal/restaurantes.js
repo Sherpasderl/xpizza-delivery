@@ -795,9 +795,9 @@ function forgetDels(keepUid) { for (const k of delKeys()) if (!keepUid || !k.sta
 function restoreDels(uid) {
   if (!uid) return;
   for (const k of delKeys()) {
-    if (!k.startsWith(`${DEL_KEY}${uid}.`)) continue;
+    if (!k.startsWith(`${DEL_KEY}${uid}.`)) continue;   // this admin's keys (another admin's were removed at sign-in: the portal:auth listener)
     const v = store.get(k);
-    const ok = v && typeof v.brand_id === 'string' && k === delKey(uid, v.brand_id) && typeof v.op_id === 'string' && v.op_id && Number.isInteger(v.expected_generation) && typeof v.name === 'string';
+    const ok = v && typeof v.brand_id === 'string' && typeof v.op_id === 'string' && v.op_id && Number.isInteger(v.expected_generation) && typeof v.name === 'string';
     if (!ok) { store.del(k); continue; }
     if (!S.dels[v.brand_id]) S.dels[v.brand_id] = { body: { brand_id: v.brand_id, op_id: v.op_id, expected_generation: v.expected_generation }, name: v.name, inflight: false, held: 'held' };
   }
