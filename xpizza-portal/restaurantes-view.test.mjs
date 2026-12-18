@@ -1843,3 +1843,8 @@ test('[S5b REAL] id_retired: a create left half-way whose restaurant was then de
   assert.equal(brandsIn(w).length, 1);
   assert.notEqual(brandsIn(w)[0], 'pizzeria_nueva', 'a new id: the old one is retired');
 });
+test('16c: the delete\'s pending box spans the page foot like the refusal boxes beside it — never a narrow box at desktop (SBS 12-18, 1280)', () => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const sel = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /(^|;)width:100%(;|$)/.test(m[2].replace(/\s/g, ''))).flatMap((m) => m[1].split(',').map((x) => x.trim()));
+  for (const want of ['.rs .rs-pfoot .rs-refuse', '.rs .rs-pfoot .rs-result']) assert.ok(sel.includes(want), `${want} is width:100%`);
+});

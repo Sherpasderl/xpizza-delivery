@@ -2942,7 +2942,7 @@
   .rs .rs-toast svg{width:16px;height:16px;stroke:var(--green);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
   .rs .rs-pfoot{margin-top:28px;padding-top:18px;border-top:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .rs .rs-pfoot .rs-help{max-width:56ch}
-  .rs .rs-pfoot .rs-confirm,.rs .rs-pfoot .rs-refuse{width:100%}
+  .rs .rs-pfoot .rs-confirm,.rs .rs-pfoot .rs-refuse,.rs .rs-pfoot .rs-result{width:100%}
   .rs .rs-btn.rs-del{color:var(--rose-text)}
   .rs .rs-listfoot{margin-top:18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
   .rs .rs-listfoot .rs-toast{margin-top:0}
