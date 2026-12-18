@@ -117,6 +117,10 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
+  "admin/push-writes.js|getCore|once|{}": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "admin/rename-writes.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -1496,6 +1500,7 @@
    "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
@@ -1507,6 +1512,7 @@
    "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
+   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|getDeliveryPricingCore > access/platform-admin.js|admit",
@@ -1581,6 +1587,7 @@
    "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
@@ -1591,7 +1598,8 @@
    "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read"
+   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
+   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read"
   ],
   "admin/owner-writes.js|val": [
    "admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val",
@@ -1600,6 +1608,9 @@
    "admin/owner-writes.js|invitePresent > admin/owner-writes.js|val",
    "admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val",
    "admin/owner-writes.js|sentCore > admin/owner-writes.js|val"
+  ],
+  "admin/push-writes.js|getCore": [
+   "admin/push-writes.js|getCore"
   ],
   "admin/rename-writes.js|val": [
    "admin/rename-writes.js|exists > admin/rename-writes.js|val",
@@ -1654,6 +1665,7 @@
    "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
@@ -1665,6 +1677,7 @@
    "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/preview-messages.js|core > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/rename-writes.js|brandOf > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|val",

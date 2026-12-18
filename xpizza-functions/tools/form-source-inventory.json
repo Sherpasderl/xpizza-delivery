@@ -91,6 +91,7 @@
     "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-delete.test.js",
+    "xpizza-functions/admin/admin-push.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
@@ -703,6 +704,7 @@
     "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-delete.test.js",
+    "xpizza-functions/admin/admin-push.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
@@ -1311,6 +1313,7 @@
     "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-delete.test.js",
+    "xpizza-functions/admin/admin-push.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
@@ -1916,6 +1919,7 @@
     "xpizza-functions/admin/admin-activate.test.js",
     "xpizza-functions/admin/admin-create.test.js",
     "xpizza-functions/admin/admin-delete.test.js",
+    "xpizza-functions/admin/admin-push.test.js",
     "xpizza-functions/admin/admin-writes.test.js",
     "xpizza-functions/alertkind-wiring.guard.test.js",
     "xpizza-functions/alertsan-wiring.guard.test.js",
@@ -3592,6 +3596,7 @@
   "admin/functions.js",
   "admin/owner-writes.js",
   "admin/preview-messages.js",
+  "admin/push-writes.js",
   "admin/rename-writes.js",
   "alert-prune.js",
   "arrived-notify.js",
@@ -4174,6 +4179,10 @@
    "lifts": []
   },
   "admin/preview-messages.js": {
+   "pins": [],
+   "lifts": []
+  },
+  "admin/push-writes.js": {
    "pins": [],
    "lifts": []
   },
