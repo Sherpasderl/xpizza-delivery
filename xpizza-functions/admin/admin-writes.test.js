@@ -1857,6 +1857,19 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     }
   });
 
+  await cell('AUDIT-SWEEP-SCALAR: the sweep\'s fence on a target that is not an object (tampered data) keeps the value beside the void instead of destroying it; the prune keeps it too (5f push limits, Codex #935)', async (L) => {
+    const w = world(); const rid = await newBrand(w.db, 'tb_alfa', 'Alfa');
+    const path = `restaurants/${rid}/identity`; const key = 'scal000000000000001';
+    await w.db.ref(path).set('tampered');
+    const at = ++T;
+    await AUDIT.openIntent(w.db, { key: `${key}0`, actorUid: 'tbadmin', op: 'adminSetLocation', target: { rid }, summary: { expected_version: 1 }, store: 'rtdb', targetPath: path, at });
+    await w.sweep(at + AUDIT.SWEEP_AFTER_MS);
+    assert.deepStrictEqual(w.db.get(path), { audit_keys: { [`${key}0`]: 'void' }, prior_value: 'tampered' }, `🔴 ${L}: the value is kept beside the void: ${JSON.stringify(w.db.get(path))}`);
+    assert.strictEqual(w.db.get(`admin_audit/${AUDIT.monthOf(at)}/${key}0`).outcome, 'refused:not_committed', `🔴 ${L}: the record is refused`);
+    await w.sweep(at + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS + 1);
+    assert.deepStrictEqual(w.db.get(path), { prior_value: 'tampered' }, `🔴 ${L}: the prune removes only the void: ${JSON.stringify(w.db.get(path))}`);
+  });
+
   finished = true;
   console.log(fails.length ? `\nadmin-writes: ${fails.length} FAILED\n  ${fails.join('\n  ')}` : `\nadmin-writes: OK (${n})`);
   process.exit(fails.length ? 1 : 0);

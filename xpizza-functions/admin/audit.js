@@ -141,6 +141,9 @@ async function settleRtdb(db, key, targetPath, fenceAbsent = false, markSettled 
   let seen = null;
   await db.ref(targetPath).transaction((cur) => {
     if (cur === null) { seen = 'absent'; return fenceAbsent ? { audit_keys: { [key]: 'void' } } : null; }   // null-first safe: an existing node makes the server re-run us
+    // a target that holds a plain value (tampered data: no store writes one) is fenced WITHOUT destroying it — the value is kept
+    // beside the void, so a reader still sees what was there (5f push limits, Codex #935 P2-1). The prune removes only the void.
+    if (typeof cur !== 'object') { seen = 'void'; return { audit_keys: { [key]: 'void' }, prior_value: cur }; }
     const p = proved(cur, key);
     if (p) { seen = p; return markSettled && p.settled !== true ? { ...cur, audit_keys: { ...cur.audit_keys, [key]: { ...p, settled: true } } } : cur; }
     seen = 'void';

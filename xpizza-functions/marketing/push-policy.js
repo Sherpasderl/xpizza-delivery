@@ -10,8 +10,11 @@
 //   Never configured (absent) ⇒ the DEFAULTS; a CONFIGURED node that is malformed / out of bounds, or a read error ⇒ null = NO send
 //   (fail closed, Codex push r1 — never more pushes than the owner set); the setter refuses what the bounds refuse.
 //   The Sherpa-admin save (admin/push-writes.js, PLAN-5f-push-limits-server r1) stamps its audit proof beside the fields
-//   (`audit_keys`, admin/audit-proof.js). A node holding NOTHING but that bookkeeping (the audit sweep closed a first save that
-//   never wrote) is «never configured»: the DEFAULTS, version 0.
+//   (`audit_keys`, admin/audit-proof.js). «Never configured» (the DEFAULTS, version 0) is the node ABSENT, or holding exactly a
+//   map of the audit sweep's void marks and nothing else (first saves the sweep closed before they wrote). Every other shape —
+//   a committed proof without the fields, bookkeeping that is not such a map, a value the sweep kept beside its void — is
+//   damaged (Codex #935 P2-2): bookkeeping never changes what the reader decides. When the sweep prunes the last mark a day
+//   later, the node is absent: the defaults, as decided for an absent node (DECISIONS 4943).
 const PATH = 'platform_config/push';
 const DEFAULTS = Object.freeze({ promo_daily_max: 1, promo_weekly_max: 3, quiet_from: 1260, quiet_to: 540 });
 const FIELDS = Object.freeze(Object.keys(DEFAULTS));
@@ -19,8 +22,9 @@ const BOUNDS = Object.freeze({ promo_daily_max: [0, 3], promo_weekly_max: [0, 10
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v, [lo, hi]) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const quietLen = (from, to) => (to - from + 1440) % 1440;
-const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).every((k) => k === 'audit_keys'));   // never configured
-const wholeV = (node) => (isObj(node) && Number.isSafeInteger(node.v) && node.v >= 1 ? node.v : null);
+const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).length === 1 && isObj(node.audit_keys) && Object.keys(node.audit_keys).length > 0 && Object.values(node.audit_keys).every((x) => x === 'void'));   // never configured
+// a version that can still advance (below the largest safe integer): a node at the top is damaged and goes through the repair
+const wholeV = (node) => (isObj(node) && Number.isSafeInteger(node.v) && node.v >= 1 && node.v < Number.MAX_SAFE_INTEGER ? node.v : null);
 
 // a policy (exactly the four fields) → { ok: true, value } | { ok: false, field, reason }
 function validatePushPolicy(p) {
@@ -65,9 +69,9 @@ function viewPushPolicy(node) {
 //   replaceDamaged a boolean, and then the WHOLE stored node is judged, not only its version:
 //                  false → a damaged node is never overwritten by a version number ('current_malformed')
 //                  true  → the REPAIR: only a damaged node is replaced (a whole or never-configured one ⇒ 'conflict'; `expected`
-//                          is not read). Its new version is the stored one + 1 when that is still a whole number; otherwise the
-//                          commit's server time in ms — a value no earlier read can hold, so no tab opened before the damage
-//                          can pass the version check afterwards.
+//                          is not read). Its new version is ALWAYS the commit's server time in ms, never an increment
+//                          (Codex #935 P2-3) — a value no earlier read can hold, so no tab opened before the damage can pass
+//                          the version check afterwards.
 // Every refusal of a save with these inputs also carries `current`: the node its last run saw (the page re-renders from it).
 async function writePushPolicy(db, { expected, policy, actor, now, proof, replaceDamaged }) {
   const r = validatePushPolicy(policy);
@@ -81,7 +85,7 @@ async function writePushPolicy(db, { expected, policy, actor, now, proof, replac
     const damaged = !unset(cur) && (judged ? normalizePushPolicy(cur) === null : wholeV(cur) === null);
     if (repair) {
       if (!damaged) { why = 'conflict'; return cur === null ? null : undefined; }   // null-first: a cold null never aborts
-      prior = wholeV(cur); version = prior === null ? now : prior + 1;
+      prior = wholeV(cur); version = now;
     } else {
       if (damaged) { why = 'current_malformed'; return undefined; }
       prior = unset(cur) ? 0 : cur.v;

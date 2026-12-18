@@ -60670,7 +60670,7 @@
   "slice": "5f-push-limits",
   "label": "a setting holding only the audit sweep's mark reads as damaged, not as never saved",
   "file": "marketing/push-policy.js",
-  "from": "const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).every((k) => k === 'audit_keys'));",
+  "from": "const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).length === 1 && isObj(node.audit_keys) && Object.keys(node.audit_keys).length > 0 && Object.values(node.audit_keys).every((x) => x === 'void'));",
   "to": "const unset = (node) => node === null || node === undefined;",
   "command": [
    "node",
@@ -60745,8 +60745,8 @@
   "slice": "5f-push-limits",
   "label": "after total damage the repaired setting restarts at version 1",
   "file": "marketing/push-policy.js",
-  "from": "version = prior === null ? now : prior + 1;",
-  "to": "version = prior === null ? 1 : prior + 1;",
+  "from": "prior = wholeV(cur); version = now;",
+  "to": "prior = wholeV(cur); version = prior === null ? 1 : prior + 1;",
   "command": [
    "node",
    "admin/admin-push.test.js"
@@ -60858,6 +60858,96 @@
   ],
   "kills_with": [
    "PL-BOUNDS [daily above 3]: refused at its field"
+  ]
+ },
+ {
+  "id": "pushlim-14",
+  "slice": "5f-push-limits",
+  "label": "the sweep's fence destroys a plain value on its target",
+  "file": "admin/audit.js",
+  "from": "if (typeof cur !== 'object') { seen = 'void'; return { audit_keys: { [key]: 'void' }, prior_value: cur }; }",
+  "to": "if (false) { seen = 'void'; }",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SWEEP-SCALAR: the fence keeps the damaged value beside it"
+  ]
+ },
+ {
+  "id": "pushlim-15",
+  "slice": "5f-push-limits",
+  "label": "a committed proof without the fields reads as never saved",
+  "file": "marketing/push-policy.js",
+  "from": " && Object.values(node.audit_keys).every((x) => x === 'void'));   // never configured",
+  "to": ");   // never configured",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-UNSET-SHAPES [a committed proof, no fields]: read as damaged"
+  ]
+ },
+ {
+  "id": "pushlim-16",
+  "slice": "5f-push-limits",
+  "label": "a value kept beside the void reads as never saved",
+  "file": "marketing/push-policy.js",
+  "from": "(isObj(node) && Object.keys(node).length === 1 && isObj(node.audit_keys)",
+  "to": "(isObj(node) && isObj(node.audit_keys)",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SWEEP-SCALAR: still damaged for the admin, the customer and the sender"
+  ]
+ },
+ {
+  "id": "pushlim-17",
+  "slice": "5f-push-limits",
+  "label": "bookkeeping that is not a map reads as never saved",
+  "file": "marketing/push-policy.js",
+  "from": "&& isObj(node.audit_keys) && Object.keys(node.audit_keys).length > 0 && Object.values(node.audit_keys)",
+  "to": "&& Object.values(node.audit_keys || {})",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SWEEP-SCALAR: after the prune it is still damaged: {\"prior_value\":7}"
+  ]
+ },
+ {
+  "id": "pushlim-18",
+  "slice": "5f-push-limits",
+  "label": "a version at the largest safe integer counts as whole",
+  "file": "marketing/push-policy.js",
+  "from": "node.v >= 1 && node.v < Number.MAX_SAFE_INTEGER ? node.v : null",
+  "to": "node.v >= 1 ? node.v : null",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-OVERFLOW: a whole node whose version cannot advance is damaged"
+  ]
+ },
+ {
+  "id": "pushlim-19",
+  "slice": "5f-push-limits",
+  "label": "a repair with a readable version increments it",
+  "file": "marketing/push-policy.js",
+  "from": "prior = wholeV(cur); version = now;",
+  "to": "prior = wholeV(cur); version = prior === null ? now : prior + 1;",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-OVERFLOW: a repair with a readable version also takes the commit time, never version + 1"
   ]
  }
 ]
