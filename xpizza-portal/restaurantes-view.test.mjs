@@ -1942,3 +1942,24 @@ test('[S5b REAL] #939-d: another admin in the same tab never sees the first admi
   await openBrand(Q, PN);
   assert.deepEqual([Q.btn('Reintentar'), !!Q.btn('Eliminar borrador'), JSON.stringify(tabStore(Q)).includes(op), JSON.stringify(Q.state()).includes(op)], [undefined, true, false, false], 'a fresh page for the other admin; the first admin\'s request is gone from the tab');
 });
+test('[S5b REAL] #940-1: a sign-out before the page was ever mounted still removes every kept delete from the tab', async () => {
+  const { w, srv, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P); assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  const saved = tabStore(P); const Q = await page({ srv, storage: saved });   // a reload; nobody signed in, the view never mounted
+  assert.equal(Object.keys(tabDels(Q)).length, 1, 'premise: carried into the new page');
+  Q.d.dispatchEvent(new Q.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual(tabDels(Q), {}, 'the sign-out removes it although the view was never mounted');
+});
+test('[S5b REAL] #940-2: the tab cannot keep the request (QuotaExceededError) ⇒ nothing is sent; the family box; «Reintentar» once it can', async () => {
+  const { w, P } = await invited(); const proto = P.w.Storage.prototype; const orig = proto.setItem;
+  proto.setItem = function (k, v) { if (String(k).startsWith('sherpa.portal.restaurantes.del.')) throw new P.w.DOMException('full', 'QuotaExceededError'); return orig.call(this, k, v); };
+  try {
+    await sendDelete(P);
+    assert.equal(dels(P).length, 0, 'nothing is sent while the request cannot be kept');
+    for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+    assert.deepEqual([tabDels(P), keptOps(P), P.reg().pending()], [{}, [], false], 'nothing kept anywhere');
+    assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'the restaurant is untouched');
+  } finally { proto.setItem = orig; }
+  P.btn('Reintentar').click(); await settle(200);
+  assert.deepEqual([dels(P).length >= 1, w.db.get('brands/pizzeria_nueva'), tabDels(P)], [true, null, {}], 'once the tab can keep it, the delete goes through');
+});
