@@ -53,6 +53,11 @@ async function liveOrders(db, rid) {
   const all = (await db.ref('orders').orderByChild('restaurant_id').equalTo(rid).once('value')).val() || {};
   return Object.values(all).filter((o) => isObj(o) && !HEAL_TERMINAL_STATUSES.has(o.status));
 }
+// ANY order of a rid, whatever its status (B13 S5b: a brand with an order is never deleted)
+async function anyOrders(db, rid) {
+  const all = (await db.ref('orders').orderByChild('restaurant_id').equalTo(rid).once('value')).val();
+  return isObj(all) && Object.keys(all).length > 0;
+}
 const onlyStaged = (brand, rid) => isObj(brand) && isObj(brand.locations) && Object.keys(brand.locations).length === 1 && brand.locations[rid] === 'staged';
 const same = (a, b) => stable(a === undefined ? null : a) === stable(b === undefined ? null : b);
 const newCallId = (p) => `${p}_${crypto.randomUUID()}`;
@@ -122,6 +127,7 @@ const INPUTS_OK = {
   activate: (i) => isObj(i) && isStr(i.rid) && Number.isFinite(i.expected_version),
   activate_brand: (i) => i == null || (isObj(i) && (i.open == null || (Array.isArray(i.open) && i.open.every(isStr))) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),
   deactivate_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0))),
+  delete_brand: (i) => i == null || (isObj(i) && (i.expected_gen == null || (Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0)) && (i.op_id == null || (typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id)))),   // B13 S5b
   rename_brand: (i) => isObj(i) && validBrandName(i.name) && Number.isSafeInteger(i.expected_gen) && i.expected_gen >= 0 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
   enrich_legacy: (i) => isObj(i) && isObj(i.input) && Number.isSafeInteger(i.expected_version),
   rename_branch: (i) => isObj(i) && isStr(i.rid) && P.isBranchName(i.name) && Number.isSafeInteger(i.expected_version) && i.expected_version >= 1 && typeof i.op_id === 'string' && OP_ID_RE.test(i.op_id),
@@ -235,6 +241,9 @@ async function runOp(db, brandId, spec, callId, now, clock, ctx = {}) {
   return STEPS[a.op.kind](db, a.op, callId, clk, { ...ctx, takeover: a.takeover });
 }
 
+// what a brand delete leaves of a branch: { draft_seq, handhelds: { _closed: true } } and nothing else
+const retiredBranch = (n) => isObj(n) && Object.keys(n).sort().join() === 'draft_seq,handhelds' && isObj(n.handhelds) && Object.keys(n.handhelds).join() === '_closed' && n.handhelds._closed === true;
+
 // rid → its brand (routing only; every step re-verifies under the lock)
 async function brandOfRid(db, rid) {
   const d = await val(db, `restaurants/${rid}/draft`);
@@ -261,6 +270,9 @@ const STEPS = {
     const restamp = (cur) => (!ctx.takeover || cur.inc === inc ? undefined : { ...cur, inc });
     if (!(await guard())) return LOST;
     const [brand0, m0] = [await val(db, `brands/${brandId}`), await val(db, mapPath)];
+    // B13 S5b (plan r2 §1): the ids of a DELETED brand are retired — its op-id mappings read { retired: true } and its claim is
+    // retired. A replay of one of its creates, or any create aimed at its id, is refused here, before anything is written.
+    if ((isObj(m0) && m0.retired === true) || CLAIMS.isRetired(await val(db, CLAIMS.claimPath(brandId)))) return fail(db, op, callId, 'id_retired');
     if (isObj(m0) && m0.payload_hash !== hash) return fail(db, op, callId, 'op_conflict');
     if (!newBrand && !isObj(brand0)) return fail(db, op, callId, 'brand_not_found');
     if (newBrand && brand0 != null && !(isObj(m0) && m0.rid && onlyStaged(brand0, m0.rid))) return fail(db, op, callId, 'brand_exists');
@@ -503,15 +515,22 @@ const STEPS = {
       // O1b T3c: a portal delete carries the screen's draft token, compared under the lock (an edit since → stale_branch)
       if (op.inputs.bind === true && typeof op.inputs.token === 'string' && P.draftToken(d) !== op.inputs.token) return fail(db, op, callId, 'stale_branch');
       const brand = await val(db, `brands/${brandId}`);
-      const closing = onlyStaged(brand, rid) && isObj(brand.activation) && brand.activation.state === 'off';
+      // B13 S5b (plan r1 §3, delta §3.1): a draft delete NEVER closes a brand. `lone` is the case that used to close it (the
+      // never-opened OFF brand's one listed draft): every refusal that stood before it stands unchanged, in its order, and where the
+      // close used to start the answer is brand_last_draft, for every caller (the portal's E10, the CLI) — the brand itself goes
+      // through delete_brand alone. (`plan.closing` further down stays only so a plan an earlier revision saved mid-way still
+      // resumes — rule 27; no new plan carries it.)
+      const lone = onlyStaged(brand, rid) && isObj(brand.activation) && brand.activation.state === 'off';
+      const closing = false;
       // a draft its brand LISTS goes only together with that listing (Codex r3 #3): the never-opened single-staged OFF brand is
       // removed whole; any other listing (an ON brand, or other locations) would be left dangling → refused
-      if (!closing && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');
-      if (closing) {
+      if (!lone && isObj(brand) && isObj(brand.locations) && rid in brand.locations) return fail(db, op, callId, 'brand_lists_draft');
+      if (lone) {
         for (const [k, mp] of Object.entries(maps)) {
           if (k === d.op_id || !isObj(mp) || typeof mp.rid !== 'string') continue;
           if ((await val(db, `restaurants/${mp.rid}/draft`)) != null || (await val(db, `restaurants/${mp.rid}/identity`)) != null) return fail(db, op, callId, 'brand_has_drafts');
         }
+        return fail(db, op, callId, 'brand_last_draft');
       }
       // G7a A0 (Codex #620 P1-1 / P2-3 / P2-4): the claims this delete will release, OBSERVED here under the lock — whoever wrote
       // them (a create op, or the seed). The rid's: this brand's location claim, unless another writer's reservation still holds
@@ -1043,6 +1062,165 @@ const STEPS = {
     if (b.stop) return fail(db, op, callId, b.stop);
     return (await finish(db, op, callId)) ? { ok: true } : LOST;
   },
+
+  // ── Sherpa admin: DELETE A BRAND THAT NEVER OPENED (B13 S5b; plan r1 §3, r2 §1 §2 §6, r3 §2; delta + advisor 12-17), under the brand lock ──
+  // The ONE way a brand goes (delete_draft no longer closes one). inputs { expected_gen?, op_id? }. What lives outside this module —
+  // the catalog (Firestore), the roster, the devices' Auth users, the public listing, the config source — is reached through
+  // ctx.fx (branches/brand-delete-effects.js): each effect is idempotent and, like every write here, runs right after fresh().
+  //   start      EVERY refusal the lock freezes, decided before anything is written: no brand, a stale generation, ever activated
+  //              (or on), a legacy brand, a member location, an open branch, ANY order of one of its rids, a rid that is not this
+  //              brand's — and a first, advisory look at the catalog (a published menu ⇒ not_a_draft).
+  //   planned    brands/{b}.closing = { op_id, at } (CAS on the generation): the shared admin path and pairing refuse a closing brand.
+  //   closing    THE DECISION — ONE catalog transaction: a menu was published ⇒ `closing` is undone, not_a_draft, nothing else was
+  //              touched; otherwise the catalog is closed for good. From here nothing can refuse: the op only moves forward.
+  //   catalog    the roster's permanent tombstone (one transaction), then its cleanup (the members' index, the invites).
+  //   roster     the devices of every rid revoked; the public listing's tombstone, verified.
+  //   projection per rid: the config source, then restaurants/{rid} reduced to its draft count (+ 1: a stalled creator of a draft
+  //              there is refused by it), the reservation; the integrity node; every op-id mapping rewritten { retired: true } and
+  //              the create receipt marked superseded (a replay of the create answers id_retired).
+  //   cleaned    the brand record, only while it still carries THIS op's `closing` — the name is free from this write.
+  //   brand_removed  the rids' claims and the brand's claim RETIRED (never released: no later brand or branch lands on them), then
+  //              the delete's own receipt result.
+  // A resume with no effects (a caller that cannot reach the other stores) writes nothing and leaves the op where it is.
+  async delete_brand(db, op, callId, clk, ctx = {}) {
+    const brandId = op.brand_id; const at = op.at; const fx = ctx.fx;
+    const expectedGen = op.inputs && Number.isSafeInteger(op.inputs.expected_gen) ? op.inputs.expected_gen : null;
+    const opId = op.inputs && typeof op.inputs.op_id === 'string' ? op.inputs.op_id : null;
+    if (!isObj(fx)) return { ok: false, error: 'interrupted' };
+    if (!(await fresh(db, op, callId, clk))) return LOST;
+    let plan = op.plan;
+    if (!plan) {
+      const brand = await val(db, `brands/${brandId}`);
+      if (!isObj(brand)) return fail(db, op, callId, 'brand_not_found');
+      if (expectedGen !== null && expectedGen !== (brand.projection_gen || 0)) return fail(db, op, callId, 'stale');
+      const state = isObj(brand.activation) ? brand.activation.state : null;
+      if (brand.ever_activated === true || state === 'on') return fail(db, op, callId, 'ever_activated');
+      const locs = isObj(brand.locations) ? brand.locations : {};
+      if (state !== 'off' || Object.values(locs).some((s) => s !== 'staged')) return fail(db, op, callId, 'not_a_draft');
+      const maps = keyedMap(await val(db, `branch_op_ids/${brandId}`));
+      const all = new Set(Object.keys(locs));
+      for (const m of Object.values(maps)) if (isObj(m) && typeof m.rid === 'string') all.add(m.rid);
+      const rids = {};
+      for (const rid of [...all].sort()) {
+        const node = await val(db, `restaurants/${rid}`);
+        const [d, idn] = [isObj(node) ? node.draft : null, isObj(node) ? node.identity : null];
+        if ((d != null && !(isObj(d) && d.brand_id === brandId)) || (idn != null && !(isObj(idn) && idn.brand_id === brandId))) return fail(db, op, callId, 'membership_conflict');
+        if ((isObj(idn) && idn.active === true) || (await anyOrders(db, rid))) return fail(db, op, callId, 'not_a_draft');
+        const [claim, res] = [await val(db, CLAIMS.claimPath(rid)), await val(db, `rid_reservations/${rid}`)];
+        rids[rid] = { seen: true,
+          ...(isObj(claim) && claim.kind === 'location' && claim.brand_id === brandId && !CLAIMS.isRetired(claim) ? { claim } : {}),
+          ...(isObj(res) && res.brand_id === brandId ? { res } : {}) };
+      }
+      if (await fx.catalogPublished(brandId)) return fail(db, op, callId, 'not_a_draft');
+      const bc = await val(db, CLAIMS.claimPath(brandId));
+      plan = { gen: brand.projection_gen || 0, brand_hash: hashOf(brand), rids, maps: Object.keys(maps).sort(),
+        ...(isObj(bc) && bc.kind === 'brand' && bc.brand_id === brandId && !CLAIMS.isRetired(bc) ? { brand_claim: bc } : {}) };
+      if (!(await fresh(db, op, callId, clk, 'planned', plan))) return LOST;
+    }
+    const mine = (cur) => isObj(cur) && isObj(cur.closing) && cur.closing.op_id === op.op_id;
+    const ridList = Object.keys(isObj(plan.rids) ? plan.rids : {}).sort();
+    // the branches' device registries are SHUT before the brand is flagged closing, and reopened (after the flag is gone) on every
+    // refusal from here on: «closing set ⇒ every registry shut» holds at every instant, across a crash too (owner 2026-12-17,
+    // Codex #926). A pairing commits against the registry in its own transaction (merchant/merchant-devices.js).
+    const reopen = async () => {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return false;
+        await fx.openDevices(rid);
+      }
+      return true;
+    };
+    if (op.step === 'planned') {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await fx.closeDevices(rid);
+      }
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
+        if (!isObj(cur)) return stop('brand_not_found');
+        if (mine(cur)) return undefined;   // this op's own earlier write
+        if (hashOf(cur) !== plan.brand_hash) return stop('brand_changed');   // changed by ANY writer since it was observed (its generation included): kept, nothing deleted
+        const next = { ...cur, closing: { op_id: op.op_id, at }, projection_gen: plan.gen + 1 };
+        return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
+      });
+      if (b.stop) return (await reopen()) ? fail(db, op, callId, b.stop) : LOST;
+      if (!(await fresh(db, op, callId, clk, 'closing'))) return LOST;
+    }
+    if (op.step === 'closing') {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      const decided = await fx.closeCatalog(brandId, at);
+      if (decided !== 'closed') {
+        // a menu was published before the catalog could be closed: all this op wrote is its `closing` flag and the shut registries —
+        // undone here, the flag first
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await txn(db, `brands/${brandId}`, (cur) => { if (!mine(cur)) return undefined; const next = { ...cur, projection_gen: (cur.projection_gen || 0) + 1 }; delete next.closing; return next; });
+        return (await reopen()) ? fail(db, op, callId, 'not_a_draft') : LOST;
+      }
+      if (!(await fresh(db, op, callId, clk, 'catalog'))) return LOST;
+    }
+    if (op.step === 'catalog') {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      await fx.closeRoster(brandId, at);
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      await fx.settleRoster(brandId);
+      if (!(await fresh(db, op, callId, clk, 'roster'))) return LOST;
+    }
+    if (op.step === 'roster') {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await fx.revokeDevices(rid, at);
+      }
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      const stands = await fx.tombstoneProjection(brandId, plan.gen + 2);
+      if (stands !== true) return { ok: false, error: 'projection_unverified' };   // the op stays for a resume: the brand is not removed before its listing is
+      if (!(await fresh(db, op, callId, clk, 'projection'))) return LOST;
+    }
+    if (op.step === 'projection') {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await fx.removeConfig(rid);
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await txn(db, `restaurants/${rid}`, (cur) => (isObj(cur) && !retiredBranch(cur) ? { draft_seq: (cur.draft_seq || 0) + 1, handhelds: { _closed: true } } : undefined));   // what is left of a deleted branch: its draft counter and its shut device registry
+        if (!plan.rids[rid].res) continue;
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await removeIfSame(db, `rid_reservations/${rid}`, plan.rids[rid].res);
+      }
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      await removeOwned(db, `catalog_integrity/${brandId}`, () => true);
+      for (const k of Array.isArray(plan.maps) ? plan.maps : []) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await txn(db, `branch_op_ids/${brandId}/${k}`, (cur) => (cur == null || (isObj(cur) && cur.retired === true && Object.keys(cur).length === 1) ? undefined : { retired: true }));
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await txn(db, `admin_ops/${k}`, (cur) => (isObj(cur) && cur.kind === 'create_brand' && cur.brand_id === brandId && cur.superseded_by_delete !== true ? { ...cur, superseded_by_delete: true } : undefined));
+      }
+      if (!(await fresh(db, op, callId, clk, 'cleaned'))) return LOST;
+    }
+    if (op.step === 'cleaned') {
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      const b = await txn(db, `brands/${brandId}`, (cur, stop) => (cur == null ? undefined : (mine(cur) ? null : stop('brand_changed'))));
+      if (b.stop) return { ok: false, error: b.stop };   // never expected (the record is this op's since `closing`): the op stays for a person
+      if (!(await fresh(db, op, callId, clk, 'brand_removed'))) return LOST;
+    }
+    for (const [id, held] of [...ridList.map((rid) => [rid, plan.rids[rid].claim]), [brandId, plan.brand_claim]]) {
+      if (!held) continue;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      await CLAIMS.retireClaim(db, id, held, at);
+    }
+    const result = { ok: true, brand_id: brandId };
+    if (opId) {
+      // the result, and WITH it the audit proof of the attempt that writes it (ctx.resultProof, a Sherpa-admin call only): a delete
+      // reads «committed» in the audit only once it has really finished. An attempt the sweep already voided writes neither
+      // (the op stays for a resume, which finishes with its own proof).
+      const rp = ctx && ctx.resultProof ? ctx.resultProof : null; let voided = false;
+      if (!(await fresh(db, op, callId, clk))) return LOST;
+      await txn(db, `admin_ops/${opId}`, (cur) => {
+        if (!(isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined)) return undefined;
+        if (rp && rp.state(cur) === 'void') { voided = true; return undefined; }
+        return rp ? rp.stamp({ ...cur, result, proof_key: rp.key }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };   // proof_key: the permanent mark of who owns the completion (the proof itself is pruned later)
+      });
+      if (voided) return { ok: false, error: 'audit_voided' };
+    }
+    return (await finish(db, op, callId)) ? result : LOST;
+  },
 };
 
 // ── public writers (each one lifecycle op under its brand's lock) ─────────────────────────────────────────────────────────────
@@ -1116,10 +1294,10 @@ async function renameBrand(db, { brandId, name, expectedGen, opId, now, callId =
   return receiptedOp(db, brandId, 'rename_brand', { name, expected_gen: expectedGen, op_id: opId }, { opId, now, callId, clock, proof });
 }
 
-async function resumeBranchOp(db, { brandId, rid, now, callId, clock }) {
+async function resumeBranchOp(db, { brandId, rid, now, callId, clock, fx }) {
   const b = brandId || (rid ? await brandOfRid(db, rid) : null);
   if (!b) return { ok: false, error: 'no_op' };
-  return runOp(db, b, { kind: null, inputs: null }, callId, now, clock, { live: false });
+  return runOp(db, b, { kind: null, inputs: null }, callId, now, clock, { live: false, ...(isObj(fx) ? { fx } : {}) });   // fx (B13 S5b): what a delete_brand resume needs
 }
 // the brand whose lock record an admin `resume <id>` means: the id itself (a brand) or a rid's brand
 async function opBrandOf(db, id) {
@@ -1273,6 +1451,14 @@ async function activateBrand(db, { brandId, open = [], expectedGen, now, readers
   return runOp(db, brandId, { kind: 'activate_brand', inputs, at: now }, callId, now, clock, { live: true, readers, proof, proofTarget });
 }
 
+// B13 S5b — delete a brand that never opened. `fx` = the effects outside this store (branches/brand-delete-effects.js effectsOf);
+// `opId` = the admin endpoint's receipt (admin/delete-writes.js), absent for the owner CLI.
+async function deleteBrand(db, { brandId, expectedGen, opId, now, callId = newCallId('delete'), clock, fx, resultProof }) {
+  if (!isObj(fx)) throw new Error('branch-store: deleteBrand needs its effects');
+  const inputs = { ...(Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}), ...(typeof opId === 'string' ? { op_id: opId } : {}) };
+  return runOp(db, brandId, { kind: 'delete_brand', inputs, at: now }, callId, now, clock, { live: true, fx, ...(resultProof ? { resultProof } : {}) });
+}
+
 async function deactivateBrand(db, { brandId, expectedGen, now, callId = newCallId('deactivate'), clock, proof }) {
   return runOp(db, brandId, { kind: 'deactivate_brand', inputs: Number.isSafeInteger(expectedGen) ? { expected_gen: expectedGen } : {}, at: now }, callId, now, clock, { live: true, proof });
 }
@@ -1280,4 +1466,4 @@ async function deactivateBrand(db, { brandId, expectedGen, now, callId = newCall
 // projection resync (advisor ruling): a version-only identity bump, so the fenced publish carries an unversioned earlier write
 const bumpIdentityVersion = (db, { rid, expectedVersion }) => casIdentity(db, rid, expectedVersion, { version: expectedVersion + 1 });
 
-module.exports = { brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, MARGIN_MS, opBrandOf, brandOfRid };
+module.exports = { deleteBrand, brandOfRid, brandNameTaken, renameBranch, renameBrand, validBrandName, readinessFacts, readinessPreview, activationTarget, unrevoked, updateBranchProfile, writeIdentityProfile, createBrandWithDraft, liveOrders, activateBrand, deactivateBrand, bumpIdentityVersion, createDraft, deleteBranchDraft, materializeBranch, resumeBranchOp, setBranchLocation, setBranchActive, enrichLegacyIdentity, LEASE_MS, MARGIN_MS, opBrandOf, brandOfRid };

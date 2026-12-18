@@ -182,13 +182,17 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   const RBODY = { op_id: 'op-emu-retire-01', name: 'Emu Borrada', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 }, owner: { name: 'Dueño Uno', email: 'uno@emu.hn' } };
   const r1 = await ocall('adminCreateBrand', RBODY, tC + 20);
   assert.deepStrictEqual([r1.status, r1.body.brand_id, r1.body.rid], [200, 'emu_borrada', 'emu_borrada_centro'], `EMU-RETIRE premise (${JSON.stringify(r1.body)})`);
-  assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: r1.body.rid, brandId: 'emu_borrada', now: tC + 21 }), { ok: true }, 'EMU-RETIRE: the real draft delete removes the brand with its only draft');
-  assert.deepStrictEqual([await val('brands/emu_borrada'), await val('id_claims/emu_borrada'), await val('id_claims/emu_borrada_centro')], [null, { kind: 'brand', brand_id: 'emu_borrada', retired: true, at: tC + 21 }, null], 'EMU-RETIRE: the brand id is retired (no op owns it); the rid is released as before');
+  // B13 S5b: a draft delete never closes a brand; the brand goes through the REAL brand delete (the store op + its real effects, on the real stores)
+  assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: r1.body.rid, brandId: 'emu_borrada', now: tC + 21 }), { ok: false, error: 'brand_last_draft' }, 'EMU-RETIRE: the draft delete refuses the brand\'s one draft');
+  const delFx = require('../branches/brand-delete-effects').effectsOf({ db, fs, adminAuth: { updateUser: async () => ({}), revokeRefreshTokens: async () => {} } });
+  assert.deepStrictEqual(await S.deleteBrand(db, { brandId: 'emu_borrada', now: tC + 21, fx: delFx }), { ok: true, brand_id: 'emu_borrada' }, 'EMU-RETIRE: the real brand delete');
+  assert.deepStrictEqual([await val('brands/emu_borrada'), await val('id_claims/emu_borrada'), await val('id_claims/emu_borrada_centro'), await val('brand_members/emu_borrada/_closed'), await val('public/brands/emu_borrada/deleted'), (await fs.doc('restaurants/emu_borrada/meta/source').get()).data().state],
+    [null, { kind: 'brand', brand_id: 'emu_borrada', retired: true, at: tC + 21 }, { kind: 'location', brand_id: 'emu_borrada', retired: true, at: tC + 21 }, true, true, 'closed'], 'EMU-RETIRE: the brand id and its rid are retired (no op owns them); the roster, the listing and the catalog are their tombstones');
   assert.deepStrictEqual(await require('../branches/id-claims').claimId(db, 'emu_borrada', { kind: 'brand', brand_id: 'emu_borrada', op_id: 'op-emu-retire-01' }, { inc: 'x1' }), { ok: false, error: 'id_taken' }, 'EMU-RETIRE: not even its old op can claim a retired id');
   const r2 = await ocall('adminCreateBrand', { ...RBODY, op_id: 'op-emu-retire-02', owner: { name: 'Dueña Dos', email: 'dos@emu.hn' } }, tC + 22);
   assert.deepStrictEqual([r2.status, r2.body.brand_id, r2.body.invite.invite_id !== r1.body.invite.invite_id, await val(`member_invites/${r2.body.invite.invite_id}/email`)], [200, 'emu_borrada_2', true, 'dos@emu.hn'], `EMU-RETIRE: the same name gets a NEW id and its own invite (${JSON.stringify(r2.body)})`);
   assert.deepStrictEqual([(await INV.acceptInvite({ db, now: () => tC + 23 }, { uid: 'tbEmuOwnerOld', token: { email: 'uno@emu.hn', email_verified: true } }, r1.body.invite.invite_id)).ok, await val('brand_members/emu_borrada_2/owners')], [false, null], 'EMU-RETIRE: the deleted brand\'s link grants nothing');
-  ok('a brand id freed by a draft delete is retired: the same name gets a new id, the old link grants nothing');
+  ok('a brand id freed by the brand delete is retired: the same name gets a new id, the old link grants nothing');
 
   // ── Codex #908: the sweep MARKS the create's proof it settles, in its own real transaction on the receipt ──
   const createSpec = OWN.ENDPOINTS.adminCreateBrand;

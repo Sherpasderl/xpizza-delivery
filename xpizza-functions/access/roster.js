@@ -101,6 +101,7 @@ async function validateTarget(db, brandId, op) {
 
 // The pure roster mutation, run inside the transaction. → { next | undefined, outcome, code, touched }
 function applyOp(cur, actor, op, now) {
+  if (isClosed(cur)) return { code: 'brand_closing' };   // B13 S5b: a deleted brand's roster — no op ever applies again
   const r = isObj(cur) ? clone(cur) : {};
   const owners = isObj(r.owners) ? r.owners : {};
   const managers = isObj(r.managers) ? r.managers : {};
@@ -231,6 +232,51 @@ function applyOp(cur, actor, op, now) {
   return { next: r, outcome: 'applied', touched };
 }
 
+// B13 S5b (plan r2 §2) — THE PERMANENT TOMBSTONE of a deleted brand's roster. ONE transaction replaces the whole node by
+//   { _closed: true, closed_at, pending? }
+// owners, managers, permissions, profiles, the invite pointers and the applied markers all go in that write, and from then on every
+// roster op refuses `brand_closing` (applyOp, first line) — a grant or a registration that was validated earlier and arrives late
+// finds the tombstone, never an empty node it could rebuild. It is never removed: the brand id is retired, nothing needs the key again.
+// `pending` = what the SAME transaction read and the caller still has to clean outside this node (the discovery index of every
+// member, every invite the roster named): kept on the tombstone until settleClosedRoster has done it, so a crash in between resumes
+// from the node itself. Readers of the forward grants (owners/{uid}, managers/{rid}/{uid}) find none: no access, no listing.
+const isClosed = (cur) => isObj(cur) && cur._closed === true;
+function pendingOf(brandId, cur) {
+  const r = isObj(cur) ? cur : {};
+  const index = {}; const invites = {};
+  for (const uid of Object.keys(isObj(r.owners) ? r.owners : {})) index[`member_of/${uid}/brands/${brandId}`] = true;
+  for (const [rid, m] of Object.entries(isObj(r.managers) ? r.managers : {})) for (const uid of Object.keys(isObj(m) ? m : {})) index[`member_of/${uid}/locations/${rid}`] = true;
+  for (const id of Object.values(isObj(r.invites_current) ? r.invites_current : {})) if (typeof id === 'string' && INVITE_ID_RE.test(id)) invites[id] = true;
+  if (isObj(r.owner_invite) && typeof r.owner_invite.current === 'string' && INVITE_ID_RE.test(r.owner_invite.current)) invites[r.owner_invite.current] = true;
+  const index_paths = Object.keys(index).sort();
+  return { ...(index_paths.length ? { index_paths } : {}), ...(Object.keys(invites).length ? { invites } : {}) };
+}
+// → the tombstone as it stands (with what is still pending)
+async function closeRoster(db, brandId, at) {
+  const r = await db.ref(`brand_members/${brandId}`).transaction((cur) => {
+    if (isClosed(cur)) return undefined;
+    const pending = pendingOf(brandId, cur);
+    return { _closed: true, closed_at: at, ...(Object.keys(pending).length ? { pending } : {}) };
+  });
+  const node = r.snapshot.val();
+  if (!isClosed(node)) throw new Error('roster: the tombstone did not commit');
+  return node;
+}
+// the cleanup the tombstone still names: the members' discovery index, the invites (an open one is cancelled; its acceptance could
+// not grant anyway), then `pending` is dropped. Idempotent; each write is its own.
+async function settleClosedRoster(db, brandId) {
+  const node = (await db.ref(`brand_members/${brandId}`).once('value')).val();
+  if (!isClosed(node)) throw new Error('roster: not closed');
+  const pending = isObj(node.pending) ? node.pending : {};
+  // one removal per index entry (each idempotent: a resumed delete repeats them)
+  for (const p of (Array.isArray(pending.index_paths) ? pending.index_paths : [])) if (typeof p === 'string' && p.startsWith('member_of/')) await db.ref(p).remove();
+  for (const id of Object.keys(isObj(pending.invites) ? pending.invites : {})) {
+    await db.ref(`member_invites/${id}/state`).transaction((cur) => (cur === 'open' ? 'cancelled' : (cur === null ? null : undefined)));
+  }
+  await db.ref(`brand_members/${brandId}`).transaction((cur) => { if (!isClosed(cur) || cur.pending === undefined) return cur === null ? null : undefined; const next = { ...cur }; delete next.pending; return next; });
+  return true;
+}
+
 function indexUpdate(brandId, op, touched) {
   const u = {}; const id = op.uid;
   if (op.type === 'bootstrap_owner' || op.type === 'transfer_owner' || op.type === 'grant_owner_by_invite') {
@@ -274,4 +320,4 @@ async function mutateRoster(deps, brandId, actor, op) {
   return { ok: true, outcome: res.outcome };
 }
 
-module.exports = { mutateRoster, applyOp, validateTarget, indexUpdate, isProfile, OPS, CALLABLE_OPS, CLI_ONLY_OPS, INVITE_OPS, PLATFORM_OPS, INVITE_ID_RE, EMAIL_KEY_RE, MAX_BRANCHES, NAME_MAX };
+module.exports = { isClosed, closeRoster, settleClosedRoster, mutateRoster, applyOp, validateTarget, indexUpdate, isProfile, OPS, CALLABLE_OPS, CLI_ONLY_OPS, INVITE_OPS, PLATFORM_OPS, INVITE_ID_RE, EMAIL_KEY_RE, MAX_BRANCHES, NAME_MAX };

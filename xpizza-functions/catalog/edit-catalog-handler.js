@@ -106,6 +106,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   }
   if (!snap || !snap.exists) return reply(409, { error: 'source_missing', detail: 'no draft to edit — seed the store first' });
   const stored = (snap.data && snap.data()) || {};
+  if (stored.state === 'closed') return reply(409, { error: 'catalog_closed' });   // B13 S5b: a deleted brand's catalog (brand-catalog.js closeBrandCatalog) — never written again
   // S0: the key mode is server-owned — a draft may echo the stored one, never change or add one; an absent one keeps it.
   const keyModeOwn = serverOwnedKeyMode(source, stored);
   // B5: extras_model and the weekend-policy statement are server-owned the same way (catalog/pricing-meta.js, catalog/weekend-policy.js):

@@ -94,7 +94,7 @@ async function prepareCreate(ctx, args) {
 const inputErrors = (a) => [...(S.validBrandName(a.name) ? [] : ['bad_name']), ...P.draftErrors({ ...a.first, brand_id: a.brandId }).map((c) => (c === 'bad_name' ? 'bad_branch_name' : c)), ...I.ownerInputErrors(a.owner)];
 // the DEFINITIVE refusals of the brand step (branch-store's «definitive refusal»: nothing of this attempt is left), and their admin
 // codes. After one the op id is SPENT: the receipt stays, and `retryable: true` means «send it again as a NEW op».
-const DEFINITIVE = { brand_name_taken: 'name_taken', id_taken: 'allocation_lost', brand_exists: 'allocation_lost', claims_not_seeded: 'claims_not_seeded', rid_exhausted: 'rid_exhausted', brand_invalid: 'brand_invalid' };
+const DEFINITIVE = { id_retired: 'id_retired', brand_name_taken: 'name_taken', id_taken: 'allocation_lost', brand_exists: 'allocation_lost', claims_not_seeded: 'claims_not_seeded', rid_exhausted: 'rid_exhausted', brand_invalid: 'brand_invalid' };
 
 // what the reply needs, read at reply time: the draft's token (null once materialized) and the CURRENT owner invite (null once accepted)
 async function replyParts(db, brandId, rid) {
@@ -151,6 +151,9 @@ async function createCore(ctx, a) {
   // refuses it, and the owner CLI publishes after a materialize, never after a create). adminMaterialize publishes the first one.
   const done = async (rid, node) => ({ status: 200, body: { ok: true, brand_id: brandId, rid, ...(await replyParts(db, brandId, rid)), outcome: 'committed' }, audit: verdict(node) });
   const rec = fresh ? null : await val(db, receiptPath(opId));
+  // B13 S5b: this op's brand was DELETED since (branch-store.js delete_brand marks its create receipt) — its ids are retired, nothing is
+  // recreated and nothing of it is answered again
+  if (rec && rec.superseded_by_delete === true) return refuse(409, 'id_retired');
   if (rec && isObj(rec.result) && typeof rec.result.rid === 'string') return done(rec.result.rid, rec);   // finished before: nothing is re-run
 
   // ── the brand, born OFF with its first draft branch (resumes by its own op-id mapping)

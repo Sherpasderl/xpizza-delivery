@@ -367,6 +367,9 @@ async function flipPointer(db, rid, token, versionId, snapshot, expected, { roll
        needs its read first: Firestore refuses a read after a write, so a rollback that read the
        source later would abort its own transaction. Rule 17, order half, enforced by the database. */
     const draftSnap = (wantsDraftCas || claimPolicy === 'consume' || isRollback) ? await tx.get(sourceRefOf(db, rid)) : null;
+    // B13 S5b: the catalog of a brand that is being DELETED is closed for good (catalog/brand-catalog.js closeBrandCatalog). Read here,
+    // in the flip's own transaction, on the read it already makes: nothing is activated over a closed source.
+    if (draftSnap && draftSnap.exists && (draftSnap.data() || {}).state === 'closed') throw new Error(`catalog_closed: the catalog was closed (versionId=${versionId})`);
     /* Every read before any write — Firestore refuses a read after a write — and this one is the
        candidate's own version doc, so the eligibility predicate is evaluated against the record as it
        stands at the serialization point rather than as it looked when the candidate was built. */

@@ -24,6 +24,7 @@ const BRW = require('../admin/branch-writes');
 const CFGW = require('../admin/config-writes');
 const ACT = require('../admin/activation-writes');
 const READS = require('../admin/brand-reads');
+const DEL = require('../admin/delete-writes');   // B13 S5b
 const I = require('../access/invites');
 const D = require('../merchant/merchant-devices');
 const { resolveBrand } = require('../merchant/merchant-brand');
@@ -75,7 +76,7 @@ function withQueries(db) {
   return db;
 }
 
-const EP = Object.fromEntries(Object.values({ ...OW.ENDPOINTS, ...BRW.ENDPOINTS, ...CFGW.ENDPOINTS, ...ACT.ENDPOINTS, ...READS.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
+const EP = Object.fromEntries(Object.values({ ...OW.ENDPOINTS, ...BRW.ENDPOINTS, ...CFGW.ENDPOINTS, ...ACT.ENDPOINTS, ...READS.ENDPOINTS, ...DEL.ENDPOINTS }).map((e) => [e.name, adminEndpoint(e)]));
 const quiet = async (fn) => { const keep = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {}; try { return await fn(); } finally { [console.log, console.warn, console.error] = keep; } };
 const must = (r, what) => { assert.strictEqual(r.status, 200, `setup — ${what}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`); return r.body; };
 
@@ -86,11 +87,13 @@ async function world({ routing = false } = {}) {
   assert.ok(live && live.ok === true && live.live === true, `setup — the pricing gate: ${JSON.stringify(live)}`);
   const fs = makeFs();
   let k = 0; let tok = 0; let hh = 0; let opn = 0;
-  const w = { db, fs, T: NOW, routing };
+  const w = { db, fs, T: NOW, routing, authCalls: [] };
+  // the Auth admin a brand delete revokes devices through (B13 S5b): every call recorded, nothing else
+  const adminAuth = { updateUser: async (uid, patch) => { w.authCalls.push(['updateUser', uid, patch]); return {}; }, revokeRefreshTokens: async (uid) => { w.authCalls.push(['revokeRefreshTokens', uid]); } };
   const key = () => `key${String(++k).padStart(17, '0')}`;
   const randomToken = () => `invite${String(++tok).padStart(4, '0')}AAAAAAAAAAAAAAAAAA`;
   w.tick = (ms = 1) => { w.T += ms; return w.T; };
-  w.deps = (at) => ({ db, fs, verifyIdToken, now: () => at, newAuditKey: key, randomToken, ...(w.routing ? { routingReader: async () => true } : {}) });
+  w.deps = (at) => ({ db, fs, adminAuth, verifyIdToken, now: () => at, newAuditKey: key, randomToken, ...(w.routing ? { routingReader: async () => true } : {}) });
   w.call = (name, body, at = w.tick(), t = 't_admin') => EP[name](w.deps(at), req(t, body));
   w.sweep = (at) => AUDIT.sweepAudit({ db, fs, now: () => at });
   w.lastKey = () => `key${String(k).padStart(17, '0')}`;
@@ -118,7 +121,7 @@ async function world({ routing = false } = {}) {
     return r.body.source_rev;
   };
   w.handheld = async (rid, uid = 'ownerN1') => {
-    const dd = { db, resolveBrand, HttpsError, now: () => w.tick(), randomId: () => `dev${++hh}`, adminAuth: { createUser: async () => ({}), createCustomToken: async () => 'tok' } };
+    const dd = { db, resolveBrand, HttpsError, now: () => w.tick(), randomId: () => `dev${++hh}`, adminAuth: { createUser: async ({ uid: u }) => { w.authCalls.push(['createUser', u]); if (w.onCreateUser) { const f = w.onCreateUser; w.onCreateUser = null; await f(u); } return {}; }, deleteUser: async (u) => { w.authCalls.push(['deleteUser', u]); if (w.onDeleteUser) { const f = w.onDeleteUser; w.onDeleteUser = null; await f(u); } }, createCustomToken: async (u) => { w.authCalls.push(['createCustomToken', u]); return 'tok'; } } };
     const p = await D.pairDevice(dd, { uid, token: {} }, { rid, label: 'Tablet' });
     await D.heartbeat(dd, { uid: p.uid, token: { handheld: true, rid } }, { rid });
     return p.uid;

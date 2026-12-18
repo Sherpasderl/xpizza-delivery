@@ -76,15 +76,28 @@ function planPublish({ brandId, brand, identities, current }) {
 async function applyPublish(rtdb, plan) {
   let verdict = null;
   await rtdb.ref(plan.row.path).transaction((cur) => {
+    if (isTombstone(cur)) { verdict = 'deleted'; return undefined; }   // terminal (B13 S5b): never overwritten, at ANY generation
     verdict = compareSource(plan.row.to.source, cur && cur.source);
     return verdict === 'newer' ? plan.row.to : undefined;
   });
+  if (verdict === 'deleted') return { ok: false, error: 'brand_deleted' };
   if (verdict === 'equal') return { ok: true, unchanged: true };
   if (verdict === 'older') return { ok: false, error: 'superseded' };
   if (verdict !== 'newer') return { ok: false, error: 'incomparable' };
   const back = await readNode(rtdb, plan.row.path);   // read-back compares source (a newer publisher may already have landed)
   if (back && isDeepStrictEqual(back.source, plan.row.to.source)) return isDeepStrictEqual(back, plan.row.to) ? { ok: true } : { ok: false, back };
   return { ok: true, superseded_after_write: true };
+}
+
+// B13 S5b (plan r3 §2) — THE TOMBSTONE of a deleted brand: public/brands/{b} = { deleted: true, source: { gen } } and nothing else
+// (no name, no branch). It is written whatever the node holds (a projection, or nothing: a draft-only brand never had one), is
+// never removed and never overwritten: applyPublish refuses a tombstone at any generation, and the brand id is retired, so no
+// publish for it can exist again. Readers see a brand with no location — exactly an absent one. → true when the tombstone stands
+const isTombstone = (cur) => !!cur && typeof cur === 'object' && cur.deleted === true;
+async function tombstoneProjection(rtdb, brandId, gen) {
+  if (!isBrandId(brandId) || !Number.isSafeInteger(gen) || gen < 0) throw new Error('brand-store: a brand id and a generation are required');
+  const r = await rtdb.ref(publicPath(brandId)).transaction((cur) => (isTombstone(cur) ? undefined : { deleted: true, source: { gen } }));
+  return isTombstone(r.snapshot.val());
 }
 
 // O1b T7 (Codex r2 P2): ONE per-brand stale-projection alert. A portal mutation whose publish failed / threw / timed out upserts it
@@ -129,4 +142,4 @@ async function publishBrandProjection(rtdb, brandId, { now }) {
   return { ok: false, error: 'projection_unfenced' };
 }
 
-module.exports = { brandPath, publicPath, readNode, readIdentities, planSeedLegacy, applySeedLegacy, planPublish, applyPublish, projectionSource, compareSource, publishBrandProjection, raiseProjectionStale, clearProjectionStale, observeProjectionStale, staleAlertPath };
+module.exports = { isTombstone, tombstoneProjection, brandPath, publicPath, readNode, readIdentities, planSeedLegacy, applySeedLegacy, planPublish, applyPublish, projectionSource, compareSource, publishBrandProjection, raiseProjectionStale, clearProjectionStale, observeProjectionStale, staleAlertPath };

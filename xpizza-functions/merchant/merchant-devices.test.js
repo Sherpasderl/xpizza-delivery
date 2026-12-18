@@ -14,6 +14,7 @@ function fakeAuth({ failOn } = {}) {
   return {
     calls, users,
     async createUser({ uid }) { calls.push(['createUser', uid]); users[uid] = { disabled: false }; return { uid }; },
+    async deleteUser(uid) { calls.push(['deleteUser', uid]); delete users[uid]; },
     async createCustomToken(uid, claims) { calls.push(['createCustomToken', uid, claims]); return `tok:${uid}:${JSON.stringify(claims)}`; },
     async updateUser(uid, p) { calls.push(['updateUser', uid, p]); if (failOn === 'updateUser') { failOn = null; throw new Error('auth down'); } users[uid] = { ...(users[uid] || {}), ...p }; },
     async revokeRefreshTokens(uid) { calls.push(['revokeRefreshTokens', uid]); },

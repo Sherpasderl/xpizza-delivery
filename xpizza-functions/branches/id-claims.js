@@ -91,11 +91,14 @@ async function releaseClaim(db, id, held) {
 //     id_claims/{id} = { kind: 'brand', brand_id, retired: true, at }
 // which carries NO op_id: `owns` is false for every op (the one that held it included), so claimId answers `id_taken` to
 // everybody, forever, and releaseClaim never matches it. Nothing un-retires an id. A resumed delete finds it retired: a no-op.
-// A deleted brand's NAME is free again and gets the next candidate id. Location rids keep their existing rule (released).
+// A deleted brand's NAME is free again and gets the next candidate id.
+// LOCATION rids (B13 S5b, Q-1): the rids of a brand that is DELETED (branch-store.js delete_brand) are retired the same way, keeping
+// their kind — records keyed by a rid outlive it too (a revoked device's row, a config document). A draft deleted inside a LIVING
+// brand keeps its existing rule (released: delete_draft).
 // → true when the claim is retired (by this call or an earlier one)
 const isRetired = (cur) => isObj(cur) && cur.retired === true;
 async function retireClaim(db, id, held, at) {
-  if (!isStr(id) || !okOwner(held) || held.kind !== 'brand' || !isStr(held.inc) || !Number.isFinite(at)) return false;
+  if (!isStr(id) || !okOwner(held) || !isStr(held.inc) || !Number.isFinite(at)) return false;
   let done = false;
   const r = await db.ref(claimPath(id)).transaction((cur) => {
     done = false;
@@ -103,7 +106,7 @@ async function retireClaim(db, id, held, at) {
     if (isRetired(cur)) { done = true; return undefined; }
     if (!sameClaim(cur, held)) return undefined;                    // another incarnation's claim: left alone, as a release
     done = true;
-    return { kind: 'brand', brand_id: cur.brand_id, retired: true, at };
+    return { kind: cur.kind, brand_id: cur.brand_id, retired: true, at };
   });
   return done && isRetired(r.snapshot.val());
 }

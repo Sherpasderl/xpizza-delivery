@@ -9,7 +9,8 @@ const OWNER_EMAIL_FIELD = 'owner_email';   // the audit summary's field NAME a c
 const CORRECT_EMAIL = 'adminCorrectOwnerEmail';
 const CHANGE_KINDS = Object.freeze(['adminCreateBrand', 'adminRename', 'adminMaterialize', 'adminSetLocation', 'adminInitConfig', 'adminSetConfigSection',
   'adminPublishConfig', 'adminActivateBrand', 'adminDeactivateBrand', CORRECT_EMAIL]);
-const AUDIT_ONLY = Object.freeze(['adminMarkOwnerInviteSent', 'adminResendOwnerInvite']);
+// adminDeleteDraftBrand (B13 S5b): after it the brand is gone — every read answers not_found, so there is no `last_change` to move.
+const AUDIT_ONLY = Object.freeze(['adminDeleteDraftBrand', 'adminMarkOwnerInviteSent', 'adminResendOwnerInvite']);
 // the kind a committed record of `op` with this audit summary is, or null (audited, not a change)
 function changeKindOf(op, summary) {
   if (op === 'adminResendOwnerInvite') return summary && Array.isArray(summary.fields) && summary.fields.includes(OWNER_EMAIL_FIELD) ? CORRECT_EMAIL : null;

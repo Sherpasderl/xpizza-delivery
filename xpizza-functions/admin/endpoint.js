@@ -59,12 +59,14 @@ function adminEndpoint(spec) {
     if (!isObj(p) || p.ok !== true) return reply(400, { error: 'bad_request', ...(isObj(p) && typeof p.field === 'string' ? { field: p.field } : {}) });
     const now = deps.now || (() => Date.now());
     const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims), ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),
+      ...(deps.adminAuth ? { adminAuth: deps.adminAuth } : {}),   // B13 S5b: the Auth admin a brand delete revokes devices through
       ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)
-    let key = null; let row = null; let missing = false;
+    let key = null; let row = null; let missing = false; let closing = false;
     if (write) {
       try {
         if (spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }
         if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
+        else if (au.closingOk !== true && (await brandClosing(deps.db, await au.target(ctx, p.args)))) closing = true;
         else {
         key = (deps.newAuditKey || AUDIT.newKey)();
         row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}), ...(au.markSettled === true ? { markSettled: true } : {}) });
@@ -74,6 +76,7 @@ function adminEndpoint(spec) {
         return UNAVAILABLE();   // no intent ⇒ the core never runs: nothing can commit unaudited
       }
       if (missing) return reply(404, { error: 'not_found' });   // nothing attempted: no intent, no core
+      if (closing) return reply(409, { error: 'brand_closing' });   // B13 S5b: the brand is being deleted — nothing attempted
     }
     try {
       const out = await core(write ? { ...ctx, audit: { key, month: row ? row.month : undefined } } : ctx, p.args);
@@ -90,6 +93,20 @@ function adminEndpoint(spec) {
       return UNAVAILABLE();
     }
   };
+}
+
+// B13 S5b (delta Q-B) — ONE check for every Sherpa-admin WRITE that does not run under the brand's lifecycle lock (config init /
+// section / publish, and the rest alike): the brand its audit target names carries `closing` while its delete is in flight ⇒ the
+// write is refused before anything is attempted. The lifecycle writes are serialized by the lock the delete holds; the delete's own
+// endpoint opts out (`closingOk`: its retry must reach its own op). `target` = { brand_id? , rid? } (ids only).
+async function brandClosing(db, target) {
+  if (!isObj(target)) return false;
+  const read = async (p) => (await db.ref(p).once('value')).val();
+  let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;
+  if (!brandId && typeof target.rid === 'string' && target.rid) {
+    brandId = (await require('../branches/branch-store').brandOfRid(db, target.rid)) || target.rid;   // the store's one «brand of this branch»; a legacy singleton is its own brand
+  }
+  return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;
 }
 
 // the admin's DISPLAY NAME from the verified token's `name` claim — what «guardada por …» prints (advisor 2026-12-04). A name only:
