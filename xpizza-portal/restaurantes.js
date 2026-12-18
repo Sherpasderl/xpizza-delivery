@@ -789,7 +789,10 @@ async function doDeactivate() {
 const DEL_KEY = 'sherpa.portal.restaurantes.del.';
 const delKey = (uid, brandId) => `${DEL_KEY}${uid}.${brandId}`;
 function delKeys() { const out = []; try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith(DEL_KEY)) out.push(k); } } catch (_) { /* no storage: memory only */ } return out; }
-function keepDel(uid, kept) { const b = kept.body; store.set(delKey(uid, b.brand_id), { brand_id: b.brand_id, op_id: b.op_id, expected_generation: b.expected_generation, name: kept.name }); }
+function keepDel(uid, kept) {   // true only once the tab holds it (read back): a request the tab cannot keep is never sent (Codex #940-2)
+  const b = kept.body; const k = delKey(uid, b.brand_id); store.set(k, { brand_id: b.brand_id, op_id: b.op_id, expected_generation: b.expected_generation, name: kept.name });
+  const v = store.get(k); return !!v && v.op_id === b.op_id && v.expected_generation === b.expected_generation;
+}
 function dropDel(uid, brandId) { delete S.dels[brandId]; if (uid) store.del(delKey(uid, brandId)); }
 function forgetDels(keepUid) { for (const k of delKeys()) if (!keepUid || !k.startsWith(`${DEL_KEY}${keepUid}.`)) store.del(k); }   // keepUid null ⇒ every one
 function restoreDels(uid) {
@@ -821,6 +824,8 @@ function pfootDelete(data) {
   } else if (kept) {   // sent, no final answer yet: the SAME request again
     const [t, s] = DEL_WAIT[kept.held || 'held']; const again = btn('', 'Reintentar', doDelete, 'refresh'); again.disabled = kept.inflight;
     f.append(box('result neu', 'info', t, s, [again]));
+  } else if (d.delUnsaved) {   // the tab could not keep a request: none was sent (the held box's copy, the approved family)
+    f.append(box('result neu', 'info', DEL_WAIT.held[0], DEL_WAIT.held[1], [btn('', 'Reintentar', doDelete, 'refresh')]));
   } else if (d.delRefusal) {   // crop H, where the confirm was. Nothing was deleted; every refusal but ever_activated ends in a fresh read
     const [t, s] = L.refusalCopy(d.delRefusal);
     f.append(refuseBox(t, s, d.delRefusal === 'ever_activated' ? [] : [btn('', 'Volver a revisar', () => { d.delRefusal = null; loadDetail(); }, 'refresh')]));
@@ -838,7 +843,12 @@ async function doDelete() {
   const brandId = d.brandId; const uid = S.uid;
   let kept = S.dels[brandId];
   if (kept && kept.inflight) return;
-  if (!kept) { kept = S.dels[brandId] = { body: { brand_id: brandId, op_id: opId(), expected_generation: d.data.brand.generation }, name: d.data.brand.name, inflight: false, held: null }; keepDel(uid, kept); }   // stored BEFORE it is sent
+  d.delUnsaved = false;
+  if (!kept) {   // stored BEFORE it is sent
+    kept = { body: { brand_id: brandId, op_id: opId(), expected_generation: d.data.brand.generation }, name: d.data.brand.name, inflight: false, held: null };
+    if (!keepDel(uid, kept)) { store.del(delKey(uid, brandId)); d.confirm = null; d.delUnsaved = true; render(); return; }   // nothing sent: the family box, «Reintentar» makes a new one
+    S.dels[brandId] = kept;
+  }
   kept.inflight = true; render();
   const own = () => S.dels[brandId] === kept && S.uid === uid;   // false only once the account changed: then nothing of it is kept
   const g = { assertLive: () => { if (!own()) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); } };
@@ -1400,7 +1410,7 @@ registerView({
 // closing or reloading the tab (the browser's back included): the browser's own prompt, only while a create is unresolved
 window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return; e.preventDefault(); e.returnValue = ''; });
 // another account signed in: nothing of the previous admin's stays, and its unresolved create never holds the new one's reload
-document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid !== S.uid) { S.dels = {}; forgetDels(uid); } if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });   // every change of account, a sign-out included, forgets the kept delete (#937-4); a fresh page keeps only this admin's (#939)
+document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; forgetDels(uid); if (uid !== S.uid) S.dels = {}; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });   // EVERY auth event removes the delete keys the event's uid does not own (null ⇒ all), mounted or not (#937-4, #939, #940-1)
 // the SAME admin signed in again (Codex #918 P2): the sign-out hid the nav, and the shell's reload (its listener ran first) waits for the kept
 // work — so the work comes back on screen with its nav entries; mount() resumes it as it does when the admin returns from another page
 document.addEventListener('portal:signed-in', () => {
