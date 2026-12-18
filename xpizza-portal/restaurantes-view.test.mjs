@@ -1728,7 +1728,7 @@ const confirmDelete = async (P) => { P.btn('Eliminar borrador').click(); await s
 const sendDelete = async (P) => { await confirmDelete(P); P.btn('Eliminar').click(); await settle(160); };
 const DEL_HELD = ['No se pudo completar.', 'Volvé a intentar en un momento.'];
 const DEL_OFFLINE = ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'];
-const onList = (P) => [P.state().page, P.text().includes(PN)];
+const onList = (P) => [P.state().page, [...P.host().querySelectorAll('.rs-q')].some((q) => q.textContent.includes(PN))];   // the page, and whether the restaurant is a row
 test('[S5b REAL] frame 13: the confirm names what goes; ONE exact request; the real delete; back on the list with the toast and the audit line', async () => {
   const { w, P } = await invited();
   const gen = await w.gen('pizzeria_nueva');
@@ -1750,28 +1750,29 @@ test('[S5b REAL] a lost answer: the SAME request again, the real replay answers 
   assert.ok(P.text().includes('Borrador eliminado'));
   assert.equal(w.db.get('brands/pizzeria_nueva'), null);
 });
-test('[S5b REAL] the delete dies mid-way (503 unavailable): the same op resumes it — once by itself; after three, the held box and «Reintentar»', async () => {
-  const one = await invited(); one.w.dieInDelete('pizzeria_nueva', 1);
-  await sendDelete(one.P);
-  assert.deepEqual([dels(one.P).length, sameDelete(one.P), one.w.db.get('brands/pizzeria_nueva')], [2, 1, null]);
-  assert.ok(one.P.text().includes('Borrador eliminado'));
-  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+test('[S5b REAL] the delete dies mid-way (503 unavailable): pending with «Reintentar»; the SAME request waits out the dead attempt and then finishes it', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 1);
   await sendDelete(P);
   assert.equal(typeof w.db.get('brands/pizzeria_nueva/closing/op_id'), 'string', 'premise: the restaurant is half deleted');
   for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
   assert.deepEqual([P.state().page, P.btn('Eliminar borrador'), P.btn('Eliminar'), P.text().includes('sin conexión')], ['detail', undefined, undefined, false], 'no second delete can start beside the pending one');
+  assert.deepEqual([dels(P).length, sameDelete(P)], [2, 1], 'the 503, then the same request once more (the dead attempt still holds the restaurant)');
+  P.btn('Reintentar').click(); await settle(160);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), 'too early: still pending, said the same way');
+  w.pastLease();
   P.btn('Reintentar').click(); await settle(160);
   assert.deepEqual([dels(P).length, sameDelete(P), w.db.get('brands/pizzeria_nueva')], [4, 1, null], 'the same request finishes it');
   assert.ok(P.text().includes('Borrador eliminado'));
 });
 test('[S5b REAL] a pending delete survives leaving the page: back on the restaurant, the SAME request is offered again (a new one could never finish it)', async () => {
-  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 1);
   await sendDelete(P);
   P.host().querySelector('.rs-back').click(); await settle(60);
   assert.deepEqual(onList(P), ['list', true], 'premise: it is still listed');
   await openBrand(P, PN);
   for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
   assert.equal(P.btn('Eliminar borrador'), undefined);
+  w.pastLease();
   P.btn('Reintentar').click(); await settle(160);
   assert.deepEqual([sameDelete(P), w.db.get('brands/pizzeria_nueva')], [1, null]);
   assert.ok(P.text().includes('Borrador eliminado'));

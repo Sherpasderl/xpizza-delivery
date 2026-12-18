@@ -74,7 +74,8 @@ const S = {
   rename: null,                 // { brandId, targets, at, value, opId, phase, confirm, refusal, taken, status, staleNote }
   correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, value, phase: null|sending, fieldErr, refusal, unsure }   (unsure: one had no answer ⇒ read before the next)
   create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|held|conflict, refusal }
-  detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, deleteOp, prevRows, inviteToast, inviteErr }
+  detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, del, delHeld, delRefusal, prevRows, inviteToast, inviteErr }
+  dels: {},                     // brand_id → the delete request still waiting for its final answer (memory only: ids and a number)
 };
 // a new generation makes every request in flight obsolete: a list page that was out dies with it, so its cursor is released here —
 // the ONE place, for every path (remount, a restaurant, «Crear restaurante», leaving the list; codex #641/#646)
@@ -97,13 +98,13 @@ async function call(fn, g, { params, body } = {}) {
 function revoke() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
   if (S.host) S.host.replaceChildren();
 }
 function forbid() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
   render();
 }
 
@@ -441,7 +442,7 @@ async function afterCreate(r, draft, g, wasUnknown) {
 // frames 7–13: the brand detail
 function openDetail(brandId, banner = null) {
   bump();
-  S.detail = { brandId, status: 'loading', data: null, ready: null, ticked: new Set(), confirm: null, phase: null, refusal: null, banner, deleteOp: null, changed: new Set(), inviteToast: null, inviteErr: false };
+  S.detail = { brandId, status: 'loading', data: null, ready: null, ticked: new Set(), confirm: null, phase: null, refusal: null, banner, del: S.dels[brandId] || null, delHeld: S.dels[brandId] ? 'held' : null, delRefusal: null, changed: new Set(), inviteToast: null, inviteErr: false };
   S.page = 'detail'; S.list.foot = null; render(); loadDetail();
 }
 function leaveDetail() { bump(); S.detail = null; S.page = 'list'; render(); loadList(); }
@@ -581,6 +582,7 @@ async function resend() {
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
   d.phase = null;
+  if (k.kind === 'refused' && k.code === 'brand_closing') { d.banner = { kind: 'inviteRefused', code: 'brand_closing' }; render(); return; }   // 5f S5b: it is being deleted — said, never a silent re-read
   if (k.kind === 'refused') { d.refusal = null; loadDetail(); return; }   // stale / already_accepted: the page re-reads
   const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
   if (!r) { d.inviteErr = true; render(); return; }
@@ -777,46 +779,62 @@ async function doDeactivate() {
   if (k.kind === 'refused') { d.refusal = k.code; render(); loadDetail({ keepRefusal: true }); return; }
   loadDetail();   // committed or unknown: the fresh read decides what is shown
 }
+// The delete has ONE request per confirm: { brand_id, op_id, expected_generation }. Until the server gives it a final answer it is
+// kept (S.dels, memory only), because a delete the server left half-way is finished ONLY by that same request (5f S5b: any other
+// op_id meets brand_busy until then) — so it is offered again when the admin comes back to the restaurant.
+const DEL_WAIT = Object.freeze({
+  held: ['No se pudo completar.', 'Volvé a intentar en un momento.'],                                             // the server answered: busy, or it stopped half-way
+  offline: ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'],      // no answer at all
+});
 function pfootDelete(data) {
   const d = S.detail; const f = el('div', 'rs-pfoot');
   const draftNames = data.branches.filter((b) => b.lifecycle === 'draft').map((b) => b.name);
-  if (d.refusal === 'ever_activated' || (d.refusal === 'stale' && d.confirm === null && d.deleteOp)) {
-    const [t, s] = L.refusalCopy(d.refusal);
-    f.append(refuseBox(t, s, d.refusal === 'stale' ? [btn('', 'Volver a revisar', () => { d.refusal = null; d.deleteOp = null; loadDetail(); }, 'refresh')] : []));
+  if (d.delHeld) {
+    const [t, s] = DEL_WAIT[d.delHeld]; const again = btn('', 'Reintentar', doDelete, 'refresh'); again.disabled = d.phase === 'sending';
+    f.append(box('result neu', 'info', t, s, [again]));
+  } else if (d.delRefusal) {   // crop H, where the confirm was. Nothing was deleted; every refusal but ever_activated ends in a fresh read
+    const [t, s] = L.refusalCopy(d.delRefusal);
+    f.append(refuseBox(t, s, d.delRefusal === 'ever_activated' ? [] : [btn('', 'Volver a revisar', () => { d.delRefusal = null; loadDetail(); }, 'refresh')]));
   } else if (d.confirm === 'delete') {
     const conf = el('div', 'rs-confirm rs-rej'); const p = el('p');
     const invName = data.ownerInvite && data.ownerInvite.status !== 'accepted' ? data.ownerInvite.name : null;
     p.append(el('b', null, `Vas a eliminar ${data.brand.name}:`), document.createTextNode(` se borran ${draftNames.length === 1 ? `su sucursal en borrador ${'('}${draftNames[0]})` : `sus sucursales en borrador ${'('}${draftNames.join(', ')})`}${invName ? ` y la invitación pendiente a ${invName}` : ''}. No se puede deshacer.`));
     const a = el('div', 'rs-acts'); const go = btn('rose', 'Eliminar', doDelete); go.disabled = d.phase === 'sending';
-    a.append(btn('ghost', 'Volver', () => { d.confirm = null; d.deleteOp = null; render(); }), go); conf.append(p, a); f.append(conf);
+    a.append(btn('ghost', 'Volver', () => { d.confirm = null; d.del = null; render(); }), go); conf.append(p, a); f.append(conf);
   } else {
-    const b = btn('ghost del', 'Eliminar borrador', () => { d.confirm = 'delete'; d.deleteOp = opId(); d.refusal = null; render(); });   // ONE op_id for this confirm's life
+    const b = btn('ghost del', 'Eliminar borrador', () => { d.confirm = 'delete'; d.del = { brand_id: d.brandId, op_id: opId() }; d.delRefusal = null; render(); });   // ONE op_id for this confirm's life
     f.append(el('span', 'rs-help', 'Solo mientras esté en borrador y nunca haya estado activo. Se borran la sucursal en borrador y la invitación pendiente.'), b);
   }
   return f;
 }
 async function doDelete() {
-  const d = S.detail; if (!d || !d.deleteOp || d.phase === 'sending') return;
-  const body = { brand_id: d.brandId, op_id: d.deleteOp, expected_generation: d.data.brand.generation };
-  const name = d.data.brand.name;
+  const d = S.detail; if (!d || !d.data || !d.del || d.phase === 'sending') return;
+  if (!Number.isInteger(d.del.expected_generation)) d.del = { ...d.del, expected_generation: d.data.brand.generation };   // the version this confirm was read at; never changed afterwards
+  const body = d.del; const name = d.data.brand.name;
+  S.dels[body.brand_id] = body;
   d.phase = 'sending'; render();
-  const g = snap();
+  const g = snap(); let answered = false;
+  const final = () => { delete S.dels[body.brand_id]; d.del = null; d.delHeld = null; d.phase = null; d.confirm = null; };
   for (let attempt = 0; attempt < 3; attempt++) {
     let res; try { res = await call('adminDeleteDraftBrand', g, { body }); } catch (_) { return; }
     if (!g.alive() || S.detail !== d) return;
-    const k = L.classify(res);
-    if (k.kind === 'retry' || k.kind === 'unknown') continue;   // op-keyed: the SAME request again is safe (a replay answers the outcome)
-    d.phase = null;
+    const k = L.classify(res); answered = Number.isInteger(res && res.status);
     if (k.kind === 'forbidden') { forbid(); return; }
     if (k.kind === 'committed') {
-      bump(); S.detail = null; S.page = 'list';
+      final(); bump(); S.detail = null; S.page = 'list';
       S.list.foot = { toast: 'Borrador eliminado', who: `${name} (borrador) eliminado por Sherpa · ${L.dateText(Date.now())}` };
       S.list.rows = S.list.rows ? S.list.rows.filter((r) => r.brand_id !== body.brand_id) : null;
       render(); loadList(); return;
     }
-    if (k.kind === 'refused') { d.confirm = null; d.refusal = k.code === 'not_a_draft' ? 'stale' : k.code; if (k.code === 'not_found') { leaveDetail(); return; } render(); return; }
+    if (k.kind === 'refused' && k.code === 'brand_busy') break;   // another request holds the restaurant: pending, and not asked again at once
+    if (k.kind === 'refused') {   // a final answer: nothing was deleted (not_found: it no longer exists — the list)
+      final();
+      if (k.code === 'not_found') { leaveDetail(); return; }
+      d.delRefusal = k.code === 'not_a_draft' ? 'stale' : k.code; render(); return;
+    }
+    // audit_voided, a 503, no answer: op-keyed — the SAME request again is safe (a replay answers the outcome)
   }
-  if (g.alive() && S.detail === d) { d.phase = null; d.confirm = null; d.refusal = null; d.deleteOp = null; loadDetail(); }
+  d.phase = null; d.confirm = null; d.delHeld = answered ? 'held' : 'offline'; render();
 }
 
 // ── «Nombre» (G6-b frames 3–3d; advisor 12-02 option A: the target choice at the top — rule 13 crop owed before the commit) ──────────

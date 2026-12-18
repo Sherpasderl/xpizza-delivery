@@ -167,6 +167,7 @@ test('[S4] createRefusal: a field refusal, a spent op, a conflict, an input refu
   assert.deepEqual(['name_taken', 'allocation_lost', 'rid_exhausted', 'op_conflict', 'brand_busy', 'writes_disabled', 'something_new'].map((c) => of(c)),
     ['field', 'renew', 'spent', 'conflict', 'held', 'held', 'held']);
   assert.deepEqual(['bad_phone', 'bad_hours', 'bad_email', 'bad_prep', 'bad_request'].map((c) => of(c, 400)), ['field', 'field', 'field', 'refused', 'refused']);
+  assert.deepEqual([of('id_retired'), L.SPENT.includes('id_retired')], ['spent', true], '5f S5b: the restaurant this op was creating was deleted — the op never succeeds, so it is spent (never held)');
 });
 
 // ── activation on S5a's REAL endpoints ───────────────────────────────────────────────────────────────────────────────────

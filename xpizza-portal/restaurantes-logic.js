@@ -150,7 +150,8 @@ export const refusalField = (code) => (own(FIELD_OF, code) ? { step: FIELD_OF[co
 //   op_conflict — this op_id went out with other data: a restaurant may exist, so the only way on is the list.
 //   a 400 — the input was refused before anything was written: same op_id, the admin corrects and sends.
 //   anything else (brand_busy, a switch that is off, an unknown 409) — the op may still finish: the SAME request again, never an edited one.
-export const SPENT = Object.freeze(['name_taken', 'allocation_lost', 'claims_not_seeded', 'rid_exhausted', 'brand_invalid']);
+//   id_retired (5f S5b) — the restaurant this op was creating has since been deleted: the op never succeeds, a new one creates it afresh.
+export const SPENT = Object.freeze(['name_taken', 'allocation_lost', 'claims_not_seeded', 'rid_exhausted', 'brand_invalid', 'id_retired']);
 export function createRefusal(code, status) {
   if (refusalField(code)) return 'field';
   if (code === 'allocation_lost') return 'renew';

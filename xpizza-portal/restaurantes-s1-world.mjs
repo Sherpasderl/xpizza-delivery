@@ -64,6 +64,7 @@ export function realWorld() {
   const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS, membership_writes_enabled: true } }, { strict: true }));
   const fs = makeFs();
   let T = NOW; let D = 0;
+  let CLOCK = NOW;   // the endpoints' clock: fixed, until a cell lets time pass (a dead op's lease)
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
@@ -93,7 +94,7 @@ export function realWorld() {
     //   dieInDelete — the next `n` deletes of the brand die right before the roster tombstone (AD-CRASH-CATALOG: 503 unavailable, the brand closing)
     //   holdDelete — ANOTHER admin's delete holds the brand's lock, stopped right before its closing flag (AD-BUSY), until `open()`
     dieInDelete(brandId, n = 1) { const arm = (left) => { db.hooks[`brand_members/${brandId}`] = async () => { if (left > 1) arm(left - 1); throw new Error('outage (test): before the roster tombstone'); }; }; arm(n); },
-    heal(brandId) { delete db.hooks[`brand_members/${brandId}`]; },
+    pastLease() { CLOCK += S.LEASE_MS + 60 * 1000; },   // the dead call's lease has ended (AD-CRASH-CATALOG's retry time)
     gen: async (brandId) => (await w.call('adminGetBrand', { brand_id: brandId })).body.brand.generation,
     async holdDelete(brandId, opId = 'op_rival_delete') {
       const body = { brand_id: brandId, op_id: opId, expected_generation: await w.gen(brandId) };
@@ -126,7 +127,7 @@ export function realWorld() {
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, adminAuth, verifyIdToken, now: () => NOW, newAuditKey, randomToken }, req);
+      return ep({ db, fs, adminAuth, verifyIdToken, now: () => CLOCK, newAuditKey, randomToken }, req);
     },
   };
   return w;
