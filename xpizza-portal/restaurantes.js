@@ -75,7 +75,7 @@ const S = {
   correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, value, phase: null|sending, fieldErr, refusal, unsure }   (unsure: one had no answer ⇒ read before the next)
   create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|held|conflict, refusal }
   detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, delRefusal, prevRows, inviteToast, inviteErr }
-  dels: {},                     // brand_id → { body, name, inflight, held }: the delete request still waiting for its final answer (the ONE owner; memory only)
+  dels: {},                     // brand_id → { body, name, inflight, held }: the delete request still waiting for its final answer — a cache of this tab's sessionStorage (restoreDels)
 };
 // a new generation makes every request in flight obsolete: a list page that was out dies with it, so its cursor is released here —
 // the ONE place, for every path (remount, a restaurant, «Crear restaurante», leaving the list; codex #641/#646)
@@ -98,13 +98,13 @@ async function call(fn, g, { params, body } = {}) {
 function revoke() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
+  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} }); forgetDels(null);
   if (S.host) S.host.replaceChildren();
 }
 function forbid() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
+  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} }); forgetDels(null);
   render();
 }
 
@@ -453,7 +453,7 @@ async function loadDetail({ keepRefusal = false, prevRows = null } = {}) {   // 
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
-  if (k.kind === 'refused' && k.code === 'not_found') { leaveDetail(); return; }
+  if (k.kind === 'refused' && k.code === 'not_found') { dropDel(S.uid, d.brandId); leaveDetail(); return; }   // gone: a kept delete of it is over (Codex #939-1)
   // any other definitive refusal of the read (5f #610 fold: 409 brand_too_large, a >100-branch brand) ⇒ the family copy, no retry
   // (advisor 12-03: no new copy, 6c — practically unreachable)
   if (k.kind === 'refused' && !d.data) { d.status = 'refused'; d.readRefusal = k.code; render(); return; }
@@ -779,13 +779,29 @@ async function doDeactivate() {
   if (k.kind === 'refused') { d.refusal = k.code; render(); loadDetail({ keepRefusal: true }); return; }
   loadDetail();   // committed or unknown: the fresh read decides what is shown
 }
-// A kept delete holds the page: both leave guards (canLeave mounted, keptWork unmounted) read S.dels (Codex #938) — a reload would
-// lose the only op_id that can finish it.
 // The delete has ONE request: { brand_id, op_id, expected_generation }, made when «Eliminar» is pressed. Until the server gives it a
-// final answer it is kept in ONE place, S.dels[brand_id] (memory only), because a delete the server left half-way is finished ONLY by
-// that same request (5f S5b: any other op_id meets brand_busy until then). Codex #937 (advisor ruling): the answer ALWAYS settles it,
-// whether or not the restaurant is still on screen; only the drawing depends on that. Once sent it cannot be cancelled or replaced;
-// the view is derived from it every time it is drawn; every change of account forgets it.
+// final answer it is kept, because a delete the server left half-way is finished ONLY by that same request (5f S5b: any other op_id
+// meets brand_busy until then). Codex #939 (advisor design): it is kept in this tab's sessionStorage, one key per admin and restaurant,
+// holding only the ids, the version and the restaurant's name (no token, no email); S.dels is a cache of it, restored on mount, so a
+// reload or a self-update loses nothing — only a closed tab needs the CLI resume. The answer ALWAYS settles it (Codex #937), on the
+// page or off it; once sent it cannot be cancelled or replaced. It is forgotten on a final answer, on not_found (a read's too), and on
+// every change of account, a sign-out included.
+const DEL_KEY = 'sherpa.portal.restaurantes.del.';
+const delKey = (uid, brandId) => `${DEL_KEY}${uid}.${brandId}`;
+function delKeys() { const out = []; try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith(DEL_KEY)) out.push(k); } } catch (_) { /* no storage: memory only */ } return out; }
+function keepDel(uid, kept) { const b = kept.body; store.set(delKey(uid, b.brand_id), { brand_id: b.brand_id, op_id: b.op_id, expected_generation: b.expected_generation, name: kept.name }); }
+function dropDel(uid, brandId) { delete S.dels[brandId]; if (uid) store.del(delKey(uid, brandId)); }
+function forgetDels(keepUid) { for (const k of delKeys()) if (!keepUid || !k.startsWith(`${DEL_KEY}${keepUid}.`)) store.del(k); }   // keepUid null ⇒ every one
+function restoreDels(uid) {
+  if (!uid) return;
+  for (const k of delKeys()) {
+    if (!k.startsWith(`${DEL_KEY}${uid}.`)) continue;
+    const v = store.get(k);
+    const ok = v && typeof v.brand_id === 'string' && k === delKey(uid, v.brand_id) && typeof v.op_id === 'string' && v.op_id && Number.isInteger(v.expected_generation) && typeof v.name === 'string';
+    if (!ok) { store.del(k); continue; }
+    if (!S.dels[v.brand_id]) S.dels[v.brand_id] = { body: { brand_id: v.brand_id, op_id: v.op_id, expected_generation: v.expected_generation }, name: v.name, inflight: false, held: 'held' };
+  }
+}
 const DEL_WAIT = Object.freeze({
   held: ['No se pudo completar.', 'Volvé a intentar en un momento.'],                                             // the server answered: busy, or it stopped half-way
   offline: ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'],      // no answer at all
@@ -822,7 +838,7 @@ async function doDelete() {
   const brandId = d.brandId; const uid = S.uid;
   let kept = S.dels[brandId];
   if (kept && kept.inflight) return;
-  if (!kept) kept = S.dels[brandId] = { body: { brand_id: brandId, op_id: opId(), expected_generation: d.data.brand.generation }, name: d.data.brand.name, inflight: false, held: null };
+  if (!kept) { kept = S.dels[brandId] = { body: { brand_id: brandId, op_id: opId(), expected_generation: d.data.brand.generation }, name: d.data.brand.name, inflight: false, held: null }; keepDel(uid, kept); }   // stored BEFORE it is sent
   kept.inflight = true; render();
   const own = () => S.dels[brandId] === kept && S.uid === uid;   // false only once the account changed: then nothing of it is kept
   const g = { assertLive: () => { if (!own()) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); } };
@@ -833,7 +849,7 @@ async function doDelete() {
     if (!own()) return;
     const k = L.classify(res); answered = Number.isInteger(res && res.status);
     if (k.kind === 'refused' && k.code === 'brand_busy') break;   // another request holds the restaurant: pending, and not asked again at once
-    if (k.kind === 'committed' || k.kind === 'refused' || k.kind === 'forbidden') { delete S.dels[brandId]; settledDelete(k, kept, shown); return; }
+    if (k.kind === 'committed' || k.kind === 'refused' || k.kind === 'forbidden') { dropDel(uid, brandId); settledDelete(k, kept, shown); return; }
     // audit_voided, a 503, no answer: op-keyed — the SAME request again is safe (a replay answers the outcome)
   }
   kept.inflight = false; kept.held = answered ? 'held' : 'offline';
@@ -1345,7 +1361,7 @@ async function saveInit() {
 }
 
 // work kept while the view is unmounted: it holds every reload, so it must always be reachable
-function keptWork() { return unresolvedCreate() || Object.keys(S.dels).length > 0 || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
+function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
 
 // ── registration (FIRST in the 'Sherpa' group: boot.js imports this before envio.js) ─────────────────────────────────────────
 registerView({
@@ -1359,7 +1375,7 @@ registerView({
   mount(host, sel) {
     bump();
     if (sel.uid !== S.uid) Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
-    S.uid = sel.uid; S.host = host; S.root = el('div');
+    S.uid = sel.uid; S.host = host; S.root = el('div'); restoreDels(S.uid);   // a reload / self-update: the kept delete comes back
     host.replaceChildren(S.root);
     const cached = S.uid ? store.get(CACHE(S.uid)) : null;
     if (!S.list.rows && cached && Array.isArray(cached.rows)) { S.list.rows = cached.rows; S.list.status = 'ready'; }   // cached-first (rule 7)
@@ -1376,7 +1392,7 @@ registerView({
     if (S.host) S.host.replaceChildren();
     S.host = null; S.root = null;
   },
-  canLeave: () => !unresolvedCreate() && Object.keys(S.dels).length === 0 && !(S.detail && S.detail.phase === 'sending')
+  canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
     && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending') && !(S.correct && S.correct.phase === 'sending'),
   pending: keptWork,
 });
@@ -1384,7 +1400,7 @@ registerView({
 // closing or reloading the tab (the browser's back included): the browser's own prompt, only while a create is unresolved
 window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return; e.preventDefault(); e.returnValue = ''; });
 // another account signed in: nothing of the previous admin's stays, and its unresolved create never holds the new one's reload
-document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid !== S.uid) S.dels = {}; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });   // every change of account, a sign-out included, forgets the kept delete (Codex #937-4)
+document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; if (uid !== S.uid) { S.dels = {}; forgetDels(uid); } if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });   // every change of account, a sign-out included, forgets the kept delete (#937-4); a fresh page keeps only this admin's (#939)
 // the SAME admin signed in again (Codex #918 P2): the sign-out hid the nav, and the shell's reload (its listener ran first) waits for the kept
 // work — so the work comes back on screen with its nav entries; mount() resumes it as it does when the admin returns from another page
 document.addEventListener('portal:signed-in', () => {
