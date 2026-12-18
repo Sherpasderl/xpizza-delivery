@@ -226,9 +226,9 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   const s1 = await pcall('adminSetPushPolicy', { expected_version: 0, policy: POL }, tS); const kPush = keys[keys.length - 1];
   const stored = await val(PP.PATH);
   assert.deepStrictEqual([s1.status, s1.body.version, s1.body.policy, stored.v, stored.by, stored.at, stored.audit_keys[kPush], (await val(`admin_audit/${AUDIT.monthOf(tS)}/${kPush}`)).outcome],
-    [200, 1, POL, 1, 'sherpa-admin', tS, { prior_rev: 0, new_rev: 1 }, 'committed'], `EMU-PUSH: the first save ⇒ version 1 with its proof: ${JSON.stringify(s1.body)}`);
+    [200, tS, POL, tS, 'sherpa-admin', tS, { prior_rev: 0, new_rev: tS }, 'committed'], `EMU-PUSH: the first save ⇒ the commit time as its version, with its proof: ${JSON.stringify(s1.body)}`);
   const s2 = await pcall('adminSetPushPolicy', { expected_version: 0, policy: POL }, tS + 1);
-  assert.deepStrictEqual([s2.status, s2.body.error, s2.body.current.version, (await val(PP.PATH)).v], [409, 'stale', 1, 1], 'EMU-PUSH: the same save again ⇒ stale, nothing written');
+  assert.deepStrictEqual([s2.status, s2.body.error, s2.body.current.version, (await val(PP.PATH)).v], [409, 'stale', tS, tS], 'EMU-PUSH: the same save again ⇒ stale, nothing written');
   await db.ref(PP.PATH).set('garbage');
   const blind = await pcall('adminSetPushPolicy', { expected_version: 1, policy: POL }, tS + 2);
   const rep = await pcall('adminSetPushPolicy', { expected_version: 'damaged', policy: POL }, tS + 3);

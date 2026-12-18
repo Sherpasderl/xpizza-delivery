@@ -23,8 +23,12 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v, [lo, hi]) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const quietLen = (from, to) => (to - from + 1440) % 1440;
 const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).length === 1 && isObj(node.audit_keys) && Object.keys(node.audit_keys).length > 0 && Object.values(node.audit_keys).every((x) => x === 'void'));   // never configured
-// a version that can still advance (below the largest safe integer): a node at the top is damaged and goes through the repair
-const wholeV = (node) => (isObj(node) && Number.isSafeInteger(node.v) && node.v >= 1 && node.v < Number.MAX_SAFE_INTEGER ? node.v : null);
+const wholeV = (node) => (isObj(node) && Number.isSafeInteger(node.v) && node.v >= 1 ? node.v : null);   // a positive safe integer
+// EVERY committed version (a save, a repair, the CLI's): max(the commit's server time in ms, the previous whole version + 1) —
+// versions are then ~1.8e12 and strictly increasing, saves in one millisecond stay ordered. Only a version already at the largest
+// safe integer (tampered: nothing here can reach it from a clock) has no successor: it then takes the commit time, which no read
+// of this node can hold, since every version it had since that clock was larger (Codex #935 P2-3, #936 P2-2).
+const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? Math.max(now, prior + 1) : now);
 
 // a policy (exactly the four fields) → { ok: true, value } | { ok: false, field, reason }
 function validatePushPolicy(p) {
@@ -69,9 +73,8 @@ function viewPushPolicy(node) {
 //   replaceDamaged a boolean, and then the WHOLE stored node is judged, not only its version:
 //                  false → a damaged node is never overwritten by a version number ('current_malformed')
 //                  true  → the REPAIR: only a damaged node is replaced (a whole or never-configured one ⇒ 'conflict'; `expected`
-//                          is not read). Its new version is ALWAYS the commit's server time in ms, never an increment
-//                          (Codex #935 P2-3) — a value no earlier read can hold, so no tab opened before the damage can pass
-//                          the version check afterwards.
+//                          is not read). Its new version, like every version, is nextVersion (below) — at least the commit's
+//                          server time, so no tab opened before the damage can pass the version check afterwards.
 // Every refusal of a save with these inputs also carries `current`: the node its last run saw (the page re-renders from it).
 async function writePushPolicy(db, { expected, policy, actor, now, proof, replaceDamaged }) {
   const r = validatePushPolicy(policy);
@@ -85,12 +88,12 @@ async function writePushPolicy(db, { expected, policy, actor, now, proof, replac
     const damaged = !unset(cur) && (judged ? normalizePushPolicy(cur) === null : wholeV(cur) === null);
     if (repair) {
       if (!damaged) { why = 'conflict'; return cur === null ? null : undefined; }   // null-first: a cold null never aborts
-      prior = wholeV(cur); version = now;
+      prior = wholeV(cur); version = nextVersion(prior === null ? 0 : prior, now);
     } else {
       if (damaged) { why = 'current_malformed'; return undefined; }
       prior = unset(cur) ? 0 : cur.v;
       if (prior !== expected) { why = 'conflict'; return cur === null ? null : undefined; }   // null-first: a cold null never aborts
-      version = expected + 1;
+      version = nextVersion(prior, now);
     }
     const next = { v: version, ...r.value, by: actor, at: now, ...(isObj(cur) && isObj(cur.audit_keys) ? { audit_keys: cur.audit_keys } : {}) };
     return proof ? proof.stamp(next, cur, { prior_rev: prior, new_rev: version }) : next;

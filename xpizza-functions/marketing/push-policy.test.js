@@ -29,11 +29,11 @@ const POL = (o = {}) => ({ promo_daily_max: 2, promo_weekly_max: 5, quiet_from: 
     {
       const db = fakeDb();
       const w = await PP.writePushPolicy(db, { expected: 0, policy: POL(), actor: 'cli:op', now: 10 });
-      assert.deepStrictEqual(w, { ok: true, version: 1 }, 'created at version 1');
+      assert.deepStrictEqual(w, { ok: true, version: 10 }, 'created at version max(commit time, 1) (5f push limits, Codex #936: every version follows the one rule)');
       assert.deepStrictEqual(await PP.readPushPolicy(db), POL(), 'read back exactly');
       assert.deepStrictEqual((await PP.writePushPolicy(db, { expected: 0, policy: POL({ promo_daily_max: 3 }), actor: 'cli:op', now: 11 })).reason, 'conflict', 'a stale expected version ⇒ conflict (nothing written)');
       assert.deepStrictEqual(await PP.readPushPolicy(db), POL(), 'unchanged after the conflict');
-      assert.deepStrictEqual(await PP.writePushPolicy(db, { expected: 1, policy: POL({ promo_daily_max: 3 }), actor: 'cli:op', now: 12 }), { ok: true, version: 2 });
+      assert.deepStrictEqual(await PP.writePushPolicy(db, { expected: 10, policy: POL({ promo_daily_max: 3 }), actor: 'cli:op', now: 12 }), { ok: true, version: 12 });
       ok('the REAL writer: version CAS (a stale version ⇒ conflict, nothing written); a valid policy reads back exactly');
     }
 

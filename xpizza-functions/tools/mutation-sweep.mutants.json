@@ -60745,7 +60745,7 @@
   "slice": "5f-push-limits",
   "label": "after total damage the repaired setting restarts at version 1",
   "file": "marketing/push-policy.js",
-  "from": "prior = wholeV(cur); version = now;",
+  "from": "prior = wholeV(cur); version = nextVersion(prior === null ? 0 : prior, now);",
   "to": "prior = wholeV(cur); version = prior === null ? 1 : prior + 1;",
   "command": [
    "node",
@@ -60865,8 +60865,8 @@
   "slice": "5f-push-limits",
   "label": "the sweep's fence destroys a plain value on its target",
   "file": "admin/audit.js",
-  "from": "if (typeof cur !== 'object') { seen = 'void'; return { audit_keys: { [key]: 'void' }, prior_value: cur }; }",
-  "to": "if (false) { seen = 'void'; }",
+  "from": "if (typeof cur !== 'object' || (cur.audit_keys",
+  "to": "if (false || (cur.audit_keys",
   "command": [
    "node",
    "admin/admin-push.test.js"
@@ -60923,31 +60923,91 @@
  {
   "id": "pushlim-18",
   "slice": "5f-push-limits",
-  "label": "a version at the largest safe integer counts as whole",
+  "label": "a version at the largest safe integer counts as damaged (the #936 predicate)",
   "file": "marketing/push-policy.js",
-  "from": "node.v >= 1 && node.v < Number.MAX_SAFE_INTEGER ? node.v : null",
-  "to": "node.v >= 1 ? node.v : null",
+  "from": "Number.isSafeInteger(node.v) && node.v >= 1 ? node.v : null);   // a positive safe integer",
+  "to": "Number.isSafeInteger(node.v) && node.v >= 1 && node.v < Number.MAX_SAFE_INTEGER ? node.v : null);   // a positive safe integer",
   "command": [
    "node",
    "admin/admin-push.test.js"
   ],
   "kills_with": [
-   "PL-OVERFLOW: a whole node whose version cannot advance is damaged"
+   "PL-OVERFLOW: a save from it ⇒ the next version, readable"
   ]
  },
  {
   "id": "pushlim-19",
   "slice": "5f-push-limits",
-  "label": "a repair with a readable version increments it",
+  "label": "a repair increments the readable version instead of taking at least the commit time",
   "file": "marketing/push-policy.js",
-  "from": "prior = wholeV(cur); version = now;",
+  "from": "prior = wholeV(cur); version = nextVersion(prior === null ? 0 : prior, now);",
   "to": "prior = wholeV(cur); version = prior === null ? now : prior + 1;",
   "command": [
    "node",
    "admin/admin-push.test.js"
   ],
   "kills_with": [
-   "PL-OVERFLOW: a repair with a readable version also takes the commit time, never version + 1"
+   "PL-DAMAGED: the repair replaces it, its version the commit time"
+  ]
+ },
+ {
+  "id": "pushlim-20",
+  "slice": "5f-push-limits",
+  "label": "a version at the largest safe integer is incremented past it",
+  "file": "marketing/push-policy.js",
+  "from": "const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? Math.max(now, prior + 1) : now);",
+  "to": "const nextVersion = (prior, now) => Math.max(now, prior + 1);",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-OVERFLOW: a save from the largest version takes the commit time, readable"
+  ]
+ },
+ {
+  "id": "pushlim-21",
+  "slice": "5f-push-limits",
+  "label": "a save counts on from the previous version and ignores the clock",
+  "file": "marketing/push-policy.js",
+  "from": "const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? Math.max(now, prior + 1) : now);",
+  "to": "const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? prior + 1 : now);",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SAVE: the save answers the committed setting"
+  ]
+ },
+ {
+  "id": "pushlim-22",
+  "slice": "5f-push-limits",
+  "label": "a save takes the commit time and ignores the previous version",
+  "file": "marketing/push-policy.js",
+  "from": "const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? Math.max(now, prior + 1) : now);",
+  "to": "const nextVersion = (prior, now) => (Number.isSafeInteger(prior + 1) ? now : now);",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-TOTAL [\"garbage\"]: the next save counts on from it"
+  ]
+ },
+ {
+  "id": "pushlim-23",
+  "slice": "5f-push-limits",
+  "label": "the sweep's fence spreads away bookkeeping that is not a map",
+  "file": "admin/audit.js",
+  "from": "if (typeof cur !== 'object' || (cur.audit_keys !== undefined && !isObj(cur.audit_keys))) {",
+  "to": "if (typeof cur !== 'object') {",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SWEEP-GARBAGE: the fence keeps the whole old node"
   ]
  }
 ]

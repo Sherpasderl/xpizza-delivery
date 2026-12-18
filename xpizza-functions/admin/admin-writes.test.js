@@ -1868,6 +1868,12 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     assert.strictEqual(w.db.get(`admin_audit/${AUDIT.monthOf(at)}/${key}0`).outcome, 'refused:not_committed', `🔴 ${L}: the record is refused`);
     await w.sweep(at + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS + 1);
     assert.deepStrictEqual(w.db.get(path), { prior_value: 'tampered' }, `🔴 ${L}: the prune removes only the void: ${JSON.stringify(w.db.get(path))}`);
+    // an object whose bookkeeping is not a map: the WHOLE old node is kept (Codex #936)
+    await w.db.ref(path).set({ version: 3, audit_keys: 'garbage' });
+    const at2 = ++T + AUDIT.SWEEP_AFTER_MS + AUDIT.PRUNE_AFTER_MS + 10;
+    await AUDIT.openIntent(w.db, { key: `${key}1`, actorUid: 'tbadmin', op: 'adminSetLocation', target: { rid }, summary: { expected_version: 3 }, store: 'rtdb', targetPath: path, at: at2 });
+    await w.sweep(at2 + AUDIT.SWEEP_AFTER_MS);
+    assert.deepStrictEqual(w.db.get(path), { audit_keys: { [`${key}1`]: 'void' }, prior_value: { version: 3, audit_keys: 'garbage' } }, `🔴 ${L}: the whole node is kept beside the void: ${JSON.stringify(w.db.get(path))}`);
   });
 
   finished = true;

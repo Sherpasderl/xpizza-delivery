@@ -3,8 +3,8 @@
 // the Sherpa-admin read and save of the offer-notification limits. Every cell goes through the REAL wrapper (admin/endpoint.js), the
 // REAL gate, the REAL audit (intent, proof, record, sweep) and the REAL setter (marketing/push-policy.js writePushPolicy) on the
 // faithful RTDB double; the customer's side is the REAL getCustomerPushPrefs.
-//   PL-DEFAULT   never saved ⇒ the defaults, version 0          PL-SAVE      0 → 1, ONE committed record, the proof in the same write
-//   PL-EDIT      1 → 2                                          PL-STALE     two admins: the loser gets the winner's view, nothing written
+//   PL-DEFAULT   never saved ⇒ the defaults, version 0          PL-SAVE      0 → the commit time, ONE committed record, the proof in the same write
+//   PL-EDIT      a newer version                                        PL-STALE     two admins: the loser gets the winner's view, nothing written
 //   PL-REPEAT    a lost answer, the same save again ⇒ stale     PL-BOUNDS    every validator refusal at its field; the edges accepted
 //   PL-BODY      a malformed request ⇒ 400, nothing attempted   PL-GATE      a merchant / no token ⇒ refused, nothing changed
 //   PL-DAMAGED   a damaged setting: no figures; an integer version never overwrites it; the repair does, a whole one refuses it
@@ -16,7 +16,8 @@
 //   PL-LEGACY    the setter without the new inputs behaves as before
 //   PL-SWEEP-SCALAR  a scalar damaged setting stays damaged through the sweep's fence and its prune (Codex #935 P2-1)
 //   PL-UNSET-SHAPES  only absent or a void-only bookkeeping map is «never saved»; every other shape is damaged (Codex #935 P2-2)
-//   PL-OVERFLOW      a repair's version is the commit time, never an increment; a version that cannot advance is damaged (Codex #935 P2-3)
+//   PL-OVERFLOW      every version is max(commit time, previous + 1): a huge legacy version saves and stays readable; same-ms saves stay ordered (Codex #935/#936)
+//   PL-SWEEP-GARBAGE bookkeeping that is not a map stays damaged through the sweep's fence (Codex #936 P2-1)
 // Run: node admin/admin-push.test.js
 const assert = require('assert');
 const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
@@ -77,36 +78,36 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
     assert.strictEqual((await EP.adminGetPushPolicy({ db: w.db, verifyIdToken, now: () => w.tick() }, req('t_admin', {}, 'GET'))).status, 405, `${L}: POST only`);
   });
 
-  await cell('PL-SAVE: the first save ⇒ version 1, ONE committed record, the proof written with the setting', async (L) => {
+  await cell('PL-SAVE: the first save ⇒ the commit time as its version, ONE committed record, the proof written with the setting', async (L) => {
     const w = world(); const at = w.tick();
     const r = await w.set(0, POL(), 't_admin', at);
-    assert.deepStrictEqual([r.status, r.body], [200, saved(1, POL(), at)], `${L}: the save answers the committed setting: ${JSON.stringify(r.body)}`);
+    assert.deepStrictEqual([r.status, r.body], [200, saved(at, POL(), at)], `${L}: the save answers the committed setting: ${JSON.stringify(r.body)}`);
     const node = w.node();
-    assert.deepStrictEqual({ ...node, audit_keys: undefined }, { v: 1, ...POL(), by: 'sherpa-admin', at, audit_keys: undefined }, `${L}: the stored setting: ${JSON.stringify(node)}`);
-    assert.deepStrictEqual(node.audit_keys, { [w.lastKey()]: { prior_rev: 0, new_rev: 1 } }, `${L}: the proof rides the same write: ${JSON.stringify(node.audit_keys)}`);
+    assert.deepStrictEqual({ ...node, audit_keys: undefined }, { v: at, ...POL(), by: 'sherpa-admin', at, audit_keys: undefined }, `${L}: the stored setting: ${JSON.stringify(node)}`);
+    assert.deepStrictEqual(node.audit_keys, { [w.lastKey()]: { prior_rev: 0, new_rev: at } }, `${L}: the proof rides the same write: ${JSON.stringify(node.audit_keys)}`);
     assert.deepStrictEqual(w.outcomes(), ['committed'], `${L}: one committed record`);
     const rec = w.records()[0];
-    assert.deepStrictEqual([rec.actor_uid, rec.target, rec.prior_rev, rec.new_rev, rec.summary], ['tbadmin', { platform: true }, 0, 1, { repair: false, expected_version: 0 }], `${L}: the record names the actor, the platform target and the versions: ${JSON.stringify(rec)}`);
+    assert.deepStrictEqual([rec.actor_uid, rec.target, rec.prior_rev, rec.new_rev, rec.summary], ['tbadmin', { platform: true }, 0, at, { repair: false, expected_version: 0 }], `${L}: the record names the actor, the platform target and the versions: ${JSON.stringify(rec)}`);
     assert.strictEqual(w.db.get('admin_audit_outbox'), null, `${L}: no intent left open`);
-    assert.deepStrictEqual((await w.get()).body, saved(1, POL(), at), `${L}: the read shows what was saved`);
+    assert.deepStrictEqual((await w.get()).body, saved(at, POL(), at), `${L}: the read shows what was saved`);
   });
 
-  await cell('PL-EDIT: a second save on the version read ⇒ version 2, two committed records', async (L) => {
-    const w = world(); await w.set(0, POL());
+  await cell('PL-EDIT: a second save on the version read ⇒ a newer version, two committed records', async (L) => {
+    const w = world(); const v1 = (await w.set(0, POL())).body.version;
     const at = w.tick(); const next = POL({ promo_daily_max: 3, promo_weekly_max: 10, quiet_from: 1320, quiet_to: 420 });
-    const r = await w.set(1, next, 't_admin', at);
-    assert.deepStrictEqual([r.status, r.body], [200, saved(2, next, at)], `${L}: ${JSON.stringify(r.body)}`);
+    const r = await w.set(v1, next, 't_admin', at);
+    assert.deepStrictEqual([r.status, r.body], [200, saved(at, next, at)], `${L}: ${JSON.stringify(r.body)}`);
     assert.deepStrictEqual(w.outcomes(), ['committed', 'committed'], `${L}: two committed records`);
     assert.strictEqual(Object.keys(w.node().audit_keys).length, 2, `${L}: the first save's proof is kept beside the second's`);
   });
 
   await cell('PL-STALE: two admins on the same version — the second gets the winner\'s setting and writes nothing', async (L) => {
-    const w = world(); await w.set(0, POL());
+    const w = world(); const v1 = (await w.set(0, POL())).body.version;
     const at = w.tick(); const won = POL({ promo_daily_max: 1 });
-    assert.strictEqual((await w.set(1, won, 't_admin', at)).status, 200, `${L}: premise — the first admin saved`);
+    assert.strictEqual((await w.set(v1, won, 't_admin', at)).status, 200, `${L}: premise — the first admin saved`);
     const before = w.rest();
-    const r = await w.set(1, POL({ promo_daily_max: 3 }));
-    assert.deepStrictEqual([r.status, r.body], [409, { error: 'stale', current: saved(2, won, at) }], `${L}: stale, with the current setting: ${JSON.stringify(r.body)}`);
+    const r = await w.set(v1, POL({ promo_daily_max: 3 }));
+    assert.deepStrictEqual([r.status, r.body], [409, { error: 'stale', current: saved(at, won, at) }], `${L}: stale, with the current setting: ${JSON.stringify(r.body)}`);
     assert.deepStrictEqual(w.rest(), before, `${L}: the loser wrote nothing`);
     assert.deepStrictEqual(w.outcomes(), ['committed', 'committed', 'refused:stale'], `${L}: the refusal is recorded`);
     const first = await world().set(3, POL());
@@ -117,8 +118,8 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
     const w = world(); const at = w.tick();
     assert.strictEqual((await w.set(0, POL(), 't_admin', at)).status, 200, `${L}: premise — saved`);
     const again = await w.set(0, POL());
-    assert.deepStrictEqual([again.status, again.body], [409, { error: 'stale', current: saved(1, POL(), at) }], `${L}: the repeat is stale and shows the saved setting: ${JSON.stringify(again.body)}`);
-    assert.deepStrictEqual([w.node().v, w.outcomes()], [1, ['committed', 'refused:stale']], `${L}: still version 1, ONE committed record`);
+    assert.deepStrictEqual([again.status, again.body], [409, { error: 'stale', current: saved(at, POL(), at) }], `${L}: the repeat is stale and shows the saved setting: ${JSON.stringify(again.body)}`);
+    assert.deepStrictEqual([w.node().v, w.outcomes()], [at, ['committed', 'refused:stale']], `${L}: still the first version, ONE committed record`);
   });
 
   await cell('PL-BOUNDS: every refusal of the validator, at its field, nothing written — and the edges of the bounds accepted', async (L) => {
@@ -200,7 +201,7 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
         const tab = await w.set(held, POL({ promo_daily_max: 0 }));
         assert.deepStrictEqual([tab.status, tab.body.error, w.rest()], [409, 'stale', before], `${L} [${JSON.stringify(garbage)}]: a tab holding version ${held} is stale, nothing written: ${JSON.stringify(tab.body)}`);
       }
-      const next = await w.set(at, POL());
+      const next = await w.set(at, POL(), 't_admin', at);   // in the same millisecond as the repair
       assert.deepStrictEqual([next.status, next.body.version], [200, at + 1], `${L} [${JSON.stringify(garbage)}]: the next save counts on from it`);
     }
   });
@@ -217,20 +218,20 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
     assert.deepStrictEqual([c.code, c.body.limits], [200, { ...PP.DEFAULTS }], `${L}: the customer still gets the default limits: ${JSON.stringify(c.body)}`);
     assert.deepStrictEqual(await PP.readPushPolicy(w.db), { ...PP.DEFAULTS }, `${L}: the policy in force is the defaults`);
     const retry = await w.set(0, POL());
-    assert.deepStrictEqual([retry.status, retry.body.version, w.outcomes()], [200, 1, ['committed', 'refused:not_committed']], `${L}: the retry saves version 1: ${JSON.stringify(retry.body)}`);
+    assert.deepStrictEqual([retry.status, retry.body.version === retry.body.updated_at, w.outcomes()], [200, true, ['committed', 'refused:not_committed']], `${L}: the retry saves at its commit time: ${JSON.stringify(retry.body)}`);
     // the same on a saved setting: the mark is added, the setting stays
     const at2 = w.tick();
     w.db.hooks[NODE] = async () => { await w.sweep(at2 + AUDIT.SWEEP_AFTER_MS + 1); };
-    const r2 = await w.set(1, POL({ promo_daily_max: 0 }), 't_admin', at2);
-    assert.deepStrictEqual([r2.status, w.node().v, w.node().promo_daily_max], [503, 1, 2], `${L}: a closed attempt on a saved setting changes none of it`);
+    const r2 = await w.set(retry.body.version, POL({ promo_daily_max: 0 }), 't_admin', at2);
+    assert.deepStrictEqual([r2.status, w.node().v, w.node().promo_daily_max], [503, retry.body.version, 2], `${L}: a closed attempt on a saved setting changes none of it`);
   });
 
   await cell('PL-PRUNED: a day later the sweep prunes the proof — the setting, its version and the customer\'s limits are unchanged', async (L) => {
     const w = world(); const at = w.tick();
     await w.set(0, POL(), 't_admin', at);
     await w.sweep(at + AUDIT.PRUNE_AFTER_MS + 60 * 1000);
-    assert.deepStrictEqual(w.node(), { v: 1, ...POL(), by: 'sherpa-admin', at }, `${L}: premise — the proof is pruned, the setting whole: ${JSON.stringify(w.node())}`);
-    assert.deepStrictEqual((await w.get()).body, saved(1, POL(), at), `${L}: the read is unchanged`);
+    assert.deepStrictEqual(w.node(), { v: at, ...POL(), by: 'sherpa-admin', at }, `${L}: premise — the proof is pruned, the setting whole: ${JSON.stringify(w.node())}`);
+    assert.deepStrictEqual((await w.get()).body, saved(at, POL(), at), `${L}: the read is unchanged`);
     assert.deepStrictEqual((await w.customer()).body.limits, POL(), `${L}: the customer's limits are unchanged`);
     const again = await w.set(0, POL());
     assert.deepStrictEqual([again.status, w.records().filter((r) => r.outcome === 'committed').length], [409, 1], `${L}: the first save repeated after pruning is still stale — ONE committed record`);
@@ -258,10 +259,10 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
   });
 
   await cell('PL-LEGACY: the setter without the new inputs behaves as before, and keeps the audit marks it finds', async (L) => {
-    const w = world(); await w.set(0, POL());
+    const w = world(); const v1 = (await w.set(0, POL())).body.version;
     const keys = w.node().audit_keys;
-    assert.deepStrictEqual(await PP.writePushPolicy(w.db, { expected: 1, policy: POL({ promo_daily_max: 1 }), actor: 'cli:op', now: 7 }), { ok: true, version: 2 }, `${L}: the CLI's answer is unchanged`);
-    assert.deepStrictEqual(w.node(), { v: 2, ...POL({ promo_daily_max: 1 }), by: 'cli:op', at: 7, audit_keys: keys }, `${L}: its write keeps the audit marks: ${JSON.stringify(w.node())}`);
+    assert.deepStrictEqual(await PP.writePushPolicy(w.db, { expected: v1, policy: POL({ promo_daily_max: 1 }), actor: 'cli:op', now: 7 }), { ok: true, version: v1 + 1 }, `${L}: the CLI's answer keeps its shape; a clock behind the version still counts on`);
+    assert.deepStrictEqual(w.node(), { v: v1 + 1, ...POL({ promo_daily_max: 1 }), by: 'cli:op', at: 7, audit_keys: keys }, `${L}: its write keeps the audit marks: ${JSON.stringify(w.node())}`);
     assert.deepStrictEqual(await PP.writePushPolicy(w.db, { expected: 1, policy: POL(), actor: 'cli:op', now: 8 }), { ok: false, reason: 'conflict' }, `${L}: a stale version ⇒ conflict`);
     await w.db.ref(NODE).set('garbage');
     assert.deepStrictEqual(await PP.writePushPolicy(w.db, { expected: 0, policy: POL(), actor: 'cli:op', now: 9 }), { ok: false, reason: 'current_malformed' }, `${L}: a damaged setting ⇒ current_malformed`);
@@ -299,7 +300,7 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
       assert.deepStrictEqual([(await w.get()).body.state, (await w.customer()).code], [state, state === 'damaged' ? 503 : 200], `${L} [${label}]: read as ${state}`);
       const s0 = await w.set(0, POL());
       if (state === 'damaged') assert.deepStrictEqual([s0.status, s0.body, w.rest()], [409, { error: 'damaged' }, before], `${L} [${label}]: a version-0 save does not land on it: ${JSON.stringify(s0.body)}`);
-      else assert.deepStrictEqual([s0.status, s0.body.version], [200, 1], `${L} [${label}]: a version-0 save is the first save: ${JSON.stringify(s0.body)}`);
+      else assert.deepStrictEqual([s0.status, s0.body.version === s0.body.updated_at], [200, true], `${L} [${label}]: a version-0 save is the first save: ${JSON.stringify(s0.body)}`);
     }
     // the real path to the proof-only shape: a save, then its fields lost
     const w = world(); await w.set(0, POL());
@@ -307,21 +308,38 @@ const saved = (version, policy, at) => ({ ok: true, state: 'saved', version, pol
     assert.deepStrictEqual([Object.keys(w.node()), (await w.get()).body.state, (await w.customer()).code, (await w.set(0, POL())).status], [['audit_keys'], 'damaged', 503, 409], `${L}: a saved setting that lost its fields is damaged, not «never saved»`);
   });
 
-  await cell('PL-OVERFLOW: a repair\'s version is the commit time, never an increment — and a version that can no longer advance is damaged', async (L) => {
+  await cell('PL-OVERFLOW: every version is max(the commit time, the previous one + 1) — a huge legacy version saves and stays readable, saves in one millisecond stay ordered, the stale check holds', async (L) => {
     const MAX = Number.MAX_SAFE_INTEGER;
-    const w = world(); await w.db.ref(NODE).set({ v: MAX, quiet_to: 99 });
-    const at = w.tick();
-    const rep = await w.set('damaged', POL(), 't_admin', at);
-    assert.deepStrictEqual([rep.status, rep.body, (await w.get()).body.state], [200, saved(at, POL(), at), 'saved'], `${L}: the repair of a damaged node at the largest version takes the commit time: ${JSON.stringify(rep.body)}`);
-    const w2 = world(); await w2.db.ref(NODE).set({ v: MAX, ...POL(), by: 'sherpa-admin', at: 1 });
-    assert.deepStrictEqual([(await w2.get()).body.state, (await w2.customer()).code], ['damaged', 503], `${L}: a whole node whose version cannot advance is damaged`);
-    const before = w2.rest();
-    assert.deepStrictEqual([(await w2.set(MAX, POL({ promo_daily_max: 0 }))).body, w2.rest()], [{ error: 'damaged' }, before], `${L}: a plain save never writes past the largest version`);
-    const at2 = w2.tick();
-    assert.deepStrictEqual((await w2.set('damaged', POL(), 't_admin', at2)).body, saved(at2, POL(), at2), `${L}: it is repaired at the commit time`);
+    const w = world(); await w.db.ref(NODE).set({ v: MAX - 1, ...POL(), by: 'cli:op', at: 1 });
+    assert.deepStrictEqual([(await w.get()).body.state, (await w.customer()).code], ['saved', 200], `${L}: a policy at a huge legacy version is still saved`);
+    const a1 = w.tick();
+    const s1 = await w.set(MAX - 1, POL({ promo_daily_max: 3 }), 't_admin', a1);
+    assert.deepStrictEqual([s1.status, s1.body.version, (await w.get()).body.state, (await w.customer()).code], [200, MAX, 'saved', 200], `${L}: a save from it ⇒ the next version, readable: ${JSON.stringify(s1.body)}`);
+    const a2 = w.tick();
+    const s2 = await w.set(MAX, POL({ promo_daily_max: 0 }), 't_admin', a2);
+    assert.deepStrictEqual([s2.status, s2.body.version, (await w.get()).body.state, (await w.customer()).code], [200, a2, 'saved', 200], `${L}: a save from the largest version takes the commit time, readable: ${JSON.stringify(s2.body)}`);
+    for (const held of [MAX - 1, MAX]) assert.deepStrictEqual((await w.set(held, POL())).body.error, 'stale', `${L}: a tab holding ${held} is stale`);
+    const r = world(); await r.db.ref(NODE).set({ v: MAX, quiet_to: 99 });
+    const a3 = r.tick();
+    assert.deepStrictEqual((await r.set('damaged', POL(), 't_admin', a3)).body, saved(a3, POL(), a3), `${L}: the repair of a damaged node at the largest version takes the commit time`);
+    const m = world(); const t = m.tick();
+    const m1 = await m.set(0, POL(), 't_admin', t); const m2 = await m.set(m1.body.version, POL({ promo_daily_max: 1 }), 't_admin', t); const m3 = await m.set(m2.body.version, POL({ promo_daily_max: 3 }), 't_admin', t);
+    assert.deepStrictEqual([m1.body.version, m2.body.version, m3.body.version], [t, t + 1, t + 2], `${L}: two saves in the same millisecond stay ordered`);
+    assert.deepStrictEqual((await m.set(m1.body.version, POL())).body.error, 'stale', `${L}: the stale check still holds`);
     const w3 = world(); await w3.set(0, POL()); await w3.db.ref(`${NODE}/quiet_to`).set(1260);
     const at3 = w3.tick();
-    assert.deepStrictEqual((await w3.set('damaged', POL(), 't_admin', at3)).body.version, at3, `${L}: a repair with a readable version also takes the commit time, never version + 1`);
+    assert.deepStrictEqual((await w3.set('damaged', POL(), 't_admin', at3)).body.version, at3, `${L}: a repair with a readable version takes the commit time`);
+  });
+
+  await cell('PL-SWEEP-GARBAGE: bookkeeping that is not a map, then a save the sweep closes — it stays damaged, the customer gets 503, a version-0 save is refused', async (L) => {
+    const w = world(); await w.db.ref(NODE).set({ audit_keys: 'garbage' });
+    const at = w.tick();
+    w.db.hooks[NODE] = async () => { await w.sweep(at + AUDIT.SWEEP_AFTER_MS + 1); };
+    const r = await w.set('damaged', POL(), 't_admin', at);
+    assert.deepStrictEqual([r.status, r.body.error], [503, 'audit_voided'], `${L}: the closed repair writes nothing: ${JSON.stringify(r.body)}`);
+    assert.deepStrictEqual(w.node(), { audit_keys: { [w.lastKey()]: 'void' }, prior_value: { audit_keys: 'garbage' } }, `${L}: the fence keeps the whole old node: ${JSON.stringify(w.node())}`);
+    const before = w.rest();
+    assert.deepStrictEqual([(await w.get()).body.state, (await w.customer()).code, (await w.set(0, POL())).body, w.rest()], ['damaged', 503, { error: 'damaged' }, before], `${L}: still damaged; a version-0 save refused, nothing written`);
   });
 
   finished = true;
