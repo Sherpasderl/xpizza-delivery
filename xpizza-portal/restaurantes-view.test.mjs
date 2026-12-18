@@ -1907,7 +1907,7 @@ test('[S5b REAL] #938: a kept delete holds the reload / self-update guard — du
   assert.deepEqual([P.reg().canLeave(), ...held()], [false, true, false], 'held: the only resumable op_id keeps the page');
   await leaveBySidebar(P);
   assert.deepEqual(held(), [true, false], 'held, from another page: still refused');
-  await P.open(); await settle(80); await openBrand(P, PN);
+  await P.open(); await settle(80);   // back on the restaurant it was left on
   w.heal('pizzeria_nueva'); w.pastLease(); P.btn('Reintentar').click(); await settle(200);
   assert.equal(w.db.get('brands/pizzeria_nueva'), null, 'premise: the same request finished the delete');
   assert.deepEqual([P.reg().canLeave(), ...held()], [true, false, true], 'settled: the page may reload again');

@@ -779,6 +779,8 @@ async function doDeactivate() {
   if (k.kind === 'refused') { d.refusal = k.code; render(); loadDetail({ keepRefusal: true }); return; }
   loadDetail();   // committed or unknown: the fresh read decides what is shown
 }
+// A kept delete holds the page: both leave guards (canLeave mounted, keptWork unmounted) read S.dels (Codex #938) — a reload would
+// lose the only op_id that can finish it.
 // The delete has ONE request: { brand_id, op_id, expected_generation }, made when «Eliminar» is pressed. Until the server gives it a
 // final answer it is kept in ONE place, S.dels[brand_id] (memory only), because a delete the server left half-way is finished ONLY by
 // that same request (5f S5b: any other op_id meets brand_busy until then). Codex #937 (advisor ruling): the answer ALWAYS settles it,
@@ -1343,7 +1345,7 @@ async function saveInit() {
 }
 
 // work kept while the view is unmounted: it holds every reload, so it must always be reachable
-function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
+function keptWork() { return unresolvedCreate() || Object.keys(S.dels).length > 0 || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
 
 // ── registration (FIRST in the 'Sherpa' group: boot.js imports this before envio.js) ─────────────────────────────────────────
 registerView({
@@ -1374,7 +1376,7 @@ registerView({
     if (S.host) S.host.replaceChildren();
     S.host = null; S.root = null;
   },
-  canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
+  canLeave: () => !unresolvedCreate() && Object.keys(S.dels).length === 0 && !(S.detail && S.detail.phase === 'sending')
     && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending') && !(S.correct && S.correct.phase === 'sending'),
   pending: keptWork,
 });
