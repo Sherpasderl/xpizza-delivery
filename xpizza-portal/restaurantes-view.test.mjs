@@ -1850,7 +1850,7 @@ test('16c: the delete\'s pending box spans the page foot like the refusal boxes 
 });
 
 // ── Codex #937: the kept delete request has ONE owner (S.dels) and is always settled by its answer — navigation never strands it ──
-const keptOps = (P) => JSON.stringify(P.state()).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|op-\d+-[a-z0-9]+/g) || [];
+const keptOps = (P) => { const st = JSON.stringify(P.state(), (k, v) => (k === 'host' || k === 'root' ? undefined : v)); return [...new Set(dels(P).map((x) => x.op_id))].filter((op) => st.includes(op)); };   // the delete op_ids the page still holds
 const leaveBySidebar = async (P) => { P.d.getElementById('navprod').click(); await settle(60); assert.equal(P.reg().mounted, false, 'premise: the page was left through the sidebar'); };
 test('[S5b REAL] #937-1: once «Eliminar» is sent, «Volver» cannot drop it and no second request can replace it; every try is the SAME op_id', async () => {
   const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 1);
