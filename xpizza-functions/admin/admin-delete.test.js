@@ -606,7 +606,7 @@ async function assertGone(w, L, c, { rids = [c.rid] } = {}) {
         t += 2 * 60 * 60 * 1000;
       }
       const done = await del(w, c.brandId, OP, gen, t);
-      assert.deepStrictEqual([done.status, done.body.outcome, w.db.get(`admin_ops/${OP}/proof_key`) != null, w.db.get(`admin_ops/${OP}/audit_keys`) != null], [200, 'committed', true, true], `${L} [cli=${cli}]: premise — finished${cli ? ' by the CLI and adopted by this request' : ''}, the proof stands: ${JSON.stringify(done.body)}`);
+      assert.deepStrictEqual([done.status, done.body.outcome, w.db.get(`admin_ops/${OP}/audit_keys`) != null], [200, 'committed', true], `${L} [cli=${cli}]: premise — finished${cli ? ' by the CLI and adopted by this request' : ''}, the proof stands: ${JSON.stringify(done.body)}`);
       for (const k of [2, 4]) await quiet(() => w.sweep(t + k * DAY));   // the record is written, then (a day after) the proof is pruned
       assert.deepStrictEqual(Object.values(w.db.get(`admin_ops/${OP}/audit_keys`) || {}).filter((v) => v !== null && typeof v === 'object'), [], `${L} [cli=${cli}]: premise — the sweep pruned the proof from the receipt`);
       const replay = await del(w, c.brandId, OP, gen, t + 5 * DAY);

@@ -59169,7 +59169,7 @@
    "admin/admin-create.test.js"
   ],
   "kills_with": [
-   "AC-RETIRE"
+   "✗ AC-RETIRE: 🔴 AC-RETIRE: the brand id's claim is retired, owned by no op (null)"
   ]
  },
  {
@@ -59184,7 +59184,7 @@
    "admin/admin-create.test.js"
   ],
   "kills_with": [
-   "AC-RETIRE"
+   "✗ AC-RETIRE: 🔴 AC-RETIRE: the brand id's claim is retired, owned by no op ({"
   ]
  },
  {
@@ -59289,7 +59289,7 @@
    "branches/id-claims.test.js"
   ],
   "kills_with": [
-   "IC-DELETE"
+   "✗ IC-DELETE: 🔴 IC-DELETE: the rid of a DELETED brand is retired"
   ]
  },
  {
@@ -60077,7 +60077,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-REFUSED"
+   "✗ AD-REFUSED: AD-REFUSED: {\"error\":\"not_a_draft\"}"
   ]
  },
  {
@@ -60137,7 +60137,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-RACE-FIRST"
+   "✗ AD-RACE-FIRST: AD-RACE-FIRST: {\"ok\":true"
   ]
  },
  {
@@ -60302,7 +60302,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-AGAIN"
+   "AD-AGAIN [none]: the original create replayed ⇒ id_retired"
   ]
  },
  {
@@ -60347,7 +60347,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-LAST-DRAFT"
+   "✗ AD-LAST-DRAFT: AD-LAST-DRAFT: the store (the CLI's path)"
   ]
  },
  {
@@ -60542,7 +60542,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-DRAFT"
+   "✗ AD-DRAFT: AD-DRAFT: one committed record"
   ]
  },
  {
@@ -60662,7 +60662,7 @@
    "admin/admin-delete.test.js"
   ],
   "kills_with": [
-   "AD-DRAFT"
+   "AD-PRUNED [cli=false]: a replay after the proof was pruned is still a replay"
   ]
  }
 ]
