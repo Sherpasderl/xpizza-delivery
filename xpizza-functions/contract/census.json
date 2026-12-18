@@ -63372,7 +63372,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-s1-world.mjs#must200#status#0",
-   "line": 162,
+   "line": 163,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63385,7 +63385,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-s1-world.mjs#must200#status#1",
-   "line": 162,
+   "line": 163,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63508,8 +63508,8 @@
    "exempt": true
   },
   {
-   "id": "xpizza-portal/restaurantes.js#pfootDelete#status#0",
-   "line": 800,
+   "id": "xpizza-portal/restaurantes.js#confirmText#status#0",
+   "line": 793,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63522,7 +63522,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#doDelete#status#0",
-   "line": 821,
+   "line": 832,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63535,7 +63535,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#0",
-   "line": 869,
+   "line": 885,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63548,7 +63548,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#1",
-   "line": 869,
+   "line": 885,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63561,7 +63561,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#2",
-   "line": 869,
+   "line": 885,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63574,7 +63574,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#3",
-   "line": 869,
+   "line": 885,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63587,7 +63587,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderRename#status#4",
-   "line": 869,
+   "line": 885,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63600,7 +63600,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderConfig#items#0",
-   "line": 1088,
+   "line": 1104,
    "kind": "member",
    "facts": [
     "ITEMS"
