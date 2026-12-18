@@ -121,7 +121,7 @@ async function world({ routing = false } = {}) {
     return r.body.source_rev;
   };
   w.handheld = async (rid, uid = 'ownerN1') => {
-    const dd = { db, resolveBrand, HttpsError, now: () => w.tick(), randomId: () => `dev${++hh}`, adminAuth: { createUser: async ({ uid: u }) => { w.authCalls.push(['createUser', u]); if (w.onCreateUser) { const f = w.onCreateUser; w.onCreateUser = null; await f(u); } return {}; }, deleteUser: async (u) => { w.authCalls.push(['deleteUser', u]); }, createCustomToken: async (u) => { w.authCalls.push(['createCustomToken', u]); return 'tok'; } } };
+    const dd = { db, resolveBrand, HttpsError, now: () => w.tick(), randomId: () => `dev${++hh}`, adminAuth: { createUser: async ({ uid: u }) => { w.authCalls.push(['createUser', u]); if (w.onCreateUser) { const f = w.onCreateUser; w.onCreateUser = null; await f(u); } return {}; }, deleteUser: async (u) => { w.authCalls.push(['deleteUser', u]); if (w.onDeleteUser) { const f = w.onDeleteUser; w.onDeleteUser = null; await f(u); } }, createCustomToken: async (u) => { w.authCalls.push(['createCustomToken', u]); return 'tok'; } } };
     const p = await D.pairDevice(dd, { uid, token: {} }, { rid, label: 'Tablet' });
     await D.heartbeat(dd, { uid: p.uid, token: { handheld: true, rid } }, { rid });
     return p.uid;

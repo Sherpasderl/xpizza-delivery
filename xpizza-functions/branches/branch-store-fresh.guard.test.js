@@ -19,8 +19,8 @@ const GUARD_DEF = 'const guard = () => fresh(db, op, callId, clk);';
 // every awaited callee inside STEPS — the lock's own fenced transactions, readers, the writers above, and the steps' closures
 const READERS = ['val', 'branchNameTaken', 'CLAIMS.seeded', 'CLAIMS.ownsClaim', 'CLAIMS.incOf', 'boundOf', 'readinessFacts', 'READY.branchFacts', 'READY.evaluateReadiness', 'liveOrders', 'renamed', 'anyOrders', 'fx.catalogPublished'];
 const LOCK = ['fresh', 'guard', 'fail', 'finish'];
-const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref', 'fx.closeCatalog', 'fx.closeRoster', 'fx.settleRoster', 'fx.closeDevices', 'fx.revokeDevices', 'fx.tombstoneProjection', 'fx.removeConfig'];
-const CLOSURES = ['claim', 'undoCreate', 'refuse', 'untouched'];   // untouched (G6 S5a, Codex #914 / #920): each activation step's READ of its own first target — defined inside STEPS, so its body is under this scan
+const WRITERS = ['txn', 'removeOwned', 'removeIfSame', 'CLAIMS.releaseClaim', 'CLAIMS.retireClaim', 'db.ref', 'fx.closeCatalog', 'fx.closeRoster', 'fx.settleRoster', 'fx.closeDevices', 'fx.openDevices', 'fx.revokeDevices', 'fx.tombstoneProjection', 'fx.removeConfig'];
+const CLOSURES = ['claim', 'undoCreate', 'refuse', 'untouched', 'reopen'];   // reopen (B13 S5b): the brand delete's undo of the shut device registries — defined inside STEPS, so its body is under this scan;   // untouched (G6 S5a, Codex #914 / #920): each activation step's READ of its own first target — defined inside STEPS, so its body is under this scan
 // B5: the pricing admission (admitOnce, defined above STEPS) is the one helper a step awaits that writes outside STEPS; its own
 // body is held to the same rule below (ADMIT-ONCE-FRESH), so naming it here hides nothing
 const HELPERS = ['admitOnce'];

@@ -60486,36 +60486,6 @@
   ]
  },
  {
-  "id": "b13s5b-31",
-  "slice": "b13-s5b",
-  "label": "a busy brand spends the delete op (Codex #925 P1)",
-  "file": "admin/delete-writes.js",
-  "from": "  if (!Object.prototype.hasOwnProperty.call(FINAL, r.error)) {",
-  "to": "  if (!(Object.prototype.hasOwnProperty.call(FINAL, r.error) || r.error === 'brand_busy')) {",
-  "command": [
-   "node",
-   "admin/admin-delete.test.js"
-  ],
-  "kills_with": [
-   "AD-SAME-OP [crash=false]: a busy answer never spends the op"
-  ]
- },
- {
-  "id": "b13s5b-32",
-  "slice": "b13-s5b",
-  "label": "the delete scans the devices without shutting the registry first",
-  "file": "branches/branch-store.js",
-  "from": "        await fx.closeDevices(rid);\n",
-  "to": "",
-  "command": [
-   "node",
-   "admin/admin-delete.test.js"
-  ],
-  "kills_with": [
-   "AD-PAIR-RACE: a pairing after the device scan meets the shut registry"
-  ]
- },
- {
   "id": "b13s5b-33",
   "slice": "b13-s5b",
   "label": "a pairing that lost to the delete leaves its Auth user",
@@ -60588,6 +60558,81 @@
   ],
   "kills_with": [
    "AD-VOIDED: the voided attempt"
+  ]
+ },
+ {
+  "id": "b13s5b-31",
+  "slice": "b13-s5b",
+  "label": "a delete refused at its closing write leaves the device registries shut",
+  "file": "branches/branch-store.js",
+  "from": "      if (b.stop) return (await reopen()) ? fail(db, op, callId, b.stop) : LOST;",
+  "to": "      if (b.stop) return fail(db, op, callId, b.stop);",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REDECIDED: the refusal stored nothing on the receipt, and reopened the device registry"
+  ]
+ },
+ {
+  "id": "b13s5b-32",
+  "slice": "b13-s5b",
+  "label": "the brand is flagged closing with its device registries open",
+  "file": "branches/branch-store.js",
+  "from": "        await fx.closeDevices(rid);\n",
+  "to": "",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-DOOR-FIRST: the registry is shut BEFORE the brand is flagged closing"
+  ]
+ },
+ {
+  "id": "b13s5b-37",
+  "slice": "b13-s5b",
+  "label": "a refusal spends the op id: the same request is never decided again (Codex #926 P1)",
+  "file": "admin/delete-writes.js",
+  "from": "  if (Object.prototype.hasOwnProperty.call(REFUSALS, r.error)) return refuse(REFUSALS[r.error], publicCode(r.error));",
+  "to": "  if (Object.prototype.hasOwnProperty.call(REFUSALS, r.error)) { await db.ref(receiptPath(opId)).update({ payload_hash: 'spent' }); return refuse(REFUSALS[r.error], publicCode(r.error)); }",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-REDECIDED: the same op_id is decided again"
+  ]
+ },
+ {
+  "id": "b13s5b-38",
+  "slice": "b13-s5b",
+  "label": "a delete finished by the CLI resume is never given its committed record",
+  "file": "admin/delete-writes.js",
+  "from": "      return seen === 'replay' && proofless(cur) ? proof.stamp(cur, cur, { prior_rev: expectedGen, new_rev: null }) : undefined;",
+  "to": "      return undefined;",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-CLI-RESUME: the first replay adopted the proofless result"
+  ]
+ },
+ {
+  "id": "b13s5b-39",
+  "slice": "b13-s5b",
+  "label": "a delete refused at the catalog leaves the device registries shut",
+  "file": "branches/branch-store.js",
+  "from": "        return (await reopen()) ? fail(db, op, callId, 'not_a_draft') : LOST;",
+  "to": "        return fail(db, op, callId, 'not_a_draft');",
+  "command": [
+   "node",
+   "admin/admin-delete.test.js"
+  ],
+  "kills_with": [
+   "AD-RACE-FIRST: the device registries the delete had shut are reopened"
   ]
  }
 ]

@@ -1119,7 +1119,21 @@ const STEPS = {
     }
     const mine = (cur) => isObj(cur) && isObj(cur.closing) && cur.closing.op_id === op.op_id;
     const ridList = Object.keys(isObj(plan.rids) ? plan.rids : {}).sort();
+    // the branches' device registries are SHUT before the brand is flagged closing, and reopened (after the flag is gone) on every
+    // refusal from here on: «closing set ⇒ every registry shut» holds at every instant, across a crash too (owner 2026-12-17,
+    // Codex #926). A pairing commits against the registry in its own transaction (merchant/merchant-devices.js).
+    const reopen = async () => {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return false;
+        await fx.openDevices(rid);
+      }
+      return true;
+    };
     if (op.step === 'planned') {
+      for (const rid of ridList) {
+        if (!(await fresh(db, op, callId, clk))) return LOST;
+        await fx.closeDevices(rid);
+      }
       if (!(await fresh(db, op, callId, clk))) return LOST;
       const b = await txn(db, `brands/${brandId}`, (cur, stop) => {
         if (!isObj(cur)) return stop('brand_not_found');
@@ -1128,27 +1142,22 @@ const STEPS = {
         const next = { ...cur, closing: { op_id: op.op_id, at }, projection_gen: plan.gen + 1 };
         return validateBrand(brandId, next, cur).ok ? next : stop('brand_invalid');
       });
-      if (b.stop) return fail(db, op, callId, b.stop);
+      if (b.stop) return (await reopen()) ? fail(db, op, callId, b.stop) : LOST;
       if (!(await fresh(db, op, callId, clk, 'closing'))) return LOST;
     }
     if (op.step === 'closing') {
       if (!(await fresh(db, op, callId, clk))) return LOST;
       const decided = await fx.closeCatalog(brandId, at);
       if (decided !== 'closed') {
-        // a menu was published before the catalog could be closed: the ONLY thing this op wrote is its `closing` flag — undone here
+        // a menu was published before the catalog could be closed: all this op wrote is its `closing` flag and the shut registries —
+        // undone here, the flag first
         if (!(await fresh(db, op, callId, clk))) return LOST;
         await txn(db, `brands/${brandId}`, (cur) => { if (!mine(cur)) return undefined; const next = { ...cur, projection_gen: (cur.projection_gen || 0) + 1 }; delete next.closing; return next; });
-        return fail(db, op, callId, 'not_a_draft');
+        return (await reopen()) ? fail(db, op, callId, 'not_a_draft') : LOST;
       }
       if (!(await fresh(db, op, callId, clk, 'catalog'))) return LOST;
     }
     if (op.step === 'catalog') {
-      // the catalog is closed: the delete only moves forward from here. Shut every branch's device registry FIRST (Codex #925), so
-      // the device scan of the next step sees every device that will ever register.
-      for (const rid of ridList) {
-        if (!(await fresh(db, op, callId, clk))) return LOST;
-        await fx.closeDevices(rid);
-      }
       if (!(await fresh(db, op, callId, clk))) return LOST;
       await fx.closeRoster(brandId, at);
       if (!(await fresh(db, op, callId, clk))) return LOST;
@@ -1204,7 +1213,7 @@ const STEPS = {
       const rp = ctx && ctx.resultProof ? ctx.resultProof : null; let voided = false;
       if (!(await fresh(db, op, callId, clk))) return LOST;
       await txn(db, `admin_ops/${opId}`, (cur) => {
-        if (!(isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined && cur.refused === undefined)) return undefined;
+        if (!(isObj(cur) && cur.kind === 'delete_brand' && cur.brand_id === brandId && cur.result === undefined)) return undefined;
         if (rp && rp.state(cur) === 'void') { voided = true; return undefined; }
         return rp ? rp.stamp({ ...cur, result }, cur, { prior_rev: plan.gen, new_rev: null }) : { ...cur, result };
       });

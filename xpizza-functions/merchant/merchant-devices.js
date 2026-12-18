@@ -56,8 +56,10 @@ async function pairDevice(deps, auth, data) {
   if (!g || !g.committed || !Number.isInteger(pairGen) || g.snapshot.val() !== pairGen) throw new HttpsError('unavailable', 'pair generation unavailable');
   await adminAuth.createUser({ uid });
   // THE registration commit (B13 S5b, Codex #925): ONE transaction on the branch's registry, which a brand delete SHUTS first
-  // (`_closed`, branches/brand-delete-effects.js closeDevices) and only then scans. So a pairing either lands before the door and
-  // is revoked by the delete's scan, or meets the door: no row, the Auth user it created is deleted, and no token is ever issued.
+  // (`_closed`, branches/brand-delete-effects.js closeDevices) before it flags the brand closing, and only later scans. So a
+  // pairing either lands before the door and is revoked by the delete's scan, or meets the door: no row, the Auth user it created
+  // is deleted, and no token is ever issued. DECLARED LIMIT (owner 2026-12-17): if that deleteUser fails, the Auth user stays —
+  // with no registry row and no token it opens nothing.
   const row = { kind: 'handheld', label, paired_at: now(), paired_by: by, revoked: false, pair_gen: pairGen };
   let reg;
   try { reg = await db.ref(`restaurants/${rid}/handhelds`).transaction((cur) => (registryClosed(cur) ? undefined : { ...(isObj(cur) ? cur : {}), [uid]: row })); }
