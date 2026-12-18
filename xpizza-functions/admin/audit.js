@@ -54,8 +54,10 @@ const proofDoc = (fs, key) => fs.collection('admin_audit_proofs').doc(key);
 const newKey = () => { let s = ''; while (s.length < 20) s += crypto.randomBytes(16).toString('base64').toLowerCase().replace(/[^a-z0-9]/g, ''); return s.slice(0, 20); };
 const monthOf = (at) => { const d = new Date(at); return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 
-// the target: { brand_id?, rid? } — ids only
+// the target: { brand_id?, rid? } — ids only; or { platform: true } alone: an op on a PLATFORM-wide setting, about no brand and
+// no branch (adminSetPushPolicy) — it moves no brand's or branch's «last change»
 function cleanTarget(t) {
+  if (isObj(t) && t.platform === true && Object.keys(t).length === 1) return { platform: true };
   const out = {};
   if (isObj(t) && typeof t.brand_id === 'string' && ID_RE.test(t.brand_id)) out.brand_id = t.brand_id;
   if (isObj(t) && typeof t.rid === 'string' && ID_RE.test(t.rid)) out.rid = t.rid;

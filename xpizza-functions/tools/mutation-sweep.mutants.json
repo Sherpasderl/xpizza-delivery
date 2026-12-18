@@ -60664,5 +60664,200 @@
   "kills_with": [
    "AD-PRUNED [cli=false]: a replay after the proof was pruned is still a replay"
   ]
+ },
+ {
+  "id": "pushlim-01",
+  "slice": "5f-push-limits",
+  "label": "a setting holding only the audit sweep's mark reads as damaged, not as never saved",
+  "file": "marketing/push-policy.js",
+  "from": "const unset = (node) => node === null || node === undefined || (isObj(node) && Object.keys(node).every((k) => k === 'audit_keys'));",
+  "to": "const unset = (node) => node === null || node === undefined;",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-VOIDED: the admin still sees the defaults"
+  ]
+ },
+ {
+  "id": "pushlim-02",
+  "slice": "5f-push-limits",
+  "label": "the save commits without its audit proof",
+  "file": "marketing/push-policy.js",
+  "from": "return proof ? proof.stamp(next, cur, { prior_rev: prior, new_rev: version }) : next;",
+  "to": "return next;",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SAVE: the proof rides the same write"
+  ]
+ },
+ {
+  "id": "pushlim-03",
+  "slice": "5f-push-limits",
+  "label": "an attempt the audit sweep closed still writes",
+  "file": "marketing/push-policy.js",
+  "from": "if (proof && proof.state(cur) === 'void') {",
+  "to": "if (false) {",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-VOIDED: the closed attempt answers a retryable outage"
+  ]
+ },
+ {
+  "id": "pushlim-04",
+  "slice": "5f-push-limits",
+  "label": "a version number overwrites a damaged setting",
+  "file": "marketing/push-policy.js",
+  "from": "(judged ? normalizePushPolicy(cur) === null : wholeV(cur) === null)",
+  "to": "(wholeV(cur) === null)",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-DAMAGED: a version number does not overwrite a damaged setting"
+  ]
+ },
+ {
+  "id": "pushlim-05",
+  "slice": "5f-push-limits",
+  "label": "the repair replaces a setting that is not damaged",
+  "file": "marketing/push-policy.js",
+  "from": "if (!damaged) {",
+  "to": "if (false) {",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-DAMAGED: a whole setting refuses a repair"
+  ]
+ },
+ {
+  "id": "pushlim-06",
+  "slice": "5f-push-limits",
+  "label": "after total damage the repaired setting restarts at version 1",
+  "file": "marketing/push-policy.js",
+  "from": "version = prior === null ? now : prior + 1;",
+  "to": "version = prior === null ? 1 : prior + 1;",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-TOTAL [\"garbage\"]: repaired at the commit's server time"
+  ]
+ },
+ {
+  "id": "pushlim-07",
+  "slice": "5f-push-limits",
+  "label": "the save ignores the version the page read",
+  "file": "marketing/push-policy.js",
+  "from": "if (prior !== expected) {",
+  "to": "if (false) {",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-STALE: stale, with the current setting"
+  ]
+ },
+ {
+  "id": "pushlim-08",
+  "slice": "5f-push-limits",
+  "label": "a damaged setting is shown with figures",
+  "file": "marketing/push-policy.js",
+  "from": ": { state: 'damaged' };",
+  "to": ": { state: 'damaged', policy: { ...DEFAULTS } };",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-DAMAGED: the damaged view carries no figure"
+  ]
+ },
+ {
+  "id": "pushlim-09",
+  "slice": "5f-push-limits",
+  "label": "the stored setting names the admin's uid",
+  "file": "admin/push-writes.js",
+  "from": "actor: BY, now: ctx.now()",
+  "to": "actor: ctx.uid, now: ctx.now()",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-SAVE: the stored setting"
+  ]
+ },
+ {
+  "id": "pushlim-10",
+  "slice": "5f-push-limits",
+  "label": "the save accepts a body with extra fields",
+  "file": "admin/push-writes.js",
+  "from": "if (!exactBody(body, ['expected_version', 'policy'])) return { ok: false };",
+  "to": "if (!isObj(body)) return { ok: false };",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "\"extra\":1} ⇒ 400, no intent, nothing written"
+  ]
+ },
+ {
+  "id": "pushlim-11",
+  "slice": "5f-push-limits",
+  "label": "the CLI's write drops the audit marks it finds",
+  "file": "marketing/push-policy.js",
+  "from": ", ...(isObj(cur) && isObj(cur.audit_keys) ? { audit_keys: cur.audit_keys } : {}) };",
+  "to": " };",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-LEGACY: its write keeps the audit marks"
+  ]
+ },
+ {
+  "id": "pushlim-12",
+  "slice": "5f-push-limits",
+  "label": "the audit record does not say a save was a repair",
+  "file": "admin/push-writes.js",
+  "from": "summary: ({ repair, expected }) => ({ repair,",
+  "to": "summary: ({ repair, expected }) => ({ repair: false,",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-DAMAGED: the record says it was a repair"
+  ]
+ },
+ {
+  "id": "pushlim-13",
+  "slice": "5f-push-limits",
+  "label": "a validator refusal is answered as stale",
+  "file": "admin/push-writes.js",
+  "from": "return refuse(400, 'policy_invalid', { field: r.field, reason: r.reason });",
+  "to": "return refuse(409, 'stale', { current: view(null) });",
+  "command": [
+   "node",
+   "admin/admin-push.test.js"
+  ],
+  "kills_with": [
+   "PL-BOUNDS [daily above 3]: refused at its field"
+  ]
  }
 ]

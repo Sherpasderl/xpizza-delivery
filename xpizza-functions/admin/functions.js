@@ -18,6 +18,7 @@ const RENAME = require('./rename-writes');
 const OWNER = require('./owner-writes');
 const ACTIVATION = require('./activation-writes');
 const DELETE = require('./delete-writes');
+const PUSH = require('./push-writes');
 const PREVIEW = require('./preview-messages');
 const AUDIT = require('./audit');
 const { getSherpaSettingsCore } = require('../portal/sherpa-settings-core');
@@ -59,6 +60,9 @@ exports.adminActivateBrand = admin(ACTIVATION.ENDPOINTS.adminActivateBrand);
 exports.adminDeactivateBrand = admin(ACTIVATION.ENDPOINTS.adminDeactivateBrand);
 // B13 S5b: delete a restaurant that never opened (ids retired, name freed)
 exports.adminDeleteDraftBrand = admin(DELETE.ENDPOINTS.adminDeleteDraftBrand);
+// 5f push limits: the «Notificaciones» read and save (Sherpa only; the limits and their setter are marketing/push-policy.js)
+exports.adminGetPushPolicy = admin(PUSH.ENDPOINTS.adminGetPushPolicy);
+exports.adminSetPushPolicy = admin(PUSH.ENDPOINTS.adminSetPushPolicy);
 // the audit sweep: closes attempts older than two minutes that their own process did not (committed from the proof, else void +
 // refused) and prunes proofs 24 h after their record. Two indexed, limited queries per run; an empty outbox costs two empty reads.
 exports.sweepAdminAudit = onSchedule({ schedule: 'every 5 minutes', region: 'us-central1', timeoutSeconds: 120, memory: '256MiB', maxInstances: 1 }, async () => {
