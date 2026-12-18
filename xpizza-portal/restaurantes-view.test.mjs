@@ -63,11 +63,12 @@ async function loadAll({ live = true } = {}) {
   } finally { for (const x of files) { try { unlinkSync(x); } catch (_) { /* best effort */ } } }
 }
 let lastPage = null;
-async function page({ srv = server(), e1 = E1, live = true, uid = 'uAdmin' } = {}) {
+async function page({ srv = server(), e1 = E1, live = true, uid = 'uAdmin', storage = null } = {}) {   // storage: the tab's sessionStorage carried over (a reload)
   if (lastPage) { try { lastPage.d.dispatchEvent(new lastPage.w.CustomEvent('portal:auth', { detail: { uid: null } })); } catch (_) { /* gone */ } lastPage = null; }
   globalThis.__mail = []; globalThis.__mailFail = false;
   const dom = new JSDOM(HTML, { url: 'https://portal.sherpa.test/', pretendToBeVisual: true });
   const w = dom.window; w.scrollTo = () => {};
+  if (storage) for (const [k, v] of Object.entries(storage)) w.sessionStorage.setItem(k, v);
   for (const k of ['window', 'document', 'CustomEvent', 'Event', 'HTMLElement', 'Node', 'MutationObserver', 'sessionStorage', 'localStorage']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
   globalThis.__branchesDirect = true;
   const calls = installFetch(async (fn, params) => {
@@ -1776,7 +1777,7 @@ test('[S5b REAL] a pending delete survives leaving the page: back on the restaur
   P.btn('Reintentar').click(); await settle(160);
   assert.deepEqual([sameDelete(P), w.db.get('brands/pizzeria_nueva')], [1, null]);
   assert.ok(P.text().includes('Borrador eliminado'));
-  for (let i = 0; i < P.w.sessionStorage.length; i++) assert.equal(/op_id|expected_generation/.test(P.w.sessionStorage.getItem(P.w.sessionStorage.key(i))), false, 'the pending request is not written to the browser');
+  assert.deepEqual(tabDels(P), {}, 'settled: nothing of the request is kept in the tab');
 });
 test('[S5b REAL] no connection at all: «Seguimos sin conexión», the same request on «Reintentar»', async () => {
   const { w, srv, P } = await invited(); srv.fault.adminDeleteDraftBrand = ['drop', 'drop', 'drop'];
@@ -1894,21 +1895,50 @@ test('[S5b REAL] #937-4: signing out forgets the kept delete request; signing in
   P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
   assert.deepEqual(keptOps(P), [], 'nothing of the request survives the sign-out');
 });
-test('[S5b REAL] #938: a kept delete holds the reload / self-update guard — during the first send, while held (on the page and from another page), and lets go once settled', async () => {
-  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 3);
-  const held = () => [P.reg().pending(), P.mods.shell.canLeave()];
-  assert.deepEqual(held(), [false, true], 'premise: nothing kept, the page may reload');
+
+// ── Codex #939 (advisor design): the kept request lives in this tab's sessionStorage (ids, version, name), S.dels its cache ──
+const tabStore = (P) => Object.fromEntries(Array.from({ length: P.w.sessionStorage.length }, (_, i) => P.w.sessionStorage.key(i)).map((k) => [k, P.w.sessionStorage.getItem(k)]));
+const tabDels = (P) => Object.fromEntries(Object.entries(tabStore(P)).filter(([k]) => k.startsWith('sherpa.portal.restaurantes.del.')).map(([k, v]) => [k, JSON.parse(v)]));
+async function reloadTab(P, srv, uid = 'uAdmin') { const saved = tabStore(P); const Q = await page({ srv, uid, storage: saved }); await Q.signIn(); await Q.open(); await settle(30); return Q; }
+test('[S5b REAL] #939-a: a reload while the delete is out loses nothing — the new page offers the SAME request, which finishes the delete', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 1);
   srv.fault.adminDeleteDraftBrand = [() => g.wait()];
   await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
-  assert.deepEqual([P.reg().canLeave(), ...held()], [false, true, false], 'first send out: a reload or self-update is refused');
-  assert.equal(P.mods.shell.select({ brand_id: 'otra', scope: 'all' }), false, 'a brand switch (a reload) is refused');
-  g.open(); await settle(200);
+  const first = dels(P)[0]; assert.ok(first && first.op_id, 'premise: the delete is out');
+  assert.deepEqual(Object.values(tabDels(P)), [{ brand_id: 'pizzeria_nueva', op_id: first.op_id, expected_generation: first.expected_generation, name: PN }], 'kept in the tab before it is sent: ids, version and name only');
+  const Q = await reloadTab(P, srv);
+  g.open(); await settle(200);   // the old page's request reaches the server and stops half-way; that page is gone
+  await openBrand(Q, PN);
+  for (const t of DEL_HELD) assert.ok(Q.text().includes(t), `${t}: ${Q.text().slice(-300)}`);
+  assert.equal(Q.btn('Eliminar borrador'), undefined, 'no fresh delete beside the kept one');
+  w.pastLease(); Q.btn('Reintentar').click(); await settle(200);
+  assert.deepEqual([...new Set(dels(Q).map((x) => JSON.stringify(x)))], [JSON.stringify(first)], 'the SAME request, byte for byte');
+  assert.equal(w.db.get('brands/pizzeria_nueva'), null, 'the delete finished');
+  assert.deepEqual(tabDels(Q), {}, 'settled: nothing kept in the tab');
+});
+test('[S5b REAL] #939-b: another admin deleted it meanwhile — the read\'s not_found forgets the kept request; nothing holds the page', async () => {
+  const { w, P } = await invited();
+  const rival = await w.holdDelete('pizzeria_nueva'); await settle(20);
+  await sendDelete(P);
   for (const t of DEL_HELD) assert.ok(P.text().includes(t), `premise: held — ${P.text().slice(-200)}`);
-  assert.deepEqual([P.reg().canLeave(), ...held()], [false, true, false], 'held: the only resumable op_id keeps the page');
-  await leaveBySidebar(P);
-  assert.deepEqual(held(), [true, false], 'held, from another page: still refused');
-  await P.open(); await settle(80);   // back on the restaurant it was left on
-  w.heal('pizzeria_nueva'); w.pastLease(); P.btn('Reintentar').click(); await settle(200);
-  assert.equal(w.db.get('brands/pizzeria_nueva'), null, 'premise: the same request finished the delete');
-  assert.deepEqual([P.reg().canLeave(), ...held()], [true, false, true], 'settled: the page may reload again');
+  assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  rival.open(); assert.equal((await rival.done).status, 200, 'the other admin\'s delete finishes');
+  await leaveBySidebar(P); await P.open(); await settle(120);   // back: the read answers not_found
+  assert.deepEqual([P.state().page, P.btn('Reintentar'), tabDels(P), P.reg().pending(), P.mods.shell.canLeave()], ['list', undefined, {}, false, true]);
+});
+test('[S5b REAL] #939-c: signing out removes every kept delete from the tab', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  assert.equal(JSON.stringify(tabDels(P)).includes(OWNER_EMAIL), false, 'no email in the tab');
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual([tabDels(P), keptOps(P)], [{}, []], 'nothing of it survives the sign-out');
+});
+test('[S5b REAL] #939-d: another admin in the same tab never sees the first admin\'s kept request', async () => {
+  const { w, srv, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  const op = dels(P)[0].op_id; assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  const Q = await reloadTab(P, srv, 'uAdmin2');
+  await openBrand(Q, PN);
+  assert.deepEqual([Q.btn('Reintentar'), !!Q.btn('Eliminar borrador'), JSON.stringify(tabStore(Q)).includes(op), JSON.stringify(Q.state()).includes(op)], [undefined, true, false, false], 'a fresh page for the other admin; the first admin\'s request is gone from the tab');
 });
