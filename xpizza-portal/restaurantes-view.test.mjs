@@ -1848,3 +1848,49 @@ test('16c: the delete\'s pending box spans the page foot like the refusal boxes 
   const sel = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /(^|;)width:100%(;|$)/.test(m[2].replace(/\s/g, ''))).flatMap((m) => m[1].split(',').map((x) => x.trim()));
   for (const want of ['.rs .rs-pfoot .rs-refuse', '.rs .rs-pfoot .rs-result']) assert.ok(sel.includes(want), `${want} is width:100%`);
 });
+
+// ── Codex #937: the kept delete request has ONE owner (S.dels) and is always settled by its answer — navigation never strands it ──
+const keptOps = (P) => JSON.stringify(P.state()).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|op-\d+-[a-z0-9]+/g) || [];
+const leaveBySidebar = async (P) => { P.d.getElementById('navprod').click(); await settle(60); assert.equal(P.reg().mounted, false, 'premise: the page was left through the sidebar'); };
+test('[S5b REAL] #937-1: once «Eliminar» is sent, «Volver» cannot drop it and no second request can replace it; every try is the SAME op_id', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 1);
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  const back = P.btn('Volver'); if (back && !back.disabled) { back.click(); await settle(5); }
+  assert.equal(P.btn('Eliminar borrador'), undefined, 'no new delete can be started while one is out');
+  g.open(); await settle(160);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  w.pastLease(); P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [1, null], 'one op_id from the first send to the finish');
+});
+test('[S5b REAL] #937-2: a final refusal that arrives after the admin left is still settled — coming back never re-sends the refused request', async () => {
+  const { w, srv, P } = await invited(); await w.switchOff(); const g = gate();
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  P.host().querySelector('.rs-back').click(); await settle(60);
+  g.open(); await settle(160);   // the real writes_disabled lands while the list is on screen
+  assert.deepEqual(keptOps(P), [], 'the refused request is not kept');
+  await w.db.ref('platform_config/membership_writes_enabled').set(true);
+  await openBrand(P, PN);
+  assert.deepEqual([P.btn('Reintentar'), !!P.btn('Eliminar borrador'), typeof w.db.get('brands/pizzeria_nueva/name')], [undefined, true, 'string'], 'a fresh delete, behind its own confirm');
+  assert.equal(dels(P).length, 1, 'nothing was sent again by itself');
+});
+test('[S5b REAL] #937-3: left through the sidebar while the delete is out, it dies half-way meanwhile; back on the restaurant it is retryable, never stuck sending', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 3);
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  await leaveBySidebar(P);
+  g.open(); await settle(200);
+  await P.open(); await settle(80);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  const again = P.btn('Reintentar'); assert.ok(again && !again.disabled, '«Reintentar» is offered and enabled');
+  w.heal('pizzeria_nueva'); w.pastLease(); again.click(); await settle(160);
+  assert.deepEqual([new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [1, null]);
+});
+test('[S5b REAL] #937-4: signing out forgets the kept delete request; signing in again offers a fresh delete, never the old op_id', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  assert.ok(keptOps(P).length > 0, 'premise: a request is kept');
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual(keptOps(P), [], 'nothing of the request survives the sign-out');
+});
