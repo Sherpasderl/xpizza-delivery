@@ -1894,3 +1894,21 @@ test('[S5b REAL] #937-4: signing out forgets the kept delete request; signing in
   P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
   assert.deepEqual(keptOps(P), [], 'nothing of the request survives the sign-out');
 });
+test('[S5b REAL] #938: a kept delete holds the reload / self-update guard — during the first send, while held (on the page and from another page), and lets go once settled', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 3);
+  const held = () => [P.reg().pending(), P.mods.shell.canLeave()];
+  assert.deepEqual(held(), [false, true], 'premise: nothing kept, the page may reload');
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  assert.deepEqual([P.reg().canLeave(), ...held()], [false, true, false], 'first send out: a reload or self-update is refused');
+  assert.equal(P.mods.shell.select({ brand_id: 'otra', scope: 'all' }), false, 'a brand switch (a reload) is refused');
+  g.open(); await settle(200);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `premise: held — ${P.text().slice(-200)}`);
+  assert.deepEqual([P.reg().canLeave(), ...held()], [false, true, false], 'held: the only resumable op_id keeps the page');
+  await leaveBySidebar(P);
+  assert.deepEqual(held(), [true, false], 'held, from another page: still refused');
+  await P.open(); await settle(80); await openBrand(P, PN);
+  w.heal('pizzeria_nueva'); w.pastLease(); P.btn('Reintentar').click(); await settle(200);
+  assert.equal(w.db.get('brands/pizzeria_nueva'), null, 'premise: the same request finished the delete');
+  assert.deepEqual([P.reg().canLeave(), ...held()], [true, false, true], 'settled: the page may reload again');
+});
