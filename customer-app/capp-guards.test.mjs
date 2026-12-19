@@ -101,6 +101,10 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → d3ec1bc3c: asm20 (2e, advisor ruling): SDK-RIG-PIN finish.js KNOWN → B5 commit A's blob, one capp commit on arrival 224f194e3, merged in.
 // CAPP_TIP → 4dada7404: B5-RO (advisor 12-08), every extras model's real reorder recipe rebuilds in the app + live writer mutant b5ro-1, a capp commit after the pin.
 // asm21 (2e): CAPP_TIP kept; B5-RO's 4dada7404 pin recorded as history (asm20 step 9 union precedent).
+// CAPP_TIP → 031665e7b: the cancelled glue + collected empty row (16b), a capp commit after the pin.
+// CAPP_TIP → ae1120347: the held cancelled-cash rule (re-cherry-picked on 4269e6249), a capp commit after the pin.
+// CAPP_TIP → 752e611c4: the cancelled-cash rule on a COLD open (the row tender_method, 3a 970f72b3f), a capp commit after the pin.
+// asm21 (2e): CAPP_TIP kept; capp cancel+cash's 752e611c4 pin recorded as history (asm20 step 9 union precedent).
 const CAPP_TIP = 'd3ec1bc3c1b5ae839d252eb3aedc7b37cd7bfbd2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

@@ -43,14 +43,14 @@
       case 'new': return { t: 'Pedido recibido', s: 'Estamos por empezar a preparar tu pedido', segs: del ? [{ a: .5 }, 0, 0, 0, 0] : [{ a: .5 }, 0, 0] };
       case 'preparing': return { t: 'Tu pedido se está preparando', s: del ? 'Te avisaremos cuando vaya en camino' : 'Te avisaremos cuando esté listo', segs: del ? [1, { a: .55 }, 0, 0, 0] : [1, { a: .5 }, 0] };
       case 'ready': return { t: '¡Tu pedido está listo para recoger!', s: `Pasá por ${o.storeName} a recogerlo`, segs: [1, 1, { a: .5 }] };
-      case 'collected': return { t: '¡Gracias por tu compra!', s: o.doneAt ? `Recogido a las ${o.doneAt}` : '', segs: [1, 1, 1] };
+      case 'collected': return { t: '¡Gracias por tu compra!', s: o.doneAt ? `Recogido a las ${o.doneAt}` : '', segs: [1, 1, 1], ...(o.doneAt ? {} : { noRow: true }) };   // 16b (12-14): no empty row
       // a claim with no driver name yet: the tracker's owner-approved calm copy (status-view) — v6 always names the driver (default, advisor)
       case 'out': if (!d) return { ...namelessOut(), segs: [1, 1, { a: .5 }, 0, 0] };
         return o.stacked ? { t: `${d} va en camino`, s: STACKED_COPY, segs: [1, 1, { a: .35 }, 0, 0], live: true, p: .3 }
         : { t: `${d} está en camino`, s: Number.isFinite(o.etaMin) ? `Llega en ~${o.etaMin} min` : '', big: true, segs: [1, 1, { a: .5 }, 0, 0], live: true, p: .45 };
       case 'arriving': return { t: `${d} está llegando`, s: 'Tu pedido está llegando', big: true, segs: [1, 1, 1, { a: .6 }, 0], live: true, p: .92 };
       case 'delivered': return { t: '¡Pedido entregado!', s: o.doneAt ? `¡Buen provecho! · Entregado ${o.doneAt}` : '¡Buen provecho!', segs: [1, 1, 1, 1, 1], ok: true };
-      case 'cancelled': return { t: 'Pedido cancelado', s: 'Si pagaste por adelantado, te contactaremos sobre el reembolso', segs: del ? [0, 0, 0, 0, 0] : [0, 0, 0], danger: true };
+      case 'cancelled': return { t: 'Pedido cancelado', s: 'Si pagaste por adelantado, te contactaremos sobre el reembolso', segs: del ? [0, 0, 0, 0, 0] : [0, 0, 0], danger: true };
     }
     return { t: '', s: '', segs: [] };
   }
@@ -142,7 +142,9 @@
     const st = sc || pp ? 'new' : (o.status || 'new');
     const cc0 = statusCopy({ ...o, status: st });
     // S2: a cancelled sdk order's held card was never charged — the truthful line, never the refund one (advisor 11-08)
-    const cc = st === 'cancelled' && c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? { ...cc0, s: 'No se hizo ningún cargo a tu tarjeta.' } : cc0;
+    // OWNER 12-14: a cancelled CASH order was never charged — no refund sentence, and no empty status row in its place (noRow)
+    const cc = st === 'cancelled' && c.pay && typeof c.pay === 'object' && typeof c.pay.rows === 'string' && c.pay.rows ? { ...cc0, s: 'No se hizo ningún cargo a tu tarjeta.' }
+      : st === 'cancelled' && o.pay === 'cash' ? { ...cc0, s: '', noRow: true } : cc0;
     const driverPos = !sc && !pp && cc.p !== undefined ? routePoint(cc.p) : null;
     const [sx, sy] = ROUTE[0], [hx, hy] = ROUTE[ROUTE.length - 1];
     const markers = `<span class="mk-label" style="left:${sx}%;top:${sy}%">${esc(o.storeName)}${o.branch ? ' · ' + esc(o.branch) : ''}</span><span class="mk-dot" style="left:${sx}%;top:${sy}%"></span>
@@ -176,7 +178,7 @@
       : sc ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${sub(sc.s)}</div>`
       : pp ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${esc(pp.s)}</div>`
       : st === 'new' ? `<div class="mk-status mute" style="font-size:13.5px;text-align:center">${sub(cc.s)}</div>`
-        : `<div class="statusrow">${(st === 'out' || st === 'arriving') && o.driver ? `<span class="av" aria-hidden="true">${esc(String(o.driver)[0])}</span>` : ''}<div class="st"><div class="ssub${cc.big ? ' big' : ''}" style="margin-top:0">${sub(cc.s)}</div>${cc.live ? '<div class="live"><i></i>Actualizando en tiempo real</div>' : ''}</div></div>`;
+        : cc.noRow ? '' : `<div class="statusrow">${(st === 'out' || st === 'arriving') && o.driver ? `<span class="av" aria-hidden="true">${esc(String(o.driver)[0])}</span>` : ''}<div class="st"><div class="ssub${cc.big ? ' big' : ''}" style="margin-top:0">${sub(cc.s)}</div>${cc.live ? '<div class="live"><i></i>Actualizando en tiempo real</div>' : ''}</div></div>`;
     // V-7 (v6 P:2086; ruling A 11-30): «Llamar» + WhatsApp only with a served contact (c.contact: the shell's, E.164, this assignment); until
     // then the slot is RESERVED (same size, invisible, inert) so the card never shifts when the read answers
     const acts = c.contact ? `<div class="acts"><button data-act="order-call" aria-label="Llamar a ${esc(o.driver)}">${IC.call}</button><button data-act="order-wa-driver" aria-label="Escribir por WhatsApp a ${esc(o.driver)}">${IC.wa}</button></div>`

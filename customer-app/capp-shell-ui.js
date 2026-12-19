@@ -2550,7 +2550,9 @@
         display_number: row.display_number != null ? row.display_number : d && d.display_number != null ? d.display_number : null,   // the row's first: the head is drawn before the receipt lands
         lines: d && d.lines ? d.lines.map((l) => ({ n: l.qty, name: l.description, extras: '', total: l.line_cents / 100 })) : CappOrder.textLines(d ? d.items_text : row.items_text),
         fee: c('delivery_cents'), redeem: c('promo_discount_cents'), tip: c('tip_cents'), total: c('total_cents') != null ? c('total_cents') : row.total,
-        pay: d ? d.tender.method : null, addr: a ? a.detected || a.area || '' : '', details: a && a.details ? a.details : '',
+        // before the receipt lands the HEAD is the row's: a CANCELLED row carries its tender (3a tender_method, resolved only for cancelled
+        // rows), so a cancelled cash order is right on first paint; unknown ⇒ null (the refund line stays — owner 12-14)
+        pay: d ? d.tender.method : row.status === 'cancelled' ? row.tender_method || null : null, addr: a ? a.detected || a.area || '' : '', details: a && a.details ? a.details : '',
         placedText: placedTextOf(d && Number.isFinite(d.ts) ? d.ts : row.ts),   // Q3 (owner 11-27): a past receipt's order line ends with WHEN it was placed
         ...(rc.guest ? guestReceiptVm(rc.guest, mode) : {}) };
     }
