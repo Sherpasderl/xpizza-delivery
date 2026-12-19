@@ -1,12 +1,12 @@
 'use strict';
 // offer-audience BUILD T6 (PLAN-5f-offer-audience r4.1 §2 / §3) — the audience through the SAME composition the handlers run:
-//   quote:     withOffer({ audience: { member, key } }) → issueQuote({ aud, customerId: aud_uid })
+//   quote:     withOffer({ audience: { member, key } }) → issueQuote({ key: require('../test/_quote-test-key').current(),  aud, customerId: aud_uid })
 //   placement: placementAudOf(token) → withOffer({ placement, placementAud, placingUid }) → foodBreakdown → applyConfirmedNetGate
 // Offers by 3a's REAL cores with the program ON (_marketing-price-seed + 3a f752f4644); profiles = the verifyOtp expression
 // (index.js:7307); the kind by the REAL resolveAudience. The live handlers end to end: the emulator suite (slot).
 // Run: node marketing/audience-wire.test.js
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'audience-wire-test-'.padEnd(48, 'x');
+require('../test/_quote-test-key').install('audience-wire');
 process.env.OTP_SALT = process.env.OTP_SALT || 'x'.repeat(40);
 const OTP = require('../otp-lib');
 const { world, NOW } = require('../test/_marketing-price-seed');
@@ -27,7 +27,7 @@ const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
 const TABLES = require('../menu-pricing').withPair({ restaurantId: RID, menu: MENU, extras: {} }, { key_mode: 'name', extras_model: 'count_once' });   // B5: tables state their pair
 const KEY = 'a'.repeat(48);
-const SEC = process.env.QUOTE_TOKEN_SECRET;
+const SEC = require('../test/_quote-test-key').key();
 const line = (name, qty = 1) => ({ name, qty, extras: [] });
 const foodL = (items) => { const t = computeServerTotal(items, RID, TABLES); assert.strictEqual(t.error, null, 'premise'); return t.total; };
 const ITEMS = [line('Pepperoni'), line('Hawaiana')];   // L 410
@@ -39,7 +39,7 @@ function counting(db) { const reads = []; return { reads, ref: (p) => { const r 
 async function quote(w, { uid = 'u1', items = ITEMS, db = w.db, nowMs = NOW + 3600000, memberCalls = null } = {}) {
   const member = async () => { if (memberCalls) memberCalls.n += 1; return uid; };
   const dqo = await OW.withOffer({ db, rid: RID, items, tables: TABLES, baseTotalL: foodL(items), dq: { ctx: null, uid: null }, reward: null, app: true, nowMs, log: quiet, audience: { member, key: () => KEY } });
-  const q = issueQuote({ items, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud_uid !== undefined ? dqo.aud_uid : null, nowMs, ...(dqo.aud ? { aud: dqo.aud } : {}) });
+  const q = issueQuote({ key: require('../test/_quote-test-key').current(),  items, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud_uid !== undefined ? dqo.aud_uid : null, nowMs, ...(dqo.aud ? { aud: dqo.aud } : {}) });
   assert.strictEqual(q.ok, true, `premise: quoted (${JSON.stringify(q)})`);
   return { q, dqo };
 }

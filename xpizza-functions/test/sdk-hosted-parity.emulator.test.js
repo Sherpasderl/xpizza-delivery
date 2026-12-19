@@ -26,7 +26,7 @@ const { execFileSync } = require('child_process');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'sdk-parity-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'sdk-parity-quote-secret';
+require('./_quote-test-key').install('sdk-parity-quote');
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lm.example';
 // the external effects: stubbed IDENTICALLY in both graphs
 const STUBS = {

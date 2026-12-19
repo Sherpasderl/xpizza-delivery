@@ -9,7 +9,7 @@
 //     record is the artifact the CAS compares, so that is what is frozen).
 // Used by test/d4b-capture-legacy-goldens.js (ONCE, on unmodified main 717f97e) and by
 // catalog/d4b-legacy-hashes.test.js (every gate run), so both see exactly one computation.
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'd4b-golden-secret';
+require('./_quote-test-key').install('d4b-golden');
 const { issueQuote } = require('../quote-issue');
 const { computeRedemption, redemptionFingerprint } = require('../rewards-redeem');
 const { computeIncomingFingerprint } = require('../createorder-classify');
@@ -33,7 +33,7 @@ async function captureLegacyHashes() {
     const red = computeRedemption({ redeem, items: carts.plain, restaurantId: rid, tables });
     if (!red.ok) throw new Error(`fixture redeem rejected for ${rid}: ${red.reason}`);
     // — quote cart_fingerprint, from a real signed token —
-    const q = (items, reward) => { const r = issueQuote({ items, reward, rid, tables, nowMs: F.NOW }); if (!r.ok || !r.quote_token) throw new Error(`quote not issued for ${rid}: ${JSON.stringify(r)}`); return tokenFp(r.quote_token); };
+    const q = (items, reward) => { const r = issueQuote({ key: require('./_quote-test-key').current(),  items, reward, rid, tables, nowMs: F.NOW }); if (!r.ok || !r.quote_token) throw new Error(`quote not issued for ${rid}: ${JSON.stringify(r)}`); return tokenFp(r.quote_token); };
     o.quote_plain = q(carts.plain, null);
     o.quote_reward = q(carts.plain, red);
     o.quote_collision_two_lines = q(carts.collisionTwo, null);

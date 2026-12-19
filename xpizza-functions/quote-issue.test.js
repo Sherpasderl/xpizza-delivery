@@ -18,12 +18,9 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const { seedPair } = require('./test/_code-tables');   // B5: tables state their pair
 const T = (rid) => seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
-const SEC = 'test-quote-secret';
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SEC;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('quote-issue');
+const withSecret = (fn) => QTK.withKey(SEC, fn);
 
 // ── 1. 🔴 THE ISSUED NET IS computeServerNet's, AND THE TOKEN CARRIES IT ───────────────────────
 // No divergent issuance math: the number signed is the number the charge path will recompute.
@@ -33,7 +30,7 @@ const withSecret = (fn) => {
     for (const rid of ['x_pizza', 'la_musa']) {
       for (const items of CARTS[rid]) {
         const tables = T(rid);
-        const issued = issueQuote({ items, rid, tables, nowMs: 1_000_000 });
+        const issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000 });
         assert.strictEqual(issued.ok, true, `${rid}: a real cart issues (${issued.error})`);
         assert.ok(issued.quote_token, `${rid}: …with a token`);
 
@@ -72,8 +69,8 @@ const withSecret = (fn) => {
       const reward = { ok: true, model: 'add_free', discount_cents: 0,
         freeItems: [{ item_id: freeName, qty: 1, price_cents: MENU_BY_RESTAURANT[rid][freeName] * 100, added: true }] };
 
-      const plain = issueQuote({ items, rid, tables, nowMs: 1_000_000 });
-      const rewarded = issueQuote({ items, reward, redemptionRef: 'fp-abc', rid, tables, nowMs: 1_000_000 });
+      const plain = issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000 });
+      const rewarded = issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward, redemptionRef: 'fp-abc', rid, tables, nowMs: 1_000_000 });
       assert.strictEqual(rewarded.ok, true, `${rid}: the reward-active cart issues (${rewarded.error})`);
 
       const pv = verifyQuoteToken(plain.quote_token, SEC, 1_000_001).payload;
@@ -91,7 +88,7 @@ const withSecret = (fn) => {
 
       // A DIFFERENT resolved reward on the same cart is a different quote.
       const other = { ...reward, freeItems: [{ ...reward.freeItems[0], qty: 2 }] };
-      const rv2 = verifyQuoteToken(issueQuote({ items, reward: other, redemptionRef: 'fp-xyz', rid, tables, nowMs: 1_000_000 }).quote_token, SEC, 1_000_001).payload;
+      const rv2 = verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward: other, redemptionRef: 'fp-xyz', rid, tables, nowMs: 1_000_000 }).quote_token, SEC, 1_000_001).payload;
       assert.notStrictEqual(rv2.cart_fingerprint, rv.cart_fingerprint,
         `${rid}: 🔴 a different resolved reward fingerprints differently`);
     }
@@ -109,16 +106,16 @@ const withSecret = (fn) => {
       [{ id: 'dimsum_01', qty: 2, extras: [{ id: 'rice_white', qty: 3 }] }],
       [{ id: 'dimsum_01', qty: '2', extras: [{ id: 'rice_white', qty: '3' }] }],   // string quantities
     ];
-    const fps = shapes.map((items) => verifyQuoteToken(issueQuote({ items, rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint);
+    const fps = shapes.map((items) => verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint);
     assert.strictEqual(fps[0], fps[1], '🔴 the same logical cart in two client shapes issues ONE fingerprint');
 
     // …and reordering the lines does not change it either.
     const two = [{ id: 'dimsum_01', qty: 1 }, { id: 'noodle_02', qty: 1 }];
-    const a = verifyQuoteToken(issueQuote({ items: two, rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint;
-    const b = verifyQuoteToken(issueQuote({ items: [two[1], two[0]], rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint;
+    const a = verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items: two, rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint;
+    const b = verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items: [two[1], two[0]], rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint;
     assert.strictEqual(a, b, '🔴 reordering the cart issues the same fingerprint');
     // NON-VACUITY: a genuinely different cart still differs.
-    assert.notStrictEqual(a, verifyQuoteToken(issueQuote({ items: [{ id: 'dimsum_01', qty: 2 }], rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint,
+    assert.notStrictEqual(a, verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items: [{ id: 'dimsum_01', qty: 2 }], rid, tables, nowMs: 1e6 }).quote_token, SEC, 1e6 + 1).payload.cart_fingerprint,
       'non-vacuity: a different cart fingerprints differently');
   });
   ok('one logical cart issues one fingerprint — across client shapes and line order');
@@ -127,11 +124,11 @@ const withSecret = (fn) => {
 // ── 4. GUEST → customer_id: null, AND THE TOKEN STILL VERIFIES ─────────────────────────────────
 {
   withSecret(() => {
-    const issued = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
+    const issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     const v = verifyQuoteToken(issued.quote_token, SEC, 1e6 + 1);
     assert.strictEqual(v.reason, 'ok', 'a guest quote verifies');
     assert.strictEqual(v.payload.customer_id, null, 'customer_id is null, a value rather than a gap');
-    const named = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), customerId: 'u-1', nowMs: 1e6 });
+    const named = issueQuote({ key: require('./test/_quote-test-key').current(),  items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), customerId: 'u-1', nowMs: 1e6 });
     assert.strictEqual(verifyQuoteToken(named.quote_token, SEC, 1e6 + 1).payload.customer_id, 'u-1', 'and a known customer is carried');
   });
   ok('a guest quote carries customer_id: null and verifies');
@@ -141,14 +138,12 @@ const withSecret = (fn) => {
 // The token is what makes checkout SAFER; it must never be what makes checkout IMPOSSIBLE. An
 // unprovisioned secret is a deploy-config fact, and the quote degrades to what it is today.
 {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  delete process.env.QUOTE_TOKEN_SECRET;
-  try {
-    const issued = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
+  QTK.withoutKey(() => {
+    const issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items: CARTS.x_pizza[0], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     assert.strictEqual(issued.ok, true, '🔴 the quote still succeeds without a secret');
     assert.strictEqual(issued.quote_token, null, '🔴 …with no token');
     assert.ok(issued.net_total_cents > 0, '🔴 …and the PRICE is still served');
-  } finally { if (prev !== undefined) process.env.QUOTE_TOKEN_SECRET = prev; }
+  });
   ok('an absent secret degrades to a token-less price — it never crashes the quote');
 }
 
@@ -158,7 +153,7 @@ const withSecret = (fn) => {
 // customer should see it — but no token can bind it, so the price goes out unsigned.
 {
   withSecret(() => {
-    const bad = issueQuote({ items: [{ name: 'Does Not Exist', qty: 1 }], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
+    const bad = issueQuote({ key: require('./test/_quote-test-key').current(),  items: [{ name: 'Does Not Exist', qty: 1 }], rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     assert.strictEqual(bad.ok, false, 'an unpriceable cart errors');
     assert.strictEqual(bad.quote_token, undefined, '…and issues nothing');
 
@@ -169,7 +164,7 @@ const withSecret = (fn) => {
        fingerprint cannot: `{name:'Mozzarella', qty:'abc'}` prices to a real number and normalizes to
        null. That is the one input that distinguishes "degrade" from "sign anyway". */
     const priceableUnfingerprintable = [{ name: 'Margherita', qty: 1, extras: [{ name: 'Mozzarella', qty: 'abc' }] }];
-    const pu = issueQuote({ items: priceableUnfingerprintable, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
+    const pu = issueQuote({ key: require('./test/_quote-test-key').current(),  items: priceableUnfingerprintable, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     assert.strictEqual(pu.ok, true, 'premise — this cart PRICES');
     assert.ok(pu.net_total_cents > 0, 'premise — …to a real number the customer should see');
     assert.strictEqual(normalizeCartForFingerprint(priceableUnfingerprintable, 'x_pizza'), null,
@@ -178,7 +173,7 @@ const withSecret = (fn) => {
       '🔴 so the price is served UNSIGNED — never signed over a fingerprint that means nothing');
 
     const hostile = [{ id: { toString: null }, qty: 1 }];
-    const v = issueQuote({ items: hostile, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
+    const v = issueQuote({ key: require('./test/_quote-test-key').current(),  items: hostile, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 });
     assert.ok(v.ok === false || v.quote_token === null,
       'a cart that cannot be normalized never produces a token, and never throws');
     // The normalization itself is the guarantee — asserted directly, since it is the shared seam.
@@ -204,7 +199,7 @@ const withSecret = (fn) => {
       const { total } = computeServerTotal(items, rid, tables);
       const priced = applyRedemptionToPricing({ items, restaurantId: rid, redemption: reward, totalLempiras: total, tables });
       assert.strictEqual(priced.ok, true, `${rid}: premise — the reward path prices`);
-      const issued = issueQuote({ items, reward, redemptionRef: 'fp', rid, tables, nowMs: 1e6 });
+      const issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward, redemptionRef: 'fp', rid, tables, nowMs: 1e6 });
       assert.strictEqual(issued.net_total_cents, priced.total_cents,
         `${rid}: 🔴 the signed reward net IS the reward path's total_cents`);
     }
@@ -269,7 +264,7 @@ const withSecret = (fn) => {
     assert.strictEqual(normalizeCartForFingerprint(cart, 'x_pizza'), null, `🔴 ${label} returns null, never throws`);
     withSecret(() => {
       let issued;
-      assert.doesNotThrow(() => { issued = issueQuote({ items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
+      assert.doesNotThrow(() => { issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
         `🔴 ${label}: issueQuote does not throw — a quote must never 500 on a cart shape`);
       /* A cart that throws on being READ cannot be priced, so there is no price to serve — what the
          guarantee buys is a typed refusal instead of a 500. When it CAN be priced, it must still be
@@ -296,7 +291,7 @@ const withSecret = (fn) => {
     assert.strictEqual(normalizeCartForFingerprint(cart, 'x_pizza'), null, `${label}: normalization still returns null`);
     withSecret(() => {
       let issued;
-      assert.doesNotThrow(() => { issued = issueQuote({ items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
+      assert.doesNotThrow(() => { issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
         `🔴 throwing ${label}: the issuer's own catch must not throw`);
       assert.strictEqual(issued.ok, false, `${label}: …and reports a typed refusal`);
     });
@@ -317,7 +312,7 @@ const withSecret = (fn) => {
     const cart = [{ name: 'Margherita', get qty() { throw make(); } }];
     withSecret(() => {
       let issued;
-      assert.doesNotThrow(() => { issued = issueQuote({ items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
+      assert.doesNotThrow(() => { issued = issueQuote({ key: require('./test/_quote-test-key').current(),  items: cart, rid: 'x_pizza', tables: T('x_pizza'), nowMs: 1e6 }); },
         `🔴 ${label}: neither the catch nor its logging may throw`);
       assert.strictEqual(issued.ok, false, `${label}: …and a typed refusal comes back`);
     });
@@ -330,15 +325,15 @@ const withSecret = (fn) => {
   const rid = 'x_pizza'; const items = CARTS[rid][0]; const tables = T(rid);
   const AUD = { kind: 'new', sel: { offer_id: 'of_x', rev: 2, discount_cents: 0 }, ids: { p: 'a'.repeat(64), e: 'b'.repeat(64), kv: 'v1' } };
   withSecret(() => {
-    const plain = verifyQuoteToken(issueQuote({ items, rid, tables, nowMs: 1_000_000 }).quote_token, SEC, 1_000_001).payload;
+    const plain = verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000 }).quote_token, SEC, 1_000_001).payload;
     assert.ok(!('aud' in plain), 'AUD-ABSENT: a quote with no aud signs none (every pre-audience payload byte-identical)');
-    const p = verifyQuoteToken(issueQuote({ items, rid, tables, nowMs: 1_000_000, aud: AUD, customerId: 'u1' }).quote_token, SEC, 1_000_001).payload;
+    const p = verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000, aud: AUD, customerId: 'u1' }).quote_token, SEC, 1_000_001).payload;
     assert.deepStrictEqual([p.aud, p.customer_id], [AUD, 'u1'], '🔴 AUD-SIGNED: aud + the audience-resolved customer are signed');
     const guest = { kind: 'none', sel: null, ids: null };
-    assert.deepStrictEqual(verifyQuoteToken(issueQuote({ items, rid, tables, nowMs: 1_000_000, aud: guest }).quote_token, SEC, 1_000_001).payload.aud, guest,
+    assert.deepStrictEqual(verifyQuoteToken(issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000, aud: guest }).quote_token, SEC, 1_000_001).payload.aud, guest,
       'AUD-GUEST: a guest on an audience-exposed rid signs kind none and the signed ABSENCE of an offer');
     for (const bad of [{ ...AUD, kind: 'maybe' }, { ...AUD, sel: { offer_id: 'of_x', rev: 2 } }, { ...AUD, ids: { p: 'short', kv: 'v1' } }, { ...AUD, extra: 1 }, { kind: 'new', sel: null }, 'new']) {
-      const r = issueQuote({ items, rid, tables, nowMs: 1_000_000, aud: bad, customerId: 'u1' });
+      const r = issueQuote({ key: require('./test/_quote-test-key').current(),  items, rid, tables, nowMs: 1_000_000, aud: bad, customerId: 'u1' });
       assert.deepStrictEqual([r.ok, r.quote_token], [true, null], `🔴 AUD-MALFORMED: ${JSON.stringify(bad)} ⇒ the price, no token (never a token without its aud)`);
     }
   });

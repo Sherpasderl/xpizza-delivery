@@ -25,7 +25,7 @@ const OUT = process.env.CAPTURE_OUT;
 assert.ok(OUT, 'CAPTURE_OUT is required');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'km-noop-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'km-noop-quote-secret';
+require('./_quote-test-key').install('km-noop-quote'); require('./_quote-test-key').forReleasedTree();   // the functions dir under capture may be a base checkout released before the key moved
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 process.env.OTP_SALT = process.env.OTP_SALT || 'k'.repeat(40);
 const req = (rel) => require(path.join(FN, rel));

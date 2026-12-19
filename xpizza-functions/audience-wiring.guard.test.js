@@ -14,13 +14,14 @@ const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf
   const idx = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const count = (needle) => idx.split(needle).length - 1;
   const want = [
-    ['placementAud: OFW.placementAudOf(body.quote_token, process.env.QUOTE_TOKEN_SECRET, Date.now()), placingUid: customer_uid', 2, 'both placements (cash createOrder + card chargeOnlineOrder / placeSdkApp) read the token\'s audience evidence, bound to the placing customer'],
+    ['placementAud: OFW.placementAudOf(body.quote_token, quoteKey(), Date.now()), placingUid: customer_uid', 2, 'both placements (cash createOrder + card chargeOnlineOrder / placeSdkApp) read the token\'s audience evidence, bound to the placing customer'],
     ["require('./marketing/audience-place').stampCash(heldUpdates, orderId, dq, Date.now());", 1, 'the held cash order freezes the codes + the deadline index'],
     ["require('./marketing/audience-place').stampCash(updates, orderId, dq, Date.now());", 1, 'the cash order freezes the codes + the deadline index'],
     ["await require('./marketing/audience-place').stampCard(db, pendingOrderRecord, orderId, dq, Date.now());", 1, 'the card pending record: the index first, then the codes'],
     ["audience: { member: require('./marketing/audience-place').memberOf(req, db, { knownUid: dq.uid, getAuth, attributionUid }), key: audienceKey }", 1, 'the quote resolves the member lazily, with the key'],
     ['customerId: dqo.aud ? dqo.aud_uid : dq.uid, nowMs: Date.now(), ...(dqo.aud ? { aud: dqo.aud } : {})', 1, 'the quote signs aud + its member'],
-    ["secrets: [AUDIENCE_KEY_V1]", 2, 'the key is bound to quoteOrder and the fulfilment writer ONLY'],
+    ["secrets: [AUDIENCE_KEY_V1", 2, 'the key is bound to quoteOrder and the fulfilment writer ONLY'],   // an open list: quoteOrder also binds the quote key (PLAN-quote-token-secret)
+    [', AUDIENCE_KEY_V1', 0, 'and it is never a later entry of some other secrets list'],
     ["exports.markAudienceOnStatus = onValueWritten(\n  { ref: '/orders/{orderId}/status', region: 'us-central1', retry: true, timeoutSeconds: 60, secrets: [AUDIENCE_KEY_V1] },", 1, 'the writer: its own status trigger, retried'],
     ["catch (e) { console.error('markAudienceOnStatus', e && e.code ? String(e.code).slice(0, 40) : 'error'); throw e; }", 1, 'the writer\'s failures propagate (retry) and log a code only'],
     ["defineSecret('AUDIENCE_KEY_V1')", 1, 'one secret definition'],

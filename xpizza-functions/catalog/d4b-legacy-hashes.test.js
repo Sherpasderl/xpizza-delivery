@@ -65,8 +65,8 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   // ── NO WRITER STORES ANYTHING NEW (constraint 1): no format tag on any legacy artifact ────────────
   for (const rid of F.RIDS) {
     const tables = F.tablesFor(rid), carts = F.cartsFor(rid);
-    const q = issueQuote({ items: carts.plain, reward: null, rid, tables, nowMs: F.NOW });
-    const v = verifyQuoteToken(q.quote_token, process.env.QUOTE_TOKEN_SECRET, F.NOW + 1);
+    const q = issueQuote({ key: require('../test/_quote-test-key').current(),  items: carts.plain, reward: null, rid, tables, nowMs: F.NOW });
+    const v = verifyQuoteToken(q.quote_token, require('../test/_quote-test-key').key(), F.NOW + 1);
     assert.deepStrictEqual(Object.keys(v.payload).sort(), ['cart_fingerprint', 'components', 'customer_id', 'expires_at', 'issued_at', 'net_total_cents', 'quote_id', 'redemption_ref', 'rid'],
       `🔴 ${rid}: the signed quote payload gained or lost a field`);
     const red = computeRedemption({ redeem: F.redeemFor(rid), items: carts.plain, restaurantId: rid, tables });

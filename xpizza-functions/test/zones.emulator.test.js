@@ -10,7 +10,7 @@ const http = require('http');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'dpao-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'dpao-quote-secret';
+require('./_quote-test-key').install('dpao-quote');
 process.env.PIXELPAY_RETURN_URL_LA_MUSA = process.env.PIXELPAY_RETURN_URL_LA_MUSA || 'https://lamusa.test';
 process.env.PIXELPAY_MERCHANT_EMAIL = 'merchant@example.com';
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
@@ -36,7 +36,7 @@ const { confirmOnlinePayment } = require('../pixelpay-confirm');
 const { paymentHash } = require('../pixelpay');
 const KEY = '1234567890', SECRET = '@s4ndb0x-abcd-1234-n1l4-p1x3l';   // sandbox (resolvePixelPayConfig default), as capp-s4
 // a REAL issued token, aged: the same signed payload with expires_at in the past (the signer the issuer uses)
-const expire = (token) => { const p = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')); return signQuoteToken({ ...p, expires_at: Date.now() - 1000 }, process.env.QUOTE_TOKEN_SECRET); };
+const expire = (token) => { const p = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')); return signQuoteToken({ ...p, expires_at: Date.now() - 1000 }, require('./_quote-test-key').key()); };
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;

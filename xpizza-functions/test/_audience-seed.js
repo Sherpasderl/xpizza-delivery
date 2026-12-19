@@ -3,7 +3,7 @@
 // nuevos), the verifyOtp profile expression (index.js:7307), one app order through quote → placement → buildCreateOrderUpdates +
 // attribution + frozenOf + stampCash, and a status transition (the status write, the history mirror, then the writer).
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'audience-writer-test-'.padEnd(48, 'x');
+require('./_quote-test-key').install('audience-writer');
 process.env.OTP_SALT = process.env.OTP_SALT || 'x'.repeat(40);
 const OTP = require('../otp-lib');
 const { world, NOW } = require('./_marketing-price-seed');
@@ -22,7 +22,7 @@ const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
 const TABLES = require('./_code-tables').tablesWith({ restaurantId: RID, menu: MENU, extras: {} }, { key_mode: 'name', extras_model: 'count_once' });   // B5: this world's own three-price menu, stating its pair
 const KEY = 'a'.repeat(48);
-const SEC = process.env.QUOTE_TOKEN_SECRET;
+const SEC = require('./_quote-test-key').key();
 const PHONE = '+504 8888-4444';
 const ITEMS = [{ name: 'Pepperoni', qty: 1, extras: [] }, { name: 'Hawaiana', qty: 1, extras: [] }];
 const foodL = (items) => computeServerTotal(items, RID, TABLES).total;
@@ -36,7 +36,7 @@ let seq = 0;
 async function placeOrder(w, uid, { at = T0, guestPhone = null } = {}) {
   const total = foodL(ITEMS);
   const dqo = await OW.withOffer({ db: w.db, rid: RID, items: ITEMS, tables: TABLES, baseTotalL: total, dq: { ctx: null, uid: null }, reward: null, app: true, nowMs: at, log: quiet, audience: { member: async () => uid, key: () => KEY } });
-  const q = issueQuote({ items: ITEMS, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud ? dqo.aud_uid : null, nowMs: at, ...(dqo.aud ? { aud: dqo.aud } : {}) });
+  const q = issueQuote({ key: require('./_quote-test-key').current(),  items: ITEMS, reward: null, rid: RID, tables: TABLES, deliveryContext: dqo.ctx, offer: OW.offerOf(dqo), customerId: dqo.aud ? dqo.aud_uid : null, nowMs: at, ...(dqo.aud ? { aud: dqo.aud } : {}) });
   const dq = await OW.withOffer({ db: w.db, rid: RID, items: ITEMS, tables: TABLES, baseTotalL: total, dq: null, reward: null, app: true, nowMs: at + 1000, placement: true, log: quiet, placementAud: OW.placementAudOf(q.quote_token, SEC, at + 1000), placingUid: uid });
   assert.ok(!dq || !dq.refusal, `premise: placed (${JSON.stringify(dq)})`);
   const orderId = `ord${++seq}`;

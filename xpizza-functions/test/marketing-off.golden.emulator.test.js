@@ -14,7 +14,7 @@ const fsys = require('fs');
 const express = require('express');
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-xpizza';
 process.env.MAKE_SECRET = process.env.MAKE_SECRET || 'mkt-off-secret';
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'mkt-off-quote-secret';
+require('./_quote-test-key').install('mkt-off-quote');
 process.env.OTP_SALT = process.env.OTP_SALT || 'c'.repeat(40);
 const stub = (rel, exportsOf) => { const p = require.resolve(rel); const real = require(rel); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
 const CHARGED = [];
@@ -124,7 +124,7 @@ const writeCfg = async (on) => { const cur = (await rtdb.ref('platform_config/ma
     await clean(); CHARGED.length = 0;
     const q = await quote(rid, s.items);
     assert.ok(q.json && q.json.ok, `${name}: quote`);
-    const v = verifyQuoteToken(q.json.quote_token, process.env.QUOTE_TOKEN_SECRET, Date.now());
+    const v = verifyQuoteToken(q.json.quote_token, require('./_quote-test-key').key(), Date.now());
     assert.ok(v.ok, `${name}: the token verifies`);
     const b = bodyOf(rid, method, s, n, { quote_token: q.json.quote_token, expected_net_cents: q.json.net_total_cents });
     await clean();

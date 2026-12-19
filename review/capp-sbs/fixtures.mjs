@@ -80,7 +80,7 @@ const json = (body, status = 200, headers = []) => ({ status, body, type: 'appli
 // from L 45; free delivery OFF by policy, addendum A), read the order path's own way (delivery-wire loadPricing — s7a2 alignment, advisor
 // 11-17); each identity's hub + radius = the directory row's hub / coverage_km. Only the I/O is stubbed: the config read, the identity read, and
 // the ID-token check (the harness's member token → u_ana, anything else a guest — as getAuth refuses a foreign token). The signed-quote
-// fields come from the REAL issuer (quote-issue.js issueQuote, as the handler calls it): with no QUOTE_TOKEN_SECRET in the harness it
+// fields come from the REAL issuer (quote-issue.js issueQuote, as the handler calls it): the harness hands it no key, so it
 // takes its own fallback — net_total_cents, quote_token null (omitted, as the handler spreads only a truthy token). Not the rate
 // limit, extras gate or redemption path.
 const FN = path.join(ROOT, 'xpizza-functions'), freq = createRequire(path.join(FN, 'index.js'));
@@ -117,7 +117,6 @@ async function quoteOrder(req) {
       getAuth: () => ({ verifyIdToken: async (t) => { if (t !== MEMBER_TOKEN) throw new Error('foreign token'); return { uid: 'u_ana', customer: true }; } }),
       attributionUid: (dec, deleted) => (deleted ? null : dec.uid) });
   if (dq.refuse) return json(dq.refuse, dq.httpStatus || 200);
-  if (process.env.QUOTE_TOKEN_SECRET) throw new Error('the harness runs the issuer\'s unsigned fallback — unset QUOTE_TOKEN_SECRET');
   const issued = issueQuote({ items: body.items, reward: null, rid, tables: prov.tables, deliveryContext: dq.ctx, customerId: dq.uid, nowMs: Date.now() });
   return json({ ok: true, total_cents: bd.total_cents, subtotal_cents: bd.subtotal_cents, tax_cents: bd.tax_cents,
     ...(issued.ok ? { net_total_cents: issued.net_total_cents } : {}), ...(issued.ok && issued.quote_token ? { quote_token: issued.quote_token } : {}), ...DW.quoteFields(dq.ctx) });

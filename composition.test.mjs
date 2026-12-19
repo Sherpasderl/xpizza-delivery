@@ -32,13 +32,10 @@ const { CARTS } = require('./parity-carts.fixture');
 const { createConfirmQuote } = require(new URL('./xpizza-orders/form-confirm-quote.js', import.meta.url).pathname);
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const SECRET = 'composition-1c';
+const QTK = require('./test/_quote-test-key');
+const SECRET = QTK.testKey('composition-1c');
 const T = (rid) => (B5T(rid));
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SECRET;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const withSecret = (fn) => QTK.withKey(SECRET, fn);
 
 /* A cart priced DEARER than it was quoted, by editing the tables the server prices against. This is
    how the catalog moving under a confirmed quote is modelled without a browser: same cart, same token,
@@ -70,7 +67,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   const SIG = 'cart-sig-1';
 
   // The token the real issuer produces, for the cart as quoted.
-  const issued = withSecret(() => issueQuote({ items, reward: null, redemptionRef: null, rid, tables, nowMs: Date.now() }));
+  const issued = withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward: null, redemptionRef: null, rid, tables, nowMs: Date.now() }));
   assert.ok(issued.ok && issued.quote_token, `${rid}: premise — the real issuer produced a token`);
 
   const freshStore = () => { const s = createConfirmQuote({}); s.store(issued, SIG); return s; };

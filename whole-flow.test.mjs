@@ -65,7 +65,7 @@ function resolveReward(redeem, items, rid) {
 
 const { ok, count } = counter();
 const CHARGE_RE = /createOrder|chargeOnlineOrder/;
-const T9_SECRET = 'whole-flow-1c-secret';
+const T9_SECRET = require('./test/_quote-test-key').testKey('whole-flow-1c');
 /* 🔴 THE REWARD'S PRICE, AS A RULE THIS SUITE OWNS. The reward quote and the charge both apply the
    SAME rule — cart price minus a fixed discount — but at different moments, over whatever menu is in
    force then. That is what keeps the oracle independent: the two numbers are not copied from one

@@ -23,15 +23,12 @@ const { CARTS } = require('./parity-carts.fixture');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const QUIET = { log() {}, warn() {}, error() {} };
-const SEC = 'test-flow-secret';
+const QTK = require('./test/_quote-test-key');
+const SEC = QTK.testKey('hosted-flow');
 // a copy of priced tables keeps the pair the original states (a spread copies prices only)
 const samePair = (from, copy) => require('./menu-pricing').withPair(copy, require('./menu-pricing').pairOfTables(from));
 const T = (rid) => require('./test/_code-tables').seedPair({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });   // B5: tables state their pair (the code seed's)
-const withSecret = (fn) => {
-  const prev = process.env.QUOTE_TOKEN_SECRET;
-  process.env.QUOTE_TOKEN_SECRET = SEC;
-  try { return fn(); } finally { if (prev === undefined) delete process.env.QUOTE_TOKEN_SECRET; else process.env.QUOTE_TOKEN_SECRET = prev; }
-};
+const withSecret = (fn) => QTK.withKey(SEC, fn);
 
 // A recording rig. Every effect the decision can have is a spy; the gate records whether it ran AT ALL,
 // which is the fact the structural test cannot reach.
@@ -55,7 +52,7 @@ function rig({ acq, gate, totalCents }) {
 (async () => {
   const rid = 'x_pizza', tables = T(rid), items = CARTS[rid][0];
   const net = computeServerNet({ items, rid, tables }).net_total_cents;
-  const token = withSecret(() => issueQuote({ items, reward: null, redemptionRef: null, rid, tables, nowMs: 1_000_000 }).quote_token);
+  const token = withSecret(() => issueQuote({ key: require('./test/_quote-test-key').current(),  items, reward: null, redemptionRef: null, rid, tables, nowMs: 1_000_000 }).quote_token);
   const goodGate = { token, submittedCart: items, reward: null, rid, tables, enforce: false };
 
   // ── 1. A RESUME IS NEVER RE-GATED ───────────────────────────────────────────────────────────────

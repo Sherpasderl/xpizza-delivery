@@ -5,8 +5,8 @@
 // reserveRedemption). Canonical ids are DISTINCT from the legacy keys for BOTH restaurants — la_musa's slugs equal
 // its canonical ids in production, which would let a canonical test silently exercise legacy behaviour.
 const assert = require('assert');
-process.env.QUOTE_TOKEN_SECRET = process.env.QUOTE_TOKEN_SECRET || 'd4b-bindings-secret';
-const SECRET = process.env.QUOTE_TOKEN_SECRET;
+require('../test/_quote-test-key').install('d4b-bindings');
+const SECRET = require('../test/_quote-test-key').key();
 const F = require('../test/d4b-legacy-fixtures');
 const GOLDEN = require('./d4b-legacy-hashes.golden.json');
 const CALLSEQ = require('./d4b-callseq.golden.json');
@@ -198,7 +198,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
       const norm = normalizeCartForFingerprint(carts.plain, rid, KM(rid)), map = CB.identityMap(ctx);
       const dishCid = map.dish.get(norm[0].id), extraCid = map.extra.get(norm[0].extras[0].id);
       const tok = canonicalToken({ rid, cart_fingerprint: CB.canonicalCartDigest(carts.plain, null, rid, ctx, KM(rid)).fp, net_total_cents: 10000000, fp_format: 'canonical' });
-      const legacyTok = issueQuote({ items: carts.plain, reward: null, rid, tables, nowMs: NOW }).quote_token;
+      const legacyTok = issueQuote({ key: require('../test/_quote-test-key').current(),  items: carts.plain, reward: null, rid, tables, nowMs: NOW }).quote_token;
       const gate = (t, cart) => gateConfirmedNet({ token: t, submittedCart: cart, reward: null, rid, tables, secret: SECRET, enforce: true, nowMs: NOW + 1 }).reason;
       const withDish = (v) => carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: v } : l));
       const withExtra = (v) => carts.plain.map((l, i) => (i === 0 ? { ...l, extras: l.extras.map((e, j) => (j === 0 ? { ...e, extra_id: v } : e)) } : l));
@@ -220,7 +220,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   // ── 3. LEGACY SHADOW IDS + the writer × reader matrix ──────────────────────────────────────────────────
   for (const rid of F.RIDS) {
     const tables = await tablesWithContext(rid), carts = F.cartsFor(rid);
-    const q = issueQuote({ items: carts.plain, reward: null, rid, tables, nowMs: NOW });           // a D4-b (legacy) artifact
+    const q = issueQuote({ key: require('../test/_quote-test-key').current(),  items: carts.plain, reward: null, rid, tables, nowMs: NOW });           // a D4-b (legacy) artifact
     const shadow = carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: 'CID-DISAGREES' } : l));
     const g = gateConfirmedNet({ token: q.quote_token, submittedCart: shadow, reward: null, rid, tables, secret: SECRET, enforce: true, nowMs: NOW + 1 });
     assert.strictEqual(g.reason, 'confirmed', `${rid}: in the LEGACY branch a disagreeing dish_id is NOT a refusal (today)`);
@@ -241,7 +241,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
       assert.deepStrictEqual(classifyExistingOrder({ restaurant_id: rid, payment_method: 'cash', status: 'new', payment_fingerprint: 'x', fp_format: bad }, { paymentMethod: 'cash', restaurantMatches: true }, 'x', {}), { action: '409', reason: 'binding_format_invalid' });
     }
     // a tag on the REQUEST is ignored: the cart lines and the body carry it, the signed payload does not
-    const q = issueQuote({ items: carts.plain, reward: null, rid, tables, nowMs: NOW });
+    const q = issueQuote({ key: require('../test/_quote-test-key').current(),  items: carts.plain, reward: null, rid, tables, nowMs: NOW });
     const tagged = carts.plain.map((l) => ({ ...l, fp_format: 'canonical' }));
     const g = gateConfirmedNet({ token: q.quote_token, submittedCart: tagged, reward: null, rid, tables, secret: SECRET, enforce: true, nowMs: NOW + 1, fp_format: 'canonical' });
     assert.strictEqual(g.reason, 'confirmed', 'request-supplied tags are ignored — the payload is the authority');

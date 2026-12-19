@@ -18,6 +18,8 @@
 const crypto = require('node:crypto');
 /* The brand's authoritative pricing key — imported, never reimplemented. See normalizeCartForFingerprint. */
 const { itemPricingKey, extraPricingKey } = require('./menu-pricing');
+/* The key rule — imported, never restated (quote-key.js is its one statement; tools/quote-key-wiring.guard.test.js pins this import). */
+const { usableKey } = require('./quote-key');
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 
@@ -169,12 +171,15 @@ function cartFingerprint(normItems, reward, opts) {
  * (key order, number formatting) can never verify against a signature computed over a different
  * encoding of "the same" object. */
 function signQuoteToken(payload, secret) {
+  /* 🔴 THE SIGNER'S BACKSTOP (PLAN-quote-token-secret r3 §2.2): nothing is signed under a key that is not usable — before
+     any HMAC. The issuer never reaches this with one (it issues no token instead); this is what holds if a caller ever does. */
+  if (usableKey(secret) === null) throw new Error('quote_key_unusable');
   const body = Buffer.from(JSON.stringify(payload));
   const sig = crypto.createHmac('sha256', secret).update(body).digest();
   return `${b64u(body)}.${b64u(sig)}`;
 }
 
-/* VERIFY — { ok, reason, payload }, reason ∈ {ok, bad_format, bad_signature, expired, bad_clock}.
+/* VERIFY — { ok, reason, payload }, reason ∈ {ok, key_unavailable, bad_format, bad_signature, expired, bad_clock}.
  *
  * ⚠️ `bad_clock` EXTENDS the reason enum the plan specified, deliberately and additively. The
  * alternative was reporting a broken clock as `expired`, which would tell a caller something false
@@ -191,6 +196,11 @@ function signQuoteToken(payload, secret) {
  * refusal rather than an exception — a verifier that throws is a denial of service on the charge path.
  */
 function verifyQuoteToken(token, secret, nowMs) {
+  /* 🔴 THE VERIFIER'S BACKSTOP, FIRST — before parsing and before any HMAC (PLAN-quote-token-secret r3 §2.3). With no usable
+     key there is nothing to verify AGAINST: under the old falsy test an empty key computed a real HMAC, and a token signed
+     with the empty key (which anyone can produce) verified. `key_unavailable` is not an opinion about the token; callers
+     treat it as a refusal (token-gate.js) or as «no evidence» (marketing/offer-wire.js). Everything below is unchanged. */
+  if (usableKey(secret) === null) return { ok: false, reason: 'key_unavailable', payload: null };
   const bad = (reason) => ({ ok: false, reason, payload: null });
   try {
     if (typeof token !== 'string' || !token) return bad('bad_format');

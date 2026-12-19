@@ -70,7 +70,7 @@ function waivedCtx(ctx, offer) {
    carried aud (quote-token expired_aud); 'bad' = a valid token whose aud is not a well-formed block; 'none' = anything else (no token /
    malformed / forged / aud-less) ⇒ kind none, today's paths. */
 function placementAudOf(token, secret, nowMs) {
-  if (typeof token !== 'string' || !token || typeof secret !== 'string' || !secret) return { state: 'none' };
+  if (typeof token !== 'string' || !token) return { state: 'none' };   // no usable key ⇒ the verifier answers key_unavailable ⇒ 'none' below (never 'valid': PLAN-quote-token-secret r3 §2.4)
   const v = require('../quote-token').verifyQuoteToken(token, secret, nowMs);
   if (v.ok) {
     if (!('aud' in v.payload)) return { state: 'none' };
