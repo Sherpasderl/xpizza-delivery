@@ -117,7 +117,10 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → b57ded86d: the LATE-SAND cell walks grouped rules (Codex #893 P2, test-only), a capp commit after the pin.
 // CAPP_TIP → 9585bd176: LATE-SAND keeps the exact declarations + compound selectors (Codex #894, test-only), a capp commit after the pin.
 // asm21 (2e): CAPP_TIP kept; capp late-sand's 9585bd176 pin recorded as history (asm20 step 9 union precedent).
-const CAPP_TIP = 'd3ec1bc3c1b5ae839d252eb3aedc7b37cd7bfbd2';
+// asm21 RE-PIN (2e, advisor 12-19; capp lane reviews at wake): CAPP_TIP → 752e611c4, the newest capp commit the guard names (capp cancel+cash
+// H14, on main's d3ec1bc3c; the capp lane's own pin on 430c5afa7). BASE stays 1402a9a81: the advisor's «BASE → 66e8dc99b» cannot hold, since
+// no capp head descends from 66e8dc99b (BASE ⊑ CAPP_TIP fails); 1402a9a81 is the cut point the H14 head's own green guard used.
+const CAPP_TIP = '752e611c4a08493d820650f5cb6bfb0f64ed1a02';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk
 // only while that set is unchanged, and only while it is in HEAD's history (a step that left the tree is a stale entry). None touches a live
@@ -382,6 +385,12 @@ test('the intake key: one builder in the app, no literal; each real-handler suit
 // reviewed, and an entry that no longer hits is stale and fails. The guard file's own pin conflicts are listed too, never exempt
 // (advisor 11-23 Q1: a hand-resolved guard is the weakest point). Git's CLEAN merges never hit, so they need no entry.
 const MERGE_ALLOW = {
+  'dab3bc5d48a900687fb162772d130275a81dd345 customer-app/capp-guards.test.mjs': 'asm21 merge H8 (2e): capp B5-RO 55ba90f34 pin conflict; ours kept, the head pin + history recorded as comments (asm20 step 9 union precedent)',
+  'f0983945cd0e2dc7b9cf9a3548d3539c39bb4768 customer-app/capp-guards.test.mjs': 'asm21 merge H14 (2e): capp cancel+cash 430c5afa7 pin conflict; ours kept, the head pin 752e611c4 recorded as history; CAPP_TIP re-pointed to it at the tip',
+  'f0983945cd0e2dc7b9cf9a3548d3539c39bb4768 customer-app/capp-order.test.mjs': 'asm21 merge H14 (2e): RC-base cells, the fit360 title glue (renamed titleGlued, the real capp-text noOrphan) composed with the cancel slice refund glue, cash refund-row cut and collected empty-row cut (unchanged); both intended changes mapped onto the base before the byte compare',
+  '3fc1d0a504c884bc65562672dce9819435292651 customer-app/capp-guards.test.mjs': 'asm21 merge H11 (2e): capp weekend 99c5ab732 pin conflict; ours kept, the head pin + history recorded as comments (asm20 step 9 union precedent)',
+  'f5dad2ce40b3be3648a4b58b60d0aa10c09f20c2 customer-app/capp-guards.test.mjs': 'asm21 merge H12 (2e): capp dot 5876d9097 pin conflict; ours kept, the head pin + history recorded as comments (asm20 step 9 union precedent)',
+  '6da8f447f0b275f3341deeb7ddf5b269c4969eb8 customer-app/capp-guards.test.mjs': 'asm21 merge H13 (2e): capp late-sand 94481164a pin conflict; ours kept, the head pin + history recorded as comments (asm20 step 9 union precedent)',
   'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-order.js': 'asm20 step 9 (2e): arrival ${lateLine} + fit360 noOrphan(esc(title)) kept together on the tracker-sheet template; capp lane confirms the combined hunk',
   'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-arrival.test.mjs': 'asm20 step 9 (2e, capp lane fix): AW_BASE → fit360 product 6a3999356, so AW-OFF-1 compares against base + the approved title glue',
   'c98b5ca72c2990f21e55bd5f2683851b3367c20c customer-app/capp-guards.test.mjs': 'asm20 step 9 (2e): CAPP_TIP pin conflict, arrival 224f194e3 kept, fit360 6a3999356 recorded as history (asm18/asm19 union precedent)',
