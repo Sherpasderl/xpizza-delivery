@@ -255,6 +255,9 @@
     // whole UI (frame 14's note, mark, Subtotal, CTA and + gates), for Set AND function hosts alike, until the host signals a newer
     // AUTHORITATIVE availability update (ui.availabilityUpdated()) or the customer removes that dish's lines
     const refused = new Set();
+    // weekend_only (advisor 12-14): the server's refusal marks its dish's lines FOR THE TIME IT JUDGED (time + slot) — { keys: Set, name, at }.
+    // Codex #874 P2: it ENDS (null) when its lines leave the cart or the time / slot changes; a hidden-but-kept mark never comes back
+    let wkMark = null;
     const hostSoldOf = (key) => { try { return typeof unavailable === 'function' ? !!unavailable(key) : unavailable.has(key); } catch (_) { return false; } };
     const soldOf = (key) => refused.has(key) || hostSoldOf(key);
     const now = opts.now || (() => new Date());
@@ -341,6 +344,7 @@
       if (!m.ok) { if (m.tooLong) { S.refusal = FULL_CART; showRefusal(); } return false; }
       S.refusal = null;
       if (refused.size) { const inCart = new Set(cart.lines().map((l) => l.key)); for (const k of [...refused]) if (!inCart.has(k)) refused.delete(k); }   // removed ⇒ the refusal clears
+      if (wkMark && !cart.lines().some((l) => wkMark.keys.has(l.key))) wkMark = null;   // Codex #874 P2: its lines left ⇒ it ends (a re-add starts clean)
       notifyCart(); offersCartChanged();
       return true;
     }
@@ -1117,12 +1121,16 @@
     // ── gates (capp-checkout missingStep, G0 first) ──
     const poKeys = new Set(); for (const s of sections) if (s.pickupOnly) for (const it of s.items) { poKeys.add(it.id); if (it.group) for (const c of it.group.choices) poKeys.add(c.id); }
     const poLines = () => cart.lines().filter((l) => poKeys.has(l.key));
+    // weekend_only (the mark: beside `refused`): a new time clears it, so the next send lets the server decide the new day (the phone
+    // never guesses the day); a read on a different time ENDS it (Codex #874 P2), never just hides it
+    const wkAt = () => (S.flow ? JSON.stringify([S.flow.time || 'asap', Number.isFinite(S.flow.slot) ? S.flow.slot : null]) : null);
+    const wkLines = () => { if (wkMark && wkMark.at !== wkAt()) wkMark = null; return wkMark ? cart.lines().filter((l) => wkMark.keys.has(l.key)) : []; };
     const sectionOfKey = (k) => sections.find((s) => s.items.some((it) => it.id === k || (it.group && it.group.choices.some((c) => c.id === k))));
     // r3.3-F2: a cart line whose dish (or its choice's launcher) is known unavailable NOW blocks placement — cash and card alike (no
     // new copy: the line carries the drawn «Agotado» mark; the CTA stays as labelled, disabled)
     const soldLines = (has = soldOf) => cart.lines().filter((l) => isSoldBy(find(l.key), has));
     const soldBlock = () => soldLines().length > 0;
-    const gateCtx = () => ({ open: isOpen(), closedRefused: S.closedRefused, ...(sched() ? { anySlot: hasSlotLock() || anySlotNow() } : {}), pickupOnlyCount: poLines().length, outZone: S.outZone, member: member(), unavailableLines: soldLines().length,
+    const gateCtx = () => ({ open: isOpen(), closedRefused: S.closedRefused, ...(sched() ? { anySlot: hasSlotLock() || anySlotNow() } : {}), weekendOnlyCount: wkLines().length, pickupOnlyCount: poLines().length, outZone: S.outZone, member: member(), unavailableLines: soldLines().length,
       ...(cardOnlyGuest() ? { guestEmail: true, emailRefused: S.emailRefused === true } : {}) });
     const need = () => C.missingStep(S.flow, gateCtx());
     function ctaLabel(T) {
@@ -1399,7 +1407,7 @@
       const detailsRow = m && !S.editDetails && (f.details || '').trim().length >= 3 ? `<div class="urow">${IC.home}<span class="t"><b>${esc(f.details)}</b><span>Detalles adicionales</span></span><button class="act" data-act="editdetails"${fxOff}>Cambiar</button></div>` : '';
       const entrega = `<section class="fsec" aria-label="Entrega"><h2>Entrega</h2>
     <div class="seg" role="group" aria-label="Tipo de pedido"><button aria-pressed="${del}" data-act="type" data-val="delivery"${fxOff}>Delivery</button><button aria-pressed="${!del}" data-act="type" data-val="pickup"${fxOff}>Pickup</button></div>
-    ${del && po.length ? `<div class="gate"><b>«${esc(poNames)}» es solo para Pickup</b><div class="row2"><button class="btn2" data-act="rm-po">Quitar del pedido</button><button class="btn2 dark" data-act="type" data-val="pickup">Cambiar a Pickup</button></div></div>` : ''}
+    ${wkLines().length ? `<div class="gate"><b>${esc(wkMark.name)} solo se vende viernes, sábado y domingo.</b><div class="row2"><button class="btn2" data-act="rm-wk">Quitar del pedido</button>${sched() ? '<button class="btn2 dark" data-act="wk-slot">Elegir otro horario</button>' : ''}</div></div>` : ''}${del && po.length ? `<div class="gate"><b>«${esc(poNames)}» es solo para Pickup</b><div class="row2"><button class="btn2" data-act="rm-po">Quitar del pedido</button><button class="btn2 dark" data-act="type" data-val="pickup">Cambiar a Pickup</button></div></div>` : ''}
     ${timeCards}
     ${del ? `${mapBlock}<div class="urows">${addrRow}${detailsRow}</div>${detailsRow ? '' : detailsFld}` : `<div class="urows"><div class="urow">${IC.store}<span class="t"><b>${storeLine()}</b><span>${esc(cfg.addr || '')}</span></span></div></div><div class="note">Te avisamos por WhatsApp cuando esté listo.</div>`}${del ? pwNote() : ''}</section>`;
       // Tus datos — TODO(fiscal flag): «factura / » + the RTN fields render ONLY behind a server flag; no such config key exists yet
@@ -1834,6 +1842,14 @@
         for (const d of menu.dishes) if (namesDish(d, out.item_key)) poKeys.add(d.key);
         backTo('checkout'); return true;
       }
+      if (out.kind === 'weekend_only') {   // the approved gate mirror; a refusal naming no line of this cart ⇒ the generic sheet (never a repair that removes nothing)
+        const keys = new Set(); for (const d of menu.dishes) if (namesDish(d, out.item)) keys.add(d.key);
+        const hit = cart.lines().find((l) => keys.has(l.key));
+        if (!hit) { wkMark = null; backTo('checkout'); showErr(ERR.generic()); return true; }
+        const d = hit && menu.dish(hit.key);
+        wkMark = { keys, name: (d && d.name) || out.item, at: wkAt() };
+        backTo('checkout'); return true;
+      }
       return false;
     }
     // B2: «Quitar extra y seguir» — ONLY the denied extras leave their lines; the quote is asked again and the note shows the NEW total
@@ -2124,6 +2140,9 @@
       const f = S.flow, a = t.dataset.act, v = t.dataset.val;
       if (hasSlotLock() && (a === 'type' || a === 'editwho' || a === 'more' || a === 'editdetails' || a === 'tender' || a === 'pin' || a === 'cc')) return true;   // frame 10b: fixed (cash-chips lock)
       if (a === 'type') { if (frozenNow()) return true; tipCancel(); S.mode = v === 'pickup' ? 'pickup' : 'delivery'; C.setMode(f, S.mode); notifyCart(); if (S.mode === 'delivery' && !finitePin(f.pin) && S.geo === null) requestGeo(); render(); return true; }
+      // the gate's «Elegir otro horario»: S4 N1's err-slot steps, from the checkout itself (no sheet is open) — frame G when nothing can be scheduled
+      if (a === 'wk-slot' && sched() && S.flow) { if (!canSchedule()) { scheduleGate(); return true; } applyHeldSched(); S.flow.time = 'schedule'; S.flow.slot = null; render(); return true; }
+      if (a === 'rm-wk') { for (const l of wkLines()) mutate(() => cart.setQty(l.key, 0)); wkMark = null; if (!cart.count()) toStore(); else render(); return true; }
       if (a === 'rm-po') { for (const l of poLines()) mutate(() => cart.setQty(l.key, 0)); if (!cart.count()) toStore(); else render(); return true; }
       if (a === 'editwho') { f.editWho = true; render(); return true; }
       if (sched() && (a === 'time' || a === 'slotday' || a === 'slot')) {

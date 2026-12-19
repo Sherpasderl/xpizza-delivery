@@ -1175,6 +1175,68 @@ test('S3 refusals: menu_changed / extra_not_allowed / pickup_only_item map to th
   assert.equal((await place({ status: 400, json: RL.resolutionRefusal({ code: 'invalid_line', at: 'items', index: 0 }).body })).kind, 'error', 'order: invalid_line stays the generic error (a client bug, never retried)');
 });
 
+// ── weekend_only (advisor 12-14, approved mirror of pickup_only): the server's 400 weekend_only (both order handlers; body from the REAL
+// gate + index.js's literal, test/weekend-refusal.mjs, PROVISIONAL until B12b FINAL) is an ITEM refusal: definitive, pre-mutation ⇒ its own
+// outcome { kind:'weekend_only', item } and the placement RELEASED, on the cash AND the hosted card send. Today it fell to the generic error.
+const { weekendRefusal, weekendLiterals } = await import('./test/weekend-refusal.mjs');
+test('WK-API-1 a 400 weekend_only maps to { kind: weekend_only, item } on the cash and the card order, the placement released', async () => {
+  const WK = weekendRefusal('Margherita NY');
+  assert.deepEqual([WK.status, WK.json.error, WK.json.item], [400, 'weekend_only', 'Margherita NY'], 'premise: the real gate and the handlers\' literal');
+  for (const pay of ['cash', 'online']) {
+    const ep = pay === 'cash' ? 'createOrder' : 'chargeOnlineOrder';
+    const s = rig({ script: { [ep]: [WK] } });
+    const o = await s.api.place(placeArgs(pay));
+    assert.deepEqual([o.kind, o.item], ['weekend_only', 'Margherita NY'], `🔴 ${pay}: weekend_only is its own outcome, naming the dish (WK-API-KIND)`);
+    assert.ok(typeof o.order_id === 'string' && !o.unsettled, `🔴 ${pay}: the placement is released (resolvePlace 'released', settled), as every item refusal (WK-API-REL) ${JSON.stringify(o)}`);
+    assert.equal(s.srv.of(ep).length, 1, `${pay}: sent once, never retried`);
+  }
+  // a weekend_only that is not a 400, or names no dish, is not this outcome (never a repair that names nothing)
+  const odd = await rig({ script: { createOrder: [{ status: 400, json: { ok: false, error: 'weekend_only' } }] } }).api.place(placeArgs('cash'));
+  assert.deepEqual([odd.kind, odd.item], ['weekend_only', null], 'no item ⇒ the outcome still, item null (the UI shows the generic sheet)');
+});
+// Codex #874 P1 (advisor fold): chargeOnlineOrder re-checks the weekend on an EXISTING attempt (index.js:1886 runs after the classifier:
+// in_progress / reuse / paid reach it), so on the HOSTED card send a weekend_only proves only that THIS request stopped. It releases ONLY
+// when it answers the FIRST-EVER dispatch of that id (no attempt can exist under an id never sent) — the 426 rule iii shape; any resend is
+// HELD (no release, no new id) and the hosted resolver decides (resolveExisting: the status poll, else the recovery sheet). Cash unchanged
+// (createOrder answers an existing id before its weekend check, nothing written before it)
+test('WK-HOSTED-FIRST (Codex #874 P1) the first-ever dispatch of an id ⇒ weekend_only released: the gate repairs the cart, no poll', async () => {
+  const WK = weekendRefusal('Margherita NY');
+  const s = rig({ script: { chargeOnlineOrder: [WK] } });
+  const o = await s.api.place(placeArgs('online'));
+  assert.equal(o.kind, 'weekend_only', '🔴 the outcome (WK-HOSTED-FIRST)');
+  assert.equal(placeRec(s.storage), null, '🔴 released: no attempt can exist under an id never sent before (WK-HOSTED-FIRST)');
+  assert.equal(s.srv.of('paymentStatus').length, 0, 'nothing to resolve');
+});
+test('WK-HOSTED-RESEND (Codex #874 P1) 202 in_progress → resend → 400 weekend_only ⇒ HELD: same id, never released, never re-minted; the resolver decides', async () => {
+  const WK = weekendRefusal('Margherita NY');
+  const IP = { status: 202, json: { ok: true, status: 'in_progress' } };
+  // (a) Codex's repro: the in-loop resend of an admitted-in-progress attempt
+  const a = rig({ script: { chargeOnlineOrder: [IP, WK] } });
+  const oa = await a.api.place(placeArgs('online'));
+  const ids = a.srv.of('chargeOnlineOrder').map((c) => c.body.order_id);
+  assert.deepEqual([ids.length, new Set(ids).size], [2, 1], 'premise: the SAME identity re-sent after 202');
+  assert.notEqual(oa.kind, 'weekend_only', `🔴 the resend's refusal is not the repair gate (WK-HOSTED-RESEND) ${JSON.stringify(oa)}`);
+  assert.ok(placeRec(a.storage) && placeRec(a.storage).order_id === ids[0], '🔴 HELD: the attempt\'s identity kept, never released (WK-HOSTED-RESEND)');
+  // (b) a later place() over an issued checkout (the customer came back): polled, held, the same id
+  const b = rig({ script: { chargeOnlineOrder: [CHECKOUT, WK], paymentStatus: [PS('pending')] } });
+  const first = await b.api.place(placeArgs('online')); assert.equal(first.kind, 'redirect', 'premise: a checkout was issued');
+  const ob = await b.api.place(placeArgs('online'));
+  const idsB = b.srv.of('chargeOnlineOrder').map((c) => c.body.order_id);
+  assert.equal(new Set(idsB).size, 1, '🔴 never a new id (WK-HOSTED-RESEND)');
+  assert.notEqual(ob.kind, 'weekend_only', `🔴 a possibly-live payment is never answered with the repair gate (WK-HOSTED-RESEND) ${JSON.stringify(ob)}`);
+  assert.equal(b.srv.of('paymentStatus').length, 1, '🔴 the hosted resolver reads the attempt (WK-HOSTED-RESEND)');
+  assert.ok(placeRec(b.storage) && placeRec(b.storage).order_id === first.order_id, '🔴 HELD: kept (WK-HOSTED-RESEND)');
+  // cash is unchanged: a resend's weekend_only still releases (createOrder answers an existing id first)
+  const c = rig({ script: { createOrder: [{ status: 503, json: { error: 'unavailable' } }, WK] } });
+  await c.api.place(placeArgs('cash')); const oc = await c.api.place(placeArgs('cash'));
+  assert.equal(oc.kind, 'weekend_only', 'cash: the outcome, released');
+});
+test('WK-API-PIN (PROVISIONAL, re-pin at B12b FINAL) both order handlers answer weekend_only with ONE literal shape', () => {
+  const lits = weekendLiterals();
+  assert.equal(lits.length, 2, `createOrder + chargeOnlineOrder (${JSON.stringify(lits)})`);
+  assert.ok(lits.every((l) => l.status === 400), 'status 400 at both sites');
+});
+
 // ── PLAN-capp-marketing-offers r0 Q4 (advisor 11-14): 5f's 409 offer_changed, all three forms, from 5f's REAL refusals
 // (fixtures/offer-changed/gen-offer-changed.mjs at feat/marketing-price-5f) — typed on the outcome, routed on the EXISTING generic
 // error path (no visible change until the sheet is approved): no sheet, no resend, the gate's net kept as the server's number, the

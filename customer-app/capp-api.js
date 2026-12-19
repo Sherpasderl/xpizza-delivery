@@ -564,7 +564,7 @@
     const deniedLines = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x.item === 'string' && typeof x.extra === 'string').map((x) => ({ item: x.item, extra: x.extra })) : []);
     // Codex S3 r1 P1-1 (advisor): an item refusal is definitive and pre-mutation (nothing created, no checkout issued, no SDK claim),
     // and its recovery CHANGES the cart — so the placement is RELEASED (the cart unfrozen at the next reconcile), never left frozen
-    const ITEM_REFUSALS = new Set(['menu_changed', 'extra_not_allowed', 'pickup_only']);
+    const ITEM_REFUSALS = new Set(['menu_changed', 'extra_not_allowed', 'pickup_only', 'weekend_only']);
     function itemRefusal(status, j) {
       if (!j || typeof j !== 'object') return null;
       if (j.error === 'menu_changed' && (status === 409 || status === 200)) return { kind: 'menu_changed' };
@@ -576,6 +576,9 @@
     function commonRefusal(r) {
       const j = r.json || {};
       { const ir = itemRefusal(r.status, j); if (ir && r.status === 409) return ir; }
+      // weekend_only (advisor 12-14): both order handlers' 400 before any write or reserve — an ITEM refusal (definitive, pre-mutation), the
+      // dish named by `item` (the line's name or its pricing key); `message` is never read (the app builds the sentence from its menu)
+      if (r.status === 400 && j.error === 'weekend_only') return { kind: 'weekend_only', item: typeof j.item === 'string' && j.item ? j.item : null };
       if (r.status === 426) return { kind: 'update_required' };
       if (r.status === 400 && (j.error === 'Restaurant closed' || (j.error === 'Bad Request' && j.detail === 'Cerrado — programá tu pedido'))) return { kind: 'closed' };
       if (r.status === 400 && j.error === 'Bad Request' && typeof j.detail === 'string' && j.detail.indexOf('Outside delivery zone') === 0) return { kind: 'out_of_zone' };
@@ -798,6 +801,16 @@
           const cur = readPlace();
           if (cur && cur.order_id === id && Number(cur.dispatched) === 1 && cur.admitted !== true) { const ok = resolvePlace(id, 'released'); return { kind: 'update_required', order_id: id, ...settledOf(ok) }; }
           return { ...(await resolveExisting(id)), update_required: true };               // an earlier send / admission may land: kept UNRESOLVED
+        }
+        // Codex #874 P1 (advisor fold): chargeOnlineOrder re-checks the weekend on an EXISTING attempt (index.js:1886 runs after the
+        // classifier — in_progress / reuse / paid reach it), so on the HOSTED card send weekend_only proves only that THIS request stopped.
+        // Rule iii's shape: released (below, as every item refusal) ONLY when it answers the FIRST-EVER dispatch of this id and nothing was
+        // admitted — no attempt can exist under an id never sent; any resend is HELD before the settle (kept UNRESOLVED, no new id) and
+        // the hosted resolver decides. Cash: createOrder answers an existing id before its weekend check, nothing written ⇒ released
+        // (rule iii's test, written in its own words: the 426 line above stays byte-identical and the mutant registry anchors stay unique)
+        if (method === 'online' && r.status === 400 && j && j.error === 'weekend_only') {
+          const rec = readPlace(), firstSend = !!rec && rec.order_id === id && rec.admitted !== true && Number(rec.dispatched) === 1;
+          if (!firstSend) return resolveExisting(id);
         }
         if (method === 'online' && r.status === 200) return cardIssued(id, body, j);   // settles only once the creds are stored
         if (method === 'online') settle(id);                                              // a cash answer never settles a charge

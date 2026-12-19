@@ -32,6 +32,7 @@ import { FIT16B_SCENES } from './scenes-fit16b.mjs';   // --set fit16b: the 16b 
 import { CANCEL_SCENES } from './scenes-cancel.mjs';   // --set cancel: the cancelled refund line glued + collected with no time (16b, advisor 12-14)
 import { ARRIVAL_SCENES } from './scenes-arrival.mjs';   // --set arrival: the checkout arrival window (mockup GgaCRCbiV2bBRx6VDczuGe, never checked), a bundle packaged by pack-arrival.cjs
 import { FIT360_SCENES } from './scenes-fit360.mjs';   // --set fit360: the tracker titles + the unopened Pago picker at 360 / 390 (advisor 12-14, 16b)
+import { WEEKEND_SCENES } from './scenes-weekend.mjs';   // --set weekend: the weekend_only gate + its CTA at 360 / 390 (advisor 12-14, never checked)
 import { C8A_SCENES } from './scenes-c8a.mjs';   // --set c8a: C-8 Part A «Cierra en N min» (MK-1 1b / 2e, never checked), the server clock over 5f D-9
 import { FX_SCENES } from './scenes-fx.mjs';   // --set fx: the functional re-shoot (D1/D2/D3/D6, G-A..C, rule-10 zero claims, D4 mount sheet, «wake» — advisor 11-14)   // --set s3: item S3 refusals vs MOCKUP-item-s3-refusals (a bundle WITH the sdkPay flag)   // --set tip: PLAN-capp-tip-step r6 vs MOCKUP-capp-tip-step-r2 (a bundle WITH the sdkPay flag)   // --set s2: a bundle packaged WITH the sdkPay flag (S2 method (A), advisor 11-09)
 
@@ -192,8 +193,8 @@ async function diffPair(id, a, b, tag) {
 const results = [];
 const SCENE_MS = 300000;   // the hard per-scene limit (5 min; advisor 11-22) — the slot's outer limit still kills the whole process group
 const SET = arg('--set', 'main');
-if (!['main', 's2', 'tip', 's3', 'c1', 'fx', 'owed', 'owed2', 'c3', 'launch', 'v10', 'paypend', 'c8a', 'fit16b', 'arrival', 'fit360', 'cancel'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx | owed | owed2 | c3 | launch | v10 | paypend | c8a | fit16b | arrival | fit360 | cancel`);
-const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SET === 'owed' ? OWED_SCENES : SET === 'owed2' ? OWED2_SCENES : SET === 'c3' ? C3_SCENES : SET === 'launch' ? LAUNCH_SCENES : SET === 'v10' ? V10_SCENES : SET === 'paypend' ? PAYPEND_SCENES : SET === 'c8a' ? C8A_SCENES : SET === 'fit16b' ? FIT16B_SCENES : SET === 'arrival' ? ARRIVAL_SCENES : SET === 'fit360' ? FIT360_SCENES : SET === 'cancel' ? CANCEL_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
+if (!['main', 's2', 'tip', 's3', 'c1', 'fx', 'owed', 'owed2', 'c3', 'launch', 'v10', 'paypend', 'c8a', 'fit16b', 'arrival', 'fit360', 'cancel', 'weekend'].includes(SET)) throw new Error(`--set ${SET}: main | s2 | tip | s3 | c1 | fx | owed | owed2 | c3 | launch | v10 | paypend | c8a | fit16b | arrival | fit360 | cancel | weekend`);
+const want = (SET === 's2' ? S2_SCENES : SET === 'tip' ? TIP_SCENES : SET === 's3' ? S3_SCENES : SET === 'c1' ? C1_SCENES : SET === 'fx' ? FX_SCENES : SET === 'owed' ? OWED_SCENES : SET === 'owed2' ? OWED2_SCENES : SET === 'c3' ? C3_SCENES : SET === 'launch' ? LAUNCH_SCENES : SET === 'v10' ? V10_SCENES : SET === 'paypend' ? PAYPEND_SCENES : SET === 'c8a' ? C8A_SCENES : SET === 'fit16b' ? FIT16B_SCENES : SET === 'arrival' ? ARRIVAL_SCENES : SET === 'fit360' ? FIT360_SCENES : SET === 'cancel' ? CANCEL_SCENES : SET === 'weekend' ? WEEKEND_SCENES : SCENES).filter((s) => !ONLY.length || ONLY.includes(s.name));
 const write = (f, buf) => fs.writeFileSync(path.join(OUT, 'img', f), buf);
 for (const sc of want) {
   for (const theme of sc.themes || ['light']) {

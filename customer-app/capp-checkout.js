@@ -33,6 +33,7 @@
     pickSlot: 'Elegí un horario',             // S4 (P:1814)
     noSlots: 'Sin horarios disponibles',      // S4 (P:1814)
     pickupOnly: 'Quitá los platos solo para Pickup',
+    weekendOnly: 'Quitá los platos de viernes a domingo',   // the weekend_only gate (advisor 12-14, option A: the pickup label's analogue)
     outZone: 'Fuera de la zona de delivery',
     pin: 'Ajustá el pin a tu dirección',
     details: 'Agregá Detalles adicionales',
@@ -225,7 +226,7 @@
     return c.getTime() + o[1] * 60000;
   }
 
-  // ── gates ── ctx: { open, closedRefused, pickupOnlyCount, outZone, member } → '' | the CTA copy (in order)
+  // ── gates ── ctx: { open, closedRefused, weekendOnlyCount, pickupOnlyCount, outZone, member } → '' | the CTA copy (in order)
   function missingStep(f, ctx) {
     const c = ctx || {};
     const del = f.mode === 'delivery';
@@ -233,6 +234,7 @@
     // schedulingLive) needs a slot instead (P:1814). No time choice ⇒ exactly today's gate
     if (f.time !== 'schedule' && (c.open === false || c.closedRefused === true)) return COPY.closed;
     if (f.time === 'schedule') { if (!c.anySlot) return COPY.noSlots; if (!Number.isFinite(f.slot)) return COPY.pickSlot; }
+    if ((c.weekendOnlyCount || 0) > 0) return COPY.weekendOnly;   // the server's weekend_only refusal, either mode (the day, not the mode)
     if (del && (c.pickupOnlyCount || 0) > 0) return COPY.pickupOnly;
     if (del && c.outZone === true) return COPY.outZone;
     if (del && !(f.pin && f.pin.confirmed === true && Number.isFinite(f.pin.lat) && Number.isFinite(f.pin.lng))) return COPY.pin;
