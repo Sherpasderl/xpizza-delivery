@@ -129,6 +129,7 @@ const CAPP_TIP = '752e611c4a08493d820650f5cb6bfb0f64ed1a02';
 // Lanes cut from 31f05c8a4 each carry their own BASE / CAPP_TIP: at the train their pins collide — assembly resolves them here, per
 // ASSEMBLY_STEPS, and the NEWEST lane tip wins the pin (advisor 11-18).
 const ASSEMBLY_STEPS = {
+  '1f5cb47c5763a349c558d60d5e2d5ae2f22da85b': ['customer-app/capp-api-sdk.test.mjs', 'customer-app/test/weekend-refusal.mjs'],   // asm21 slot A (2e, 12-19): weekend reader re-pinned on B5-B + B12b; SDK rig finish.js pin → commit B blob (test files only)
   'cc2635434638b60d02f5aba853c3930ae61aa676': ['customer-app/capp-api-sdk.test.mjs'],   // one-clock honest-model RIG-PIN known blob (3a, 12-09)
   '261c79c5506f1ffbbcfac196bb2f70d3773ae267': ['customer-app/capp-api-sdk.test.mjs'],   // S10 honest-model RIG-PIN known blob (3a, 12-07)
   'af646124624b863369ca6efe335709f74be8ae13': ['customer-app/capp-api-sdk.test.mjs'],   // S8b-L RIG-PIN known blob (advisor 12-05)
