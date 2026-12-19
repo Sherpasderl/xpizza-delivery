@@ -39,9 +39,9 @@ const ALLOWED = {
   'xpizza-orders/form-confirm-quote.test.mjs': 1,
   'xpizza-orders/index.html': 1,
 };
-// read by nobody as a key source: this guard, the wiring guard (whose job is to name them), and the quote-key slice's own inverse layer
-// (generated; it records the lines the slice changed)
-const SELF = new Set(['xpizza-functions/tools/quote-test-key.guard.test.js', 'xpizza-functions/tools/quote-key-wiring.guard.test.js', 'xpizza-functions/tools/quotekey-module-inverse.js']);
+// read by nobody as a key source: this guard, the wiring guard (whose job is to name them), and the generated inverse layer that records
+// the lines the slice changed (asm21: the quote key's own layer is folded into the assembly re-base, tools/asm21-module-inverse.js)
+const SELF = new Set(['xpizza-functions/tools/quote-test-key.guard.test.js', 'xpizza-functions/tools/quote-key-wiring.guard.test.js', 'xpizza-functions/tools/asm21-module-inverse.js']);
 
 function mentions(files, read) {
   const found = {};

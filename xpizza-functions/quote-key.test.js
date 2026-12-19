@@ -20,7 +20,7 @@ const QTK = require('./test/_quote-test-key');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const KEY = QTK.testKey('quote-key');
 const OTHER = QTK.testKey('quote-key-other');
-const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
+const T = (rid) => require('./test/_code-tables').seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });   // B5: tables state their pair (the code seed's)
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 // a token forged the way the RELEASED signer would have made it under `key` (any key, even an empty one)
 const forged = (payload, key) => { const body = Buffer.from(JSON.stringify(payload)); return `${b64u(body)}.${b64u(crypto.createHmac('sha256', key).update(body).digest())}`; };
@@ -134,7 +134,7 @@ const UNUSABLE = [['missing', undefined], ['null', null], ['empty', ''], ['31 by
     const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require(${JSON.stringify(require.resolve('./menu-pricing'))});
     const { CARTS } = require(${JSON.stringify(require.resolve('./parity-carts.fixture'))});
     console.warn = () => {};
-    const q = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: { restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza }, nowMs: 1 });
+    const q = issueQuote({ items: CARTS.x_pizza[0], rid: 'x_pizza', tables: require(${JSON.stringify(require.resolve('./test/_code-tables'))}).seedPair({ restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza }), nowMs: 1 });
     process.stdout.write(JSON.stringify([q.ok, q.quote_token]));`],
   { env: { ...process.env, QUOTE_TOKEN_SECRET: KEY, QUOTE_TOKEN_KEY_V1: KEY }, encoding: 'utf8' });
   assert.deepStrictEqual(JSON.parse(out), [true, null], '🔴 QK-ISSUE-ARG-ONLY: with both variables set and no key argument, no token is issued');

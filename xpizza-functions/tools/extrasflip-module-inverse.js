@@ -28,6 +28,7 @@ const HUNKS = Object.freeze([
 ]);
 const FILES = Object.freeze([...new Set(HUNKS.map((h) => h.file))]);
 function unapplyExtrasflipModule(file, src) {
+  src = require('./b5-module-inverse').peelB5(file, src);   // asm21 (5f): the hook every pin tool calls first — peels the asm21 re-base (the 5f stack's later edits to this file) and B5
   if (!FILES.includes(file)) return src;
   let out = src;
   for (const h of HUNKS) {

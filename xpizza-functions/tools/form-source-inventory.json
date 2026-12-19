@@ -406,6 +406,7 @@
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
     "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-issue.test.js",
+    "xpizza-functions/quote-key.test.js",
     "xpizza-functions/quote-order.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/dish-qty.test.js",
@@ -624,9 +625,8 @@
     "xpizza-functions/test/zones.emulator.test.js",
     "xpizza-functions/tippref-wiring.guard.test.js",
     "xpizza-functions/token-gate.test.js",
+    "xpizza-functions/tools/asm21-inverse.guard.test.js",
     "xpizza-functions/tools/audience-backfill.test.js",
-    "xpizza-functions/tools/b12-inverse.guard.test.js",
-    "xpizza-functions/tools/b12b-inverse.guard.test.js",
     "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/bake-form-bundle.test.js",
     "xpizza-functions/tools/brand-census.test.js",
@@ -637,13 +637,11 @@
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
     "xpizza-functions/tools/g6s1-inverse.guard.test.js",
-    "xpizza-functions/tools/g7a-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/quote-test-key.guard.test.js",
-    "xpizza-functions/tools/quotekey-inverse.guard.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
@@ -992,6 +990,7 @@
     "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-issue.test.js",
+    "xpizza-functions/quote-key.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/dish-qty.test.js",
     "xpizza-functions/ratings/merchant-comments.test.js",
@@ -1195,9 +1194,8 @@
     "xpizza-functions/test/zones.emulator.test.js",
     "xpizza-functions/tippref-wiring.guard.test.js",
     "xpizza-functions/token-gate.test.js",
+    "xpizza-functions/tools/asm21-inverse.guard.test.js",
     "xpizza-functions/tools/audience-backfill.test.js",
-    "xpizza-functions/tools/b12-inverse.guard.test.js",
-    "xpizza-functions/tools/b12b-inverse.guard.test.js",
     "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/bake-form-bundle.test.js",
     "xpizza-functions/tools/brand-census.test.js",
@@ -1207,12 +1205,10 @@
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
     "xpizza-functions/tools/g6s1-inverse.guard.test.js",
-    "xpizza-functions/tools/g7a-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/pricing-pair-preflight.test.js",
-    "xpizza-functions/tools/quotekey-inverse.guard.test.js",
     "xpizza-functions/tools/registry-writers.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
@@ -1647,6 +1643,7 @@
     "xpizza-functions/pselfupdate-wrapper-lint.test.js",
     "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-issue.test.js",
+    "xpizza-functions/quote-key.test.js",
     "xpizza-functions/quote-order.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/dish-qty.test.js",
@@ -1863,9 +1860,8 @@
     "xpizza-functions/test/zones.emulator.test.js",
     "xpizza-functions/tippref-wiring.guard.test.js",
     "xpizza-functions/token-gate.test.js",
+    "xpizza-functions/tools/asm21-inverse.guard.test.js",
     "xpizza-functions/tools/audience-backfill.test.js",
-    "xpizza-functions/tools/b12-inverse.guard.test.js",
-    "xpizza-functions/tools/b12b-inverse.guard.test.js",
     "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/bake-form-bundle.test.js",
     "xpizza-functions/tools/brand-census.test.js",
@@ -1876,13 +1872,11 @@
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
     "xpizza-functions/tools/g6s1-inverse.guard.test.js",
-    "xpizza-functions/tools/g7a-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/pricing-pair-preflight.test.js",
     "xpizza-functions/tools/quote-test-key.guard.test.js",
-    "xpizza-functions/tools/quotekey-inverse.guard.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -2231,6 +2225,7 @@
     "xpizza-functions/privacy-wiring.guard.test.js",
     "xpizza-functions/psweep-wiring.guard.test.js",
     "xpizza-functions/quote-issue.test.js",
+    "xpizza-functions/quote-key.test.js",
     "xpizza-functions/ratings/aggregate-producer.test.js",
     "xpizza-functions/ratings/dish-qty.test.js",
     "xpizza-functions/ratings/merchant-comments.test.js",
@@ -2437,9 +2432,8 @@
     "xpizza-functions/test/zones.emulator.test.js",
     "xpizza-functions/tippref-wiring.guard.test.js",
     "xpizza-functions/token-gate.test.js",
+    "xpizza-functions/tools/asm21-inverse.guard.test.js",
     "xpizza-functions/tools/audience-backfill.test.js",
-    "xpizza-functions/tools/b12-inverse.guard.test.js",
-    "xpizza-functions/tools/b12b-inverse.guard.test.js",
     "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/bake-form-bundle.test.js",
     "xpizza-functions/tools/brand-census.test.js",
@@ -2450,12 +2444,10 @@
     "xpizza-functions/tools/form-bundle-deployed-check.test.js",
     "xpizza-functions/tools/form-bundle-live-check.test.js",
     "xpizza-functions/tools/g6s1-inverse.guard.test.js",
-    "xpizza-functions/tools/g7a-inverse.guard.test.js",
     "xpizza-functions/tools/mem512-inverse.test.js",
     "xpizza-functions/tools/migrate-menu-structure-publish.test.js",
     "xpizza-functions/tools/migrate-menu-structure.test.js",
     "xpizza-functions/tools/pricing-pair-preflight.test.js",
-    "xpizza-functions/tools/quotekey-inverse.guard.test.js",
     "xpizza-functions/tools/verify-first-group.test.js",
     "xpizza-functions/tracker-fixes-wiring.guard.test.js",
     "xpizza-functions/unassign-wiring.guard.test.js",
@@ -2532,7 +2524,6 @@
     "xpizza-functions/test/kitchen-floor-ops.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/s5-ratings.emulator.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-kitchen/avail-write.test.mjs",
@@ -2559,7 +2550,6 @@
     "xpizza-functions/test/availability-reset.emulator.test.js",
     "xpizza-functions/test/kds-cancel-acks-devices.emulator.test.mjs",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -2642,7 +2632,6 @@
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/superseded-capture.emulator.test.js",
     "xpizza-functions/test/unassign.emulator.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/emulator-ports.guard.test.js",
@@ -2670,7 +2659,6 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/registry-writers.test.js"
    ]
@@ -2724,7 +2712,6 @@
     "xpizza-functions/test/driver-assignment-parity.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/unassign.emulator.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/identity-preflight.test.js",
@@ -2748,7 +2735,6 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -2852,7 +2838,6 @@
     "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
     "xpizza-functions/test/rules-driver-terminal.emulator.test.mjs",
     "xpizza-functions/test/web-sdk-loader.emulator.test.mjs",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/emulator-ports.guard.test.js",
@@ -2896,7 +2881,6 @@
     "xpizza-functions/payouts/pagos-reads.test.js",
     "xpizza-functions/payouts/pay.test.js",
     "xpizza-functions/test/payouts-fiscal-rules.emulator.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-functions/tools/payout-anuncio-core.test.js",
@@ -2938,7 +2922,6 @@
     "xpizza-functions/d12b-wiring.guard.test.js",
     "xpizza-functions/pselfupdate-stamp.test.js",
     "xpizza-functions/tools/app-suites.guard.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js",
     "xpizza-track/eta-gate.test.js",
@@ -2971,7 +2954,6 @@
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
     "xpizza-functions/tools/app-suites.guard.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -2999,7 +2981,6 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ],
@@ -3021,7 +3002,6 @@
     "xpizza-functions/contract/timer-bounds.guard.test.js",
     "xpizza-functions/contract/token.guard.test.js",
     "xpizza-functions/contract/tracer.test.js",
-    "xpizza-functions/tools/b5-inverse.guard.test.js",
     "xpizza-functions/tools/brand-census.test.js",
     "xpizza-functions/tools/brand-literal.guard.test.js"
    ]
@@ -3149,9 +3129,9 @@
   "xpizza-functions/tools/alertkind-module-inverse.js",
   "xpizza-functions/tools/app-suites.js",
   "xpizza-functions/tools/asm18-payouts-index-inverse.js",
+  "xpizza-functions/tools/asm21-module-inverse.js",
   "xpizza-functions/tools/audience-module-inverse.js",
   "xpizza-functions/tools/avail-identity-inverse.js",
-  "xpizza-functions/tools/b12-module-inverse.js",
   "xpizza-functions/tools/b5-module-inverse.js",
   "xpizza-functions/tools/backfill-snapshot.js",
   "xpizza-functions/tools/bake-form-bundle.js",
@@ -3171,16 +3151,17 @@
   "xpizza-functions/tools/envlim-module-inverse.js",
   "xpizza-functions/tools/extras-baseline-audit.js",
   "xpizza-functions/tools/extras-module-inverse.js",
+  "xpizza-functions/tools/extrasflip-module-inverse.js",
   "xpizza-functions/tools/form-bundle-live-check.js",
   "xpizza-functions/tools/formbake-module-inverse.js",
   "xpizza-functions/tools/frozenkeys-module-inverse.js",
   "xpizza-functions/tools/g6s1-module-inverse.js",
-  "xpizza-functions/tools/g7a-module-inverse.js",
   "xpizza-functions/tools/gcp-cost-p1a-inverse.js",
   "xpizza-functions/tools/generate-renderer-contract.js",
   "xpizza-functions/tools/grpid-module-inverse.js",
   "xpizza-functions/tools/hostedrace-module-inverse.js",
   "xpizza-functions/tools/intl-inverse.js",
+  "xpizza-functions/tools/kdsnames-module-inverse.js",
   "xpizza-functions/tools/keymode-module-inverse.js",
   "xpizza-functions/tools/ledgers1-module-inverse.js",
   "xpizza-functions/tools/mem512-inverse.js",
@@ -4742,10 +4723,8 @@
   "catalog/edit-preflight.js": {
    "pins": [
     {
-     "file": "xpizza-functions/tools/b12b-module-inverse.js",
-     "inverses": [
-      "tools/b12b-module-inverse.js"
-     ]
+     "file": "xpizza-functions/tools/asm21-module-inverse.js",
+     "inverses": []
     }
    ],
    "lifts": []
@@ -4970,11 +4949,8 @@
   "catalog/portal-reads.js": {
    "pins": [
     {
-     "file": "xpizza-functions/tools/g7a-module-inverse.js",
-     "inverses": [
-      "tools/b12-module-inverse.js",
-      "tools/g7a-module-inverse.js"
-     ]
+     "file": "xpizza-functions/tools/asm21-module-inverse.js",
+     "inverses": []
     }
    ],
    "lifts": [
@@ -5026,7 +5002,6 @@
     {
      "file": "xpizza-functions/memberreads-wiring.guard.test.js",
      "inverses": [
-      "tools/b5-module-inverse.js",
       "tools/memberreads-module-inverse.js"
      ]
     },
@@ -7123,8 +7098,8 @@
     {
      "file": "xpizza-functions/keymode-wiring.guard.test.js",
      "inverses": [
+      "tools/asm21-module-inverse.js",
       "tools/audience-module-inverse.js",
-      "tools/b12b-module-inverse.js",
       "tools/b5-module-inverse.js",
       "tools/bdisc-module-inverse.js",
       "tools/confirmretire-module-inverse.js",
