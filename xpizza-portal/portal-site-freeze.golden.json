@@ -20,6 +20,16 @@
   "auth-errors.test.mjs",
   "auth.js",
   "availability.js",
+  "b12b-avail-ui.test.mjs",
+  "b12b-availability.test.mjs",
+  "b12b-empty-ui.test.mjs",
+  "b12b-empty.test.mjs",
+  "b12b-extras.test.mjs",
+  "b12b-first-menu.test.mjs",
+  "b12b-fold.mjs",
+  "b12b-publish.test.mjs",
+  "b12b-receipt.test.mjs",
+  "b12b-review.test.mjs",
   "boot.js",
   "branch-1b-logic.js",
   "branch-1b-logic.test.mjs",
@@ -241,8 +251,8 @@
    "bytes": 20184
   },
   "index.html": {
-   "sha256": "5c7ab2588b5a72c1c54e8f9fe02038598e1535db1f1d83021d8187ce1ba3fcec",
-   "bytes": 15821
+   "sha256": "449e9a0674c1b7b80a3d07af43efaceecb99d66962229da023fa7195fe67f964",
+   "bytes": 16046
   },
   "netlify.toml": {
    "sha256": "1a852a4a95da7cac86778781cba8d08e67745fd6e36019ce172ecb2b48a8a1b6",
@@ -273,8 +283,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "0ac08cc88ed140c1be3317ee817942ee9e5221125f750ef57ac8f5849184c290",
-   "bytes": 342640
+   "sha256": "74f91560412a77b31328c0624f3ba4b03be44402b3da46284377bafd18aa88d3",
+   "bytes": 344278
   }
  },
  "diff_aid": {
@@ -4054,6 +4064,12 @@
     ".mk-apponly",
     "color",
     "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk-avreach",
+    "color",
+    "var(--mute)"
    ],
    [
     "",
@@ -7969,6 +7985,12 @@
    ],
    [
     "",
+    ".prow .pval .mk-reach",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
     ".prow .was",
     "color",
     "var(--mute)"
@@ -9136,12 +9158,6 @@
     ".rs .rs-cstatus.rs-drift",
     "border-color",
     "var(--lav-line)"
-   ],
-   [
-    "",
-    ".rs .rs-cur s",
-    "color",
-    "var(--mute)"
    ],
    [
     "",

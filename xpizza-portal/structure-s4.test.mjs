@@ -404,7 +404,7 @@ test('stagedName is a PURE reader: the draft\'s staged name, else the loaded dra
 });
 
 // S4-F first prevention (advisor 11-13 ruling 3): X3's «A toda una categoría» lists a NEW section disabled with its reason (sections ON)
-test('S4-F: X3\'s category select — a new section (staged, or declared in this draft) is a disabled option with the caller\'s reason; OFF unchanged', async () => {
+test('S4-F × B12b: X3\'s category select — a STAGED section is a disabled option with the caller\'s reason; a declared one is selectable; OFF unchanged', async () => {
   const { createGroupView, createGroupForm } = await import('./extras-logic.js');
   const d = createDraft(clone(seed('la_musa')));
   addCategory(d, 'Postres', {}, ON); addCategory(d, 'Helados', {}, ON);
@@ -412,7 +412,9 @@ test('S4-F: X3\'s category select — a new section (staged, or declared in this
   moveItem(d, 'dimsum_01', { cat: hid }, ON);   // Helados declared in this draft
   const f = { ...createGroupForm(), mode: 'cat' };
   const v = createGroupView(d, f, { sections: true, newLabel: (n) => `NEW:${n}` });
-  assert.deepEqual(v.categories.filter((c) => c.cat === pid || c.cat === hid).map((c) => [c.cat, c.label, c.disabled]), [[hid, 'NEW:Helados', true], [pid, 'NEW:Postres', true]], '🔴 disabled with the reason');
+  // B12b (5f PLAN-5f-B12b-server-r3: extras on a PROMOTED new section are allowed): a section declared in this draft is listed like any live
+  // one — selectable, with its product count; only a STAGED one (no product yet) stays disabled with the reason
+  assert.deepEqual(v.categories.filter((c) => c.cat === pid || c.cat === hid).map((c) => [c.cat, c.label, c.disabled]), [[hid, 'Helados · sin productos', true], [pid, 'NEW:Postres', true]], '🔴 declared: listed like a live category (this file loads no writer, so every live one reads writer_unavailable — b12b-extras.test.mjs judges it with the real writer); staged: disabled with the reason');
   assert.ok(v.categories.filter((c) => c.cat !== pid && c.cat !== hid).every((c) => !c.label.startsWith('NEW:')), 'the live ones as today');
   const off = createGroupView(d, f);
   assert.equal(off.categories.some((c) => c.cat === pid), false, 'OFF: a staged section is not listed (today)');

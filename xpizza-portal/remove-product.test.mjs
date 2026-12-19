@@ -1081,3 +1081,46 @@ test('Codex HIGH r1 P2 (page): a refused «Deshacer» keeps the row pending and 
   assert.ok(row && row.classList.contains('mk-pend'), 'the row stays pending (nothing restored)');
   assert.equal((row.querySelector('.ferr.mk-ferr') || {}).textContent, 'No pudimos aplicar el cambio. Recargá la página.', 'the existing generic refusal line, under the row');
 });
+
+// Codex #902 (12-15) — «Deshacer» would promote the dish's category again: the promotion hold is read BEFORE the first write.
+// Real cores, real stamps (rpBackend), the page's own read / save; the editor's section writers act on the page's draft.
+test('Codex #902 P2 (page, real cores): «Deshacer» into a SAVED empty category whose «Disponibilidad» changed since — refused whole, nothing restored, and the REAL save is accepted', async () => {
+  const E = await import('./editor.js');
+  const S4 = { sections: true };
+  runInThisContext(fs.readFileSync(path.join(HERE, 'section-transitions.js'), 'utf8'));   // the page's section writer (index.html loads it); this is the file's LAST cell
+  const B = await rpBackend('la_musa');
+  const p = await rpPage(B); await p.signIn();
+  const draft = () => p.mods.app.state.draft;
+  const ac = E.addCategory(draft(), 'Postres Nuevos', {}, S4);
+  assert.equal(ac.ok, true, `premise: a new empty category: ${JSON.stringify(ac)}`);
+  const pid = String(p.src().structure.staged_categories.find((c) => c.name === 'Postres Nuevos').id);
+  await p.section('Dim Sum'); await p.review();
+  assert.equal(B.saves.length && B.saves[B.saves.length - 1].status, 200, `premise: the REAL save of the staged category: ${JSON.stringify(B.statuses)}`);
+  await p.reload();
+  assert.ok((draft().orig.structure.staged_categories || []).some((c) => String(c.id) === pid), 'premise: the reloaded draft holds it as a STORED staged category');
+  // the move, the way a person makes it: the row's menu, «Mover a» the new category
+  await p.section('Dim Sum');
+  p.rowOf('dimsum_01').querySelector('button.mk-more').click(); await settle(5);
+  const entry = [...p.d.querySelectorAll('.mk-pop[role="menu"] [role="menuitem"]')].find((b) => b.firstChild && b.firstChild.textContent === 'Postres Nuevos');
+  assert.ok(entry, 'premise: «Mover a» offers the new category');
+  entry.click(); await settle(15);
+  assert.ok(p.src().structure.categories.some((c) => String(c.id) === pid) && p.src().items.find((i) => i.key === 'dimsum_01').display.cat === pid, 'premise: a published dish moved in (promotes it)');
+  const railNew = () => [...p.d.querySelectorAll('#rail .railitem')].find((x) => x.querySelector('b') && x.querySelector('b').firstChild.textContent === 'Postres Nuevos');
+  railNew().click(); await settle(10);
+  await p.remove('dimsum_01');
+  assert.ok((p.src().structure.staged_categories || []).some((c) => String(c.id) === pid), 'premise: the removal left the category staged again');
+  assert.deepEqual(E.setCategoryAvailability(draft(), pid, { pickup_only: true }, S4), { ok: true }, 'premise: the empty category takes the setting');
+  railNew().click(); await settle(10);
+  // today's page draws no pending row inside a category that is staged again, so «Deshacer» is pressed on the editor, with the
+  // page's own snapshot and served live order (what undoRemoval hands it)
+  const snap = p.mods.app.state.removalStash.get('dimsum_01');
+  assert.ok(snap && snap.row, 'premise: the page stashed the removal\'s snapshot');
+  const before = JSON.stringify(p.src());
+  const u = E.undoRemoveProduct(draft(), 'dimsum_01', snap, p.mods.app.state.liveOrder, S4);
+  assert.deepEqual(u, { ok: false, code: 'staged_flags_unsaved' }, '🔴 «Deshacer» is refused with the hold\'s own code');
+  assert.equal(JSON.stringify(p.src()), before, '🔴 the refused «Deshacer» wrote nothing (no dish inside a still-staged category)');
+  const n = B.saves.length;
+  await p.review();
+  assert.equal(B.saves.length, n + 1, 'the review saved');
+  assert.equal(B.saves[n].status, 200, `🔴 the REAL server accepts the draft the editor left: ${JSON.stringify(B.saves[n].reply).slice(0, 300)}`);
+});

@@ -94,6 +94,19 @@ export const s4Copy = globalThis.ReviewLines.s4Copy;
 // box, frame E), max, onOpen(), onInput(v), onCreate(), onCancel() }. → { input, cnt, create } (the box's live nodes: the caller updates
 // them in place while the merchant types — a rebuild under the caret would break a dead-key accent). `s4.reorder`: { move(id, ±1),
 // drop(id, index among the others) } — each LIVE section gets S2's grip (drag; ↑ / ↓), a new one none (advisor ruling 4)
+// B12b frame 4a — «Más acciones»'s vertical three dots, the same drawing as a row's «Más acciones»
+function kebab() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  for (const cy of [5, 12, 19]) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', String(cy)); c.setAttribute('r', '2'); svg.append(c); }
+  return svg;
+}
+// B12b frame 5 — the category's availability tags (sky pastel, owner 11-12: no amber), shared by the rail and the header
+function catTags(labels) {
+  const w = el('div', 'mk-ctags');
+  for (const l of labels) w.append(el('span', 'tag mk-ftag mk-ctag', l));
+  return w;
+}
 export function renderRail(railEl, groups, selectedId, onSelect, s4 = null) {
   railEl.replaceChildren();
   const isNew = s4 && typeof s4.isNew === 'function' ? s4.isNew : () => false;
@@ -104,6 +117,9 @@ export function renderRail(railEl, groups, selectedId, onSelect, s4 = null) {
     const nm = el('b', null, name);
     if (s4 && isNew(id)) nm.append(el('span', 'tag new', 'Nueva'));
     t.append(nm);
+    // B12b frame 5: a quiet pastel tag per active availability setting (the caller's labels; none ⇒ nothing drawn)
+    const tg = s4 && typeof s4.tagsOf === 'function' ? s4.tagsOf(id) : [];
+    if (tg.length) t.append(catTags(tg));
     const c = el('div', 'rcount', String(n));
     b.append(t, c);
     b.addEventListener('click', () => onSelect(id));
@@ -332,6 +348,19 @@ export function renderDetail(detailEl, group, extras, opts = {}) {
   const rid = (it) => (it && typeof it.key === 'string' ? it.key : (it && typeof it.ref === 'string' ? it.ref : ''));
   detailEl.replaceChildren();
   if (!group) {
+    // B12b frame 1 — a FIRST menu with no category yet: the approved empty state; its one button is the caller's (the rail's own
+    // new-category box). Anything else (read-only, a published menu, an old server): today's line, unchanged.
+    const fm = editable && opts.firstMenu && typeof opts.firstMenu.onCreate === 'function' ? opts.firstMenu : null;
+    if (fm) {
+      const e = el('div', 'empty mk-empty mk-first');
+      e.append(el('b', null, 'Tu menú está vacío'), el('span', null, 'Empezá creando una categoría, por ejemplo Bebidas o Platos fuertes. Después le agregás productos.'));
+      const acts = el('div', 'mk-emptyacts');
+      const go = el('button', 'btn accent'); go.type = 'button';
+      go.append(svgIcon('M12 5v14M5 12h14'), document.createTextNode('Crear la primera categoría'));
+      go.addEventListener('click', () => fm.onCreate(go));
+      acts.append(go); e.append(acts); detailEl.append(e);
+      return;
+    }
     const e = el('div', 'empty');
     e.append(el('b', null, 'Este local todavía no tiene menú'), el('span', null, 'Cuando lo configuremos aparecerá acá.'));
     detailEl.append(e);
@@ -339,6 +368,25 @@ export function renderDetail(detailEl, group, extras, opts = {}) {
   }
   const head = el('div', 'dhead');
   if (rename && rename.mode === 'edit') sectionNameField(head, rename);
+  else if (s4 && typeof s4.more === 'function') {
+    // B12b frames 4a / 5 (sections ON): the title (+ «Nueva»), the availability tags under it, and «Más acciones» — the approved rename
+    // («Cambiar nombre») and «Disponibilidad» live in its menu (the caller's), so no «Cambiar nombre» button beside the title
+    const title = el('div', 'dtitle', group.category.name);
+    const tags = Array.isArray(s4.tags) ? s4.tags : [];
+    if (tags.length) {
+      const nm = el('div', 'mk-dname'); const line = el('div', 'mk-dline'); line.append(title);
+      if (s4.isNew) line.append(el('span', 'tag new mk-htag', 'Nueva'));
+      nm.append(line, catTags(tags)); head.append(nm);
+    } else {
+      head.append(title);
+      if (s4.isNew) head.append(el('span', 'tag new mk-htag', 'Nueva'));
+    }
+    const mb = el('button', 'mk-more mk-hmore'); mb.type = 'button';
+    mb.setAttribute('aria-label', `Más acciones: ${group.category.name}`); mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false');
+    mb.append(kebab());
+    mb.addEventListener('click', () => s4.more(mb));
+    head.append(mb);
+  }
   else {
     head.append(el('div', 'dtitle', group.category.name));
     if (rename) {

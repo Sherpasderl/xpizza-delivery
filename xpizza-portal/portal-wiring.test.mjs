@@ -444,14 +444,21 @@ test('no NON-PRICE mutator ships — the deferred 2b-2c affordances do not exist
   // editItem; a staged one promoted at 5f's promotedOrder), addSubcat / renameSubcat, reorderSections / reorderSubcats / reorderItems —
   // each all or nothing, refused without the server's sections switch, then when the draft is not owned for editing. No key is written.
   // S4 drawing half: sectionIsNew, a pure reader (staged, or declared since load) — the F tag «Nueva».
+  // B12b (PLAN-5f-B12b-server-r3 §2.1/§2.2): setCategoryAvailability (a category's pickup/weekend availability: a live id in the lists,
+  // a staged entry's flag; all or nothing, sections ON) + its pure reader categoryAvailability; firstMenuBlock / PUBLISH_BLOCKED_COPY (pure).
   assert.deepStrictEqual(exported, [
-    'ITEM_DESC_MAX', 'ITEM_NAME_MAX', 'addCategory', 'addChoice', 'addProduct', 'addSubcat', 'adopt', 'applyChoiceOps', 'applyExposureOps', 'attachRefusal', 'canEditDraft', 'canRemoveProduct', 'categoriesUnnamed', 'categoryNameProblem', 'choiceGroup',
-    'choiceRefusalLine', 'commit', 'commitDish', 'commitTo', 'composeDish', 'createDraft', 'discard', 'dishDenyExtras', 'draftPhotos', 'draftSource', 'dropStagedCategory', 'editItem', 'extrasBaseline', 'groupUsage', 'incompleteAdditions', 'invalidKeys',
-    'isNewGroupOption', 'isPublishable', 'itemCategoryProblem', 'itemDescProblem', 'itemNameProblem', 'loadedName', 'mergeDeletionClaim', 'moveItem', 'optionGroups', 'optionParentId',
-    'optionPricesEqual', 'origPhotos', 'parsePrice', 'pendingChanges', 'pendingChoices', 'pendingCount', 'pendingDishExtras', 'pendingPhotos', 'pendingRemovalsOf', 'pendingRenames', 'pendingSections', 'pendingStructure', 'pendingTexts',
-    'productsUsingGroup', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf', 'renameCategory', 'renameSubcat', 'reorderItems', 'reorderSections', 'reorderSubcats', 'rowId', 'sectionIsNew', 'setAddition', 'setCategoryNames', 'setChoiceName', 'setChoicePrice',
-    'setChoiceRecommended', 'setExtraName', 'setExtraPrice', 'setGroupExtrasNone', 'setGroupLabel', 'setGroupPrice', 'setItemPrice', 'setPhoto', 'setRequiredChoice',
-    'stagedName', 'tidyItemName', 'undoRemoveProduct',
+    'ITEM_DESC_MAX', 'ITEM_NAME_MAX', 'PUBLISH_BLOCKED_COPY', 'addCategory', 'addChoice', 'addProduct', 'addSubcat', 'adopt', 'applyChoiceOps',
+    'applyExposureOps', 'attachRefusal', 'canEditDraft', 'canRemoveProduct', 'categoriesUnnamed', 'categoryAvailability', 'categoryNameProblem',
+    'choiceGroup', 'choiceRefusalLine', 'commit', 'commitDish', 'commitTo', 'composeDish', 'createDraft', 'discard', 'dishDenyExtras', 'draftPhotos',
+    'draftSource', 'dropStagedCategory', 'editItem', 'extrasBaseline', 'firstMenuBlock', 'groupUsage', 'incompleteAdditions', 'invalidKeys',
+    'isNewGroupOption', 'isPublishable', 'itemCategoryProblem', 'itemDescProblem', 'itemNameProblem', 'loadedName', 'mergeDeletionClaim', 'moveItem',
+    'optionGroups', 'optionParentId', 'optionPricesEqual', 'origPhotos', 'parsePrice', 'pendingChanges', 'pendingChoices', 'pendingCount',
+    'pendingDishExtras', 'pendingPhotos', 'pendingRemovalsOf', 'pendingRenames', 'pendingSections', 'pendingStructure', 'pendingTexts',
+    'productsUsingGroup', 'promotionHold', 'rebuildOrders', 'removalDishRows', 'removalListSource', 'removeAddition', 'removeChoice', 'removeProduct', 'removedRowOf',
+    'renameCategory', 'renameSubcat', 'reorderItems', 'reorderSections', 'reorderSubcats', 'rowId', 'sectionIsNew', 'setAddition',
+    'setCategoryAvailability', 'setCategoryNames', 'setChoiceName', 'setChoicePrice', 'setChoiceRecommended', 'setExtraName', 'setExtraPrice',
+    'setGroupExtrasNone', 'setGroupLabel', 'setGroupPrice', 'setItemPrice', 'setPhoto', 'setRequiredChoice', 'stagedName', 'tidyItemName',
+    'undoRemoveProduct',
   ], 'the edit state exports exactly these');
   // «Quitar del menú»: both writers ask the boundary first — removeProduct through the ONE predicate (which asks canEditContent),
   // undoRemoveProduct directly
@@ -1068,6 +1075,7 @@ test('🔴 every shared-state writer in app.js is enumerated and ruled on', () =
     'state.usesPlatformFactura': [3, 'guarded', '[1D add-product A: + the post-publish reload, same guard] 🔴 the fiscal capability — load path, behind the generation check'],
     'state.sourceUpdateTime':    [5, 'guarded', '[T-d (3a): + sendToOwnerFlow\u2019s save settle path, behind its generation check, exactly as the review\u2019s] [1D add-product A: + the post-publish reload — a certified publish writes stamps back, so the revision moves] 🔴 the CAS baseline — load path and the save settle path, both generation-checked, plus the tenant-switch clear that stops one tenant\u2019s baseline being used to write another\u2019s document'],
     'state.publishViaRequest':   [1, 'guarded', 'T-d (3a) — the server\u2019s publish_via_request, written ONLY in applyPublishRequestFacts: reset at the start of a load (fail closed: today\u2019s path) and set on the load / post-publish settle paths behind the generation check; it only chooses the review-bar CTA, and the server re-checks every request'],
+    'state.firstMenuRead':      [1, 'guarded', 'B12b (5f r3 §2.2) — the server\u2019s first_publication facts, written ONLY in applyPublishRequestFacts beside publishViaRequest: reset at the start of a load (null = today\u2019s path) and set behind the same generation check; read only by firstMenuBlock (the bar\u2019s disabled state + title) and the first-menu empty state; the server re-judges every publication (409 publish_blocked)'],
     'state.uid':                 [1, 'ender',   'the auth handler itself — the identity change that ENDS the previous world'],
     'state.extras':              [1, 'guarded', 'the flat extras list, written by the load path behind the generation check'],
     'state.savedRenames':        [2, 'guarded', 'PLAN-public-menu-display T1 (Codex r1 #3) — the SAVED draft\u2019s unpublished section names, from the server: set in applyAddProductFacts (load / post-publish settle, behind the generation check) and in sendToOwnerFlow\u2019s settle path from the server\u2019s own diff, behind its generation check. It only HOLDS edits (prices / names), it never writes the draft'],
@@ -1091,7 +1099,7 @@ test('🔴 every shared-state writer in app.js is enumerated and ruled on', () =
     'state.platformPending':     [3, 'guarded', 'Sherpa wrote fields into the draft that live lacks (getEditableCatalog platform_changes_pending) — reset at the start of a load (after the generation capture), set on the load settle path behind the generation check, and set by the reset\u2019s 409 platform_changes_pending behind the same generation + tenant check; it only makes the menu READ-ONLY (the server refuses the reset regardless)'],
     'menulockText':              [3, 'view',    'F-2: the shared header lock\u2019s own line, kept while «Solo lectura mientras Sherpa actualiza» borrows it — declared, captured, restored; presentational'],
     'state.settle':              [3, 'guarded', 'codex build r1 #1/#3 — the post-publish reload is OWED: set on publish success (lock still held), cleared when the fresh source is ADOPTED (which releases the lock) and by the ender; while set, "Listo" is disabled and closeReview refuses'],
-    'state.drawerError':         [6, 'view',    '[1D add-product B: + "Ninguna" clearing it] the field error shown in the add drawer after a refused save — presentational; the server re-checks every save'],
+    'state.drawerError':         [7, 'view',    '[Codex #901: + the «Sección» select\'s hold line] [1D add-product B: + "Ninguna" clearing it] the field error shown in the add drawer after a refused save — presentational; the server re-checks every save'],
     // ── 1D add-product B ──
     // ── S4 «Editar producto» (S2-DESIGN §1.1) — per-load server facts: reset by resetEditFacts inside invalidateReview (the world ends),
     //    set ONLY in applyAddProductFacts on the generation-checked settle paths; the server re-judges every save and publish
@@ -1255,6 +1263,7 @@ const WRITERS = ['setItemPrice', 'setExtraPrice', 'setExtraName', 'reviewDeletio
                  'setCategoryNames', 'renameStart', 'renameSave', 'renameCancel',
                  'createSection',   // STRUCTURE S4 (frame E): «Crear» — addCategory (sections switch), then the new section selected
                  'subCreate',       // S4-A / S4-B: «Crear subcategoría» — addSubcat (sections switch)
+                 'availSave',       // B12b frame 4b: «Guardar» — setCategoryAvailability (sections switch, all or nothing)
                  'menuMoveTo',      // E2: «Mover a…» — moveItem (sections switch; 3(a) un-promotes a draft-only section)
                  'sectionsReorder', 'sectionsMove', 'sectionsDrop',   // frame E: the sections' order — reorderSections (sections switch)
                  'subsWrite', 'subsMove', 'subsDrop', 'subRenameSave', 'itemsOrder', 'itemsMove', 'itemsDrop',   // frame E: subsections / dishes (sections switch)
@@ -1426,7 +1435,13 @@ const LISTENERS = {
   "subMark::change":              ['bound', [], 'S4-B \u2014 one product\u2019s mark, in the sheet\u2019s state; the sheet repaints'],
   "subCancel::click":             ['bound', [], 'S4-A \u2014 «Cancelar»: the sheet closes; nothing written'],
   "subGo::click":                 ['bound', ['subCreate'], 'S4-A \u2014 «Crear subcategoría»: addSubcat (sections switch, all or nothing); the list repaints'],
+  "headRename::click":            ['bound', ['renameStart'], 'B12b 4a \u2014 the header menu\u2019s «Cambiar nombre»: the approved rename starts (view state)'],
+  "headAvail::click":             ['bound', [], 'B12b 4a \u2014 the header menu\u2019s «Disponibilidad»: the sheet opens; nothing written'],
+  "avTog::click":                 ['bound', [], 'B12b 4b \u2014 one switch, in the sheet\u2019s state; the sheet repaints; nothing written'],
+  "avCancel::click":              ['bound', [], 'B12b 4b \u2014 «Cancelar»: the sheet closes; nothing written'],
+  "avSave::click":                ['bound', ['availSave'], 'B12b 4b \u2014 «Guardar»: setCategoryAvailability (sections switch, all or nothing); the list repaints'],
   "$('xsubcat')::click":          ['view', ['subScrim'], 'S4-A \u2014 the backdrop cancels the sheet: it closes, nothing written'],
+  "$('xavail')::click":           ['view', ['availScrim'], 'B12b 4b \u2014 the backdrop cancels the sheet: it closes, nothing written'],
   "menuMove::click":              ['bound', ['menuMoveTo'], 'E2 \u2014 «Mover a…» one entry: moveItem (sections switch, all or nothing); a refusal is its line under the row'],
   "menuRemove::click":            ['bound', [], 'E2 \u2014 «Quitar del menú» from the row menu: the approved R2 confirm (its «Quitar» is confirmRemoveProduct), or the 3(b) line; the press writes nothing'],
   "document::click":              ['view', ['menuOutside'], 'E2 \u2014 while a row menu is open only (added on open, removed on close): a press outside closes it; nothing is written'],
@@ -1659,6 +1674,7 @@ function blockAround(m, i) {
 const ALLOWED_CONSUMERS = new Set([
   'setItemPrice', 'setExtraPrice', 'discard', 'commit', 'commitTo',      // guarded setters (canEdit)
   'setExtraName',   // S2 (advisor 11-12): a NEW (keyless) extra's name — guarded (canEditContent), keyless-only
+  'firstMenuBlock',   // B12b: a PURE reader of the read's first_publication facts + the draft (never writes either)
 
   'draftSource', 'pendingChanges', 'pendingCount', 'isPublishable',      // pure readers of the draft
   'optionGroups', 'groupUsage', 'canEditDraft', 'createDraft',
@@ -1669,6 +1685,8 @@ const ALLOWED_CONSUMERS = new Set([
   'choiceGroup', 'optionPricesEqual', 'isNewGroupOption', 'optionParentId',
   // PLAN-public-menu-display T1 — a section's name: the canEdit-guarded setter and its two pure readers
   'setCategoryNames', 'pendingRenames', 'categoriesUnnamed',
+  'setCategoryAvailability', 'categoryAvailability',   // B12b: the availability setter (sectionOp: sections switch + canEdit) and its pure reader
+  'promotionHold',     // Codex #901: which of «first product» / «Disponibilidad» waits on a stored staged category — a pure reader (b12b-first-menu, real server)
   // DISH PHOTOS B — the draft photo map's ONE setter (canEdit-guarded in editor.js; it writes only source.photos, from a pid
   // the server returned or the removed / restored states) and its pure readers
   'setPhoto', 'draftPhotos', 'origPhotos', 'pendingPhotos',

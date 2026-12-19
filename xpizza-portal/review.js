@@ -81,6 +81,7 @@ export function renderReview(root, model, opts = {}) {
       else if (r.parts.length === 3 && r.parts[1] === '\u2192') v.append(el('span', 'was', r.parts[0]), el('span', 'arr', r.parts[1]), el('span', 'now', r.parts[2]));
       else v.append(el('span', 'now plain', r.parts.join(' ')));
       if (r.appOnly) v.append(el('span', 'mk-apponly', 'Solo en la app Sherpa'));   // B3 / F: sold in the Sherpa app only until the old forms retire
+      if (typeof r.reach === 'string') { row.classList.add('mk-crow'); v.append(el('span', 'mk-reach', r.reach)); }   // B12b frame 6: a category row's reach, its own quiet line
       row.append(main, v);
       g.append(row);
     }
@@ -786,6 +787,13 @@ export const STRUCTURE_CAPS = Object.freeze({ groups: 20, perGroup: 30, extras: 
 // what happened, what it means for the merchant's data, and what to do — in that order, because the
 // first question anyone has after a failed publish is "did I lose my changes?".
 const PANELS = {
+  // B12b (5f commit 3): a first menu with no product — retrying is refused again, so back to editing; frame 2's approved words
+  publish_blocked: {
+    icon: 'warn',
+    title: 'No se pudo publicar',
+    detail: 'Agregá al menos un producto para publicar.',
+    action: { id: PUBLISH_ACTIONS.BACK, label: 'Volver a editar' },
+  },
   stale_edit: {
     icon: 'warn',
     title: 'Tu borrador cambió',
@@ -955,6 +963,14 @@ const PANELS = {
     detail: 'El servicio de catálogo no respondió. Tus cambios siguen guardados como borrador — nada se perdió y nada cambió en vivo. Probá de nuevo en un momento.',
     action: { id: PUBLISH_ACTIONS.RETRY, label: 'Reintentar' },
   },
+  // B12b (5f PLAN-5f-B12b-server-r3 §2.2, P2-7): two publications collided — 409, retryable, nothing written (was a 500 publish_failed).
+  // A KNOWN answer with today's approved generic words and «Reintentar»; no new copy.
+  publish_in_progress: {
+    icon: 'warn',
+    title: 'No se pudo publicar',
+    detail: 'Algo falló y no pudimos completar el cambio. Tu borrador está guardado. Probá de nuevo; si sigue fallando, recargá la página.',
+    action: { id: PUBLISH_ACTIONS.RETRY, label: 'Reintentar' },
+  },
 };
 
 // THE DEFAULT BRANCH, and it is the point of this function. Every other server code, every untyped
@@ -1105,6 +1121,10 @@ export function receiptFor(res, captured, opts = {}) {
   const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (k) => String(k);
   return {
     photoNames: photosOnly ? photoKeys.map(nameOf) : null,
+    // B12b (5f r3 §2.2 «Response»; mockup frame 3): a FIRST publication of a restaurant that is not serving yet — the server's own field
+    notYetActive: !!(res && res.first_publication === true && res.active === false),
+    // advisor 12-14: 5f omits `active` when it could not be read — a first publication then claims nothing about customers
+    activeUnknown: !!(res && res.first_publication === true && res.active !== true && res.active !== false),
     versionId: (res && typeof res.versionId === 'string' && res.versionId) ? res.versionId : null,
     // EVERY surface, not just `changed`. An added or removed item is genuinely a change, and a
     // receipt that counted only `changed` would read "estos 0 cambios" on a real publish the moment
@@ -1158,7 +1178,9 @@ export function renderReceipt(root, receipt) {
   // DISH PHOTOS B (P9) × PLAN-public-menu-display T1 (R6): the photos-only and names-only sentences are mutually exclusive by
   // construction (each requires EVERY changed line to be its kind); anything mixed keeps today's sentence
   const secs = Array.isArray(receipt.sections) ? receipt.sections : [];
-  if (receipt.photoNames) r.append(el('p', null, PHOTO.receipt(receipt.photoNames)));
+  if (receipt.notYetActive) r.append(el('p', null, 'Tu menú está publicado. Tus clientes lo van a ver cuando Sherpa active tu restaurante en la app.'));   // B12b frame 3
+  else if (receipt.activeUnknown) r.append(el('p', null, 'Tu menú está publicado.'));
+  else if (receipt.photoNames) r.append(el('p', null, PHOTO.receipt(receipt.photoNames)));
   else if (secs.length && secs.length === receipt.count) r.append(el('p', null, sectionsReceipt(secs)));
   else r.append(el('p', null, receipt.count === 1
     ? 'Tu menú en vivo ya muestra este precio. Los clientes que ordenen ahora verán la nueva versión.'

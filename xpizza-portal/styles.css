@@ -661,6 +661,7 @@
   .mk-empty span{max-width:46ch;line-height:1.55;font-size:13px}
   .mk-emptyacts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
   @media(max-width:560px){.mk-empty{padding:36px 16px 32px}}
+  .mk-empty.mk-first{padding-top:64px;padding-bottom:60px}.mk-empty.mk-first b{font-size:17px}   /* B12b frame 1 */
   /* S4-A / S4-B — the «Nueva subcategoría» sheet's checklist: X3b's box inside a form field (no X3b indent); locked rows for the first one */
   #xsubcat .mk-pick{margin:0}
   .mk-pick.mk-inv{border-color:var(--red)}
@@ -899,6 +900,35 @@
   .prow.mk-srow .pmain{flex:1 1 180px}
   .prow.mk-srow .pval{white-space:normal;text-align:right;flex:0 1 auto;max-width:100%;line-height:1.5}
   .prow.mk-srow .pval .arr{white-space:nowrap}
+  .prow.mk-srow.mk-crow .pmain{flex:1 1 96px}   /* B12b frame 6: a category-level row */
+  /* B12b frame 4a — «Más acciones» on the category header (the row's .mk-more; its menu is the row menu's .mk-pop layer) */
+  .dhead .dright{order:2}
+  .dhead .mk-hmore{order:3;margin:0 -8px 0 -4px;width:30px;height:34px}
+  /* B12b frame 4b — the sheet: two .availbox rows with the base's .tog */
+  .modal.mk-avail{max-width:460px}
+  .modal.mk-avail .mb.mk-form{gap:10px}
+  .modal.mk-avail .availbox{gap:16px}
+  .modal.mk-avail .albl{min-width:0}
+  .modal.mk-avail .albl span{display:block;margin-top:2px;line-height:1.4}
+  .mk-avreach{margin:6px 2px 0;font-size:12.5px;color:var(--mute);line-height:1.5;text-wrap:balance}
+  /* B12b frame 5 — a quiet pastel tag per active setting (the base .tag = sky, owner 11-12; no amber) */
+  .mk-ctags{display:flex;flex-wrap:wrap;gap:5px}
+  .rtext .mk-ctags{margin-top:6px}
+  .rtext .tag.mk-ctag,.dhead .tag.mk-ctag{margin:0;font-size:11px;line-height:1.5;padding:1px 7px;vertical-align:0}   /* the base .tag's sky colour */
+  .dhead .mk-dname{display:flex;flex-direction:column;gap:7px;min-width:0}
+  .dhead .mk-dline{display:flex;align-items:center;gap:12px}
+  @media(max-width:560px){.dhead .mk-hmore{order:0;margin-left:auto}.modal.mk-avail .mt{text-wrap:balance}.modal.mk-avail .mf .btn{flex:1;justify-content:center}
+    /* B12b phone (mockup frame 7 · 5): the title line with «Más acciones» at its end, the tags under it, then the two actions on their own rows */
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)){flex-wrap:wrap;row-gap:12px}
+    #detail .dhead:has(.mk-hmore) .mk-dname{flex:1 1 0}
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)) .dright{order:3;flex:1 1 100%;margin-left:0;flex-wrap:wrap}
+    #detail .dhead:is(:has(.mk-hmore),:has(.mk-htag)) .dright .btn{white-space:nowrap}}
+  /* SBS 12-15 (16b): a chip never touches the words beside it — «Nueva» after a category's name in the rail, the kind chip before a review row's value */
+  .rtext b>.tag{margin-left:7px;vertical-align:1px}
+  .prow.mk-srow .pval .bchip{margin-right:8px}
+  .receipt p{text-wrap:balance}   /* the published sentence never ends on a lone word (390: «…en la / app.») */
+  .prow .pval .mk-reach{display:block;font-size:12px;font-weight:400;color:var(--mute2)}   /* B12b frame 6: a category row's reach, its own quiet line */
+  @media(max-width:560px){.prow.mk-srow .pval .mk-reach{flex-basis:100%;text-align:left}}
   .prow .pval .now.plain{font-weight:650;font-size:13.5px}
   .brow .bnm{font-weight:650}.brow .bval{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mute)}
   .brow.rem .bnm{text-decoration:line-through;color:var(--mute)}

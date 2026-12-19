@@ -7,11 +7,13 @@ import { apiFetch, editCatalog, publishEdited, resetDraftToLive, requestPublish 
 import { setExtraName, createDraft, setItemPrice, setExtraPrice, pendingChanges, pendingCount, isPublishable, discard, commit, draftSource, optionGroups, groupUsage, addProduct, setAddition, removeAddition, adopt, rowId } from './editor.js';
 // 1D add-product B — the required choice on a NEW product ("Elección requerida — el cliente elige 1")
 import { parsePrice } from './editor.js';
+import { firstMenuBlock } from './editor.js';   // B12b frame 2: a first publication with no product stays blocked
 import { pendingTexts, loadedName } from './editor.js';   // S4 — the session's unpublished text edits (row tags, the bar); a product's loaded name
 // PLAN-public-menu-display T1 — a section's display NAME (owner-approved mockup «Cambiar nombre de sección», 2026-10-25)
 import { setCategoryNames, pendingRenames, categoriesUnnamed, categoryNameProblem } from './editor.js';
 import { setRequiredChoice, setGroupLabel, setGroupExtrasNone, addChoice, removeChoice, setChoiceName, setChoiceRecommended, setChoicePrice, setGroupPrice, choiceGroup, optionPricesEqual, isNewGroupOption, optionParentId } from './editor.js';
 import { groupByCategory, renderRail, renderDetail, s4Copy, nProd, SECTION_NAME_PROBLEM, SECTION_NAME_MAX } from './render.js';
+import { categoryAvailability, promotionHold, setCategoryAvailability } from './editor.js';
 import { addCategory, dropStagedCategory, sectionIsNew, addSubcat, moveItem, pendingSections, reorderSections, reorderSubcats, reorderItems, renameSubcat, stagedName } from './editor.js';   // STRUCTURE S4 (the drawing half)
 import { movedGroups, reviewModel, reviewCtxFromSource, ackSetFrom, renderReview, attestationModel, renderAttestation, canPublish, createPublisher, outcomeFor, renderOutcome, receiptFor, renderReceipt, PUBLISH_ACTIONS } from './review.js';
 import { token } from './auth.js';
@@ -427,8 +429,9 @@ function syncUi() {
   const rev = $('review');
   if (rev) {
     const valid = !!state.draft && isPublishable(state.draft);
-    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty();
-    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : ''));
+    const fmb = firstMenuBlock(state.firstMenuRead, state.draft ? draftSource(state.draft) : null);   // B12b frame 2
+    rev.disabled = owned || state.menuLoading === true || !state.draft || !valid || uploader.busy() || state.platformPending === true || copyDirty() || fmb.blocked;
+    rev.title = state.platformPending === true ? PLATFORM_COPY.bar : (copyDirty() ? UNSAVED_HINT : ((state.draft && !valid) ? 'Hay un precio sin valor válido' : (fmb.blocked ? fmb.title : '')));
   }
   // unsaved edits (frame 1): the WHOLE bar waits while the open product has unsaved edits — «Descartar» too — with one hint
   const dirty = copyDirty();
@@ -541,8 +544,11 @@ function repaintFromDraft() {
     .filter((g) => g.items.length || (categoriesOf().some((c) => c && String(c.id) === g.category.id)));
   // the extras ARRAY, not a {key: price} map — the rows need their display records to show a name
   state.extras = Array.isArray(src.extras) ? src.extras : [];
-  if (!state.groups.some((g) => g.category.id === state.selectedCat)) {
-    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || null;
+  // B12b: a STAGED (still empty) category is a place too — kept when selected, and the page opens on the first one when nothing else exists
+  // (a reload of a first menu with one saved category), never on the no-catalog line
+  const stagedIds = stagedNow().map((c) => String(c.id));
+  if (!state.groups.some((g) => g.category.id === state.selectedCat) && !stagedIds.includes(String(state.selectedCat))) {
+    state.selectedCat = (state.groups[0] && state.groups[0].category.id) || stagedIds[0] || null;
   }
   paint();
   refreshBar();
@@ -601,6 +607,8 @@ function applyAddProductFacts(data) {
 //   publish_request      the owner's pending request (fresh / draft_changed), handed to pubreq.js for the banner + the badge.
 function applyPublishRequestFacts(data) {
   state.publishViaRequest = !!(data && data.publish_via_request === true);
+  // B12b (5f r3 §2.2): a never-published catalog's read — kept only when the server says so; null = today's path (fail closed to it)
+  state.firstMenuRead = data && data.first_publication === true ? { first_publication: true, can_publish: data.can_publish === true, publish_blocked: typeof data.publish_blocked === 'string' ? data.publish_blocked : null } : null;
   $('review').textContent = state.publishViaRequest ? 'Enviar al dueño para publicar' : 'Revisar y publicar';
   const request = data && data.publish_request && typeof data.publish_request === 'object' ? data.publish_request : null;
   document.dispatchEvent(new CustomEvent('portal:publish-request', { detail: { request } }));
@@ -1047,6 +1055,7 @@ function listGroupOf(it) {
 const listIsGroupOption = (it) => !!(it && optionParentId(state.draft, rowId(it)));
 function onAddProduct(catId) {
   if (!state.draft || !canAddTo(catId) || renamesPending()) return;   // R3b: a name change travels alone
+  if (state.sections === true && promotionHold(state.draft, catId) === 'product') { sectionLine = { cat: String(catId), text: AVAIL_HOLD.product }; paint(); return; }   // Codex #901
   const ref = `tmp:${(globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`;
   const cat = categoriesOf().find((c) => c && String(c.id) === String(catId));
   addProduct(state.draft, { ref, cat: catId, subcat: (cat && Array.isArray(cat.subcats) && cat.subcats.length === 1) ? cat.subcats[0] : null }, { sections: state.sections === true });
@@ -1661,6 +1670,7 @@ function isNewSection(id) { return !!state.draft && sectionIsNew(state.draft, id
 function railS4() {
   if (state.sections !== true || !state.draft || state.platformPending === true) return null;
   return { staged: stagedNow().map((c) => ({ id: c.id, name: c.name })), isNew: isNewSection, box: newCatBox, max: SECTION_NAME_MAX,
+    tagsOf: catTagsOf,   // B12b frame 5
     onOpen: bound(() => { newCatBox = { value: '', line: null }; paint(); if (newCatRefs) newCatRefs.input.focus(); }),
     onInput: bound((v) => {
       newCatBox.value = v;
@@ -1746,7 +1756,7 @@ function itemsDrop(cat, id, idx) {
   const sub = target ? rowSub(target) : rowSub(id);
   if (sub !== rowSub(id)) {
     const m = moveItem(state.draft, id, { cat: String(cat.id), subcat: sub }, S4ON());
-    if (!m.ok) { rowLine(id, m.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : m.code === 'section_empty' ? IE.COPY.cat.section_empty : UNDO_REFUSED); return; }
+    if (!m.ok) { rowLine(id, m.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : m.code === 'section_empty' ? IE.COPY.cat.section_empty : m.code === 'staged_flags_unsaved' ? AVAIL_HOLD.product : UNDO_REFUSED); return; }
   }
   const order = (((draftSource(state.draft) || {}).structure || {}).item_order || []).filter((k) => k !== id);
   const at = before ? order.indexOf(before) : (target ? order.indexOf(target) + 1 : order.length);
@@ -1781,7 +1791,7 @@ function createSection() {
   refreshBar(); paint();
 }
 // S4-C: a new section's header and page (the F tag; «Nueva subcategoría» off until a dish is in it; the empty state with «Quitar categoría»)
-function detailS4(staged) {
+function detailS4(staged, rename = null) {
   if (state.sections !== true || !state.draft) return null;
   if (staged) {
     return { isNew: true, subcat: { disabled: true, title: s4Copy('subcatNeedsDish') },
@@ -1791,6 +1801,8 @@ function detailS4(staged) {
   if (!cat) return null;
   // a declared section: «Nueva subcategoría» (S4-A / S4-B) and its list under one head per subsection (frame E)
   return { isNew: isNewSection(cat.id), subcat: { disabled: false, onClick: bound((from) => subOpen(cat, from)) },
+    // B12b frames 4a / 5: «Más acciones» (rename + «Disponibilidad») and the availability tags
+    more: bound((from) => headMenuOpen(cat, from, rename)), tags: catTagsOf(cat.id),
     subheads: Array.isArray(cat.subcats) ? cat.subcats.slice() : null,
     onMore: bound((id, from) => menuOpen(id, from)), moreFor: (it) => !isAddition(it) && !(state.drawerKey && state.drawerKey === rowId(it)),
     headLine: sectionLine && String(sectionLine.cat) === String(cat.id) ? sectionLine.text : null,
@@ -1870,6 +1882,10 @@ function menuOpen(key, from) {
     }));
     pop.append(menuRemove);
   }
+  menuShow(key, from, pop, first);
+}
+// the menu layer's placement + its listeners — shared by a row's «Más acciones» and (B12b frame 4a) the category header's
+function menuShow(key, from, pop, first) {
   // a layer OUTSIDE the list (.detail clips: overflow hidden for its corners) — fixed, under «Más acciones», right-aligned to it; flipped
   // upward when the window has no room below. Placed through the CSSOM (the strict CSP: no style attribute in the markup)
   document.body.append(pop);
@@ -1907,7 +1923,7 @@ function menuMoveTo(key, t) {
   const wasNew = from !== null && isNewSection(from);
   const r = moveItem(state.draft, key, { cat: t.cat, subcat: t.subcat }, S4ON());
   if (!r.ok) {
-    rowLine(key, r.code === 'section_empty' ? IE.COPY.cat.section_empty : r.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : UNDO_REFUSED);
+    rowLine(key, r.code === 'section_empty' ? IE.COPY.cat.section_empty : r.code === 'subsection_empty' ? IE.COPY.cat.subsection_empty : r.code === 'staged_flags_unsaved' ? AVAIL_HOLD.product : UNDO_REFUSED);
     return;
   }
   const backToStaged = wasNew && stagedNow().some((c) => String(c.id) === from);
@@ -1923,6 +1939,110 @@ function sayToast(text) {
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+// B12b frame 5 — a category's availability as its tags (the draft's own reading: a live id in the lists, a staged entry's flag)
+const AVAIL_TAGS = [['pickup_only', 'Solo para recoger'], ['weekend_only', 'Fin de semana']];
+function catTagsOf(id) {
+  if (state.sections !== true || !state.draft) return [];
+  const a = categoryAvailability(state.draft, id);
+  return AVAIL_TAGS.filter(([f]) => a[f] === true).map(([, l]) => l);
+}
+// B12b frame 4a — the category header's «Más acciones»: «Cambiar nombre» (the approved rename, its rules unchanged: absent where the
+// rename is, unavailable while another change is pending) and «Disponibilidad». The row menu's layer (menuShow).
+function headMenuOpen(cat, from, rename) {
+  const key = `cat::${cat.id}`;
+  if (rowMenu) { const same = rowMenu.key === key; menuClose(false); if (same) return; }
+  const pop = document.createElement('div'); pop.className = 'mk-pop'; pop.setAttribute('role', 'menu');
+  let first = null;
+  if (rename) {
+    const headRename = document.createElement('button'); headRename.type = 'button'; headRename.className = 'mk-popi'; headRename.setAttribute('role', 'menuitem'); headRename.textContent = 'Cambiar nombre';
+    // read at OPEN time: a price typed since the last paint holds the rename too (the header is not repainted under the caret)
+    if (rename.mode === 'blocked' || (!renamesPending() && othersPending())) headRename.disabled = true;
+    else { headRename.addEventListener('click', bound(() => { menuClose(false); renameStart(cat.id); })); first = headRename; }
+    pop.append(headRename);
+  }
+  const headAvail = document.createElement('button'); headAvail.type = 'button'; headAvail.className = 'mk-popi'; headAvail.setAttribute('role', 'menuitem'); headAvail.textContent = 'Disponibilidad';
+  const held = availHeldBy(cat.id);   // read at OPEN time, like the rename's rule above
+  if (held) headAvail.disabled = true; else headAvail.addEventListener('click', bound(() => { menuClose(false); availOpen(cat, from); }));
+  pop.append(headAvail);
+  if (held) { const note = document.createElement('div'); note.className = 'mk-popnote'; note.textContent = AVAIL_HOLD[held]; pop.append(note); }
+  menuShow(key, from, pop, first || headAvail);
+}
+// B12b frame 4b — «Disponibilidad de {categoría}» (#xavail, the S4-A sheet pattern): two switches for the whole category; nothing is
+// written until «Guardar», which goes through setCategoryAvailability (all or nothing, the sections switch)
+let availPick = null;
+const AVAIL_LINE = 'No pudimos aplicar el cambio. Recargá la página.';
+// Codex #901 (12-15) — «Disponibilidad» and a category's first product, said BEFORE the server would refuse (editor.js promotionHold);
+// and a pending rename, which travels alone (R3b)
+const AVAIL_HOLD = {
+  rename: 'Primero publicá el cambio de nombre. Después vas a poder cambiar la disponibilidad.',
+  availability: 'Esta categoría se publica con su primer producto. Después vas a poder cambiar su disponibilidad.',
+  product: 'Cambiaste la disponibilidad de esta categoría. Publicá ese cambio primero y después le agregás productos.',
+  undo: 'Cambiaste la disponibilidad de su categoría. Publicá ese cambio primero y después deshacés.',
+};
+const availHeldBy = (catId) => (renamesPending() ? 'rename' : (state.draft && promotionHold(state.draft, catId) === 'availability' ? 'availability' : null));
+function availKey(e) {
+  if (!availPick) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); availClose(true); return; }
+  if (e.key !== 'Tab') return;
+  const f = [...$('xavail').querySelectorAll('button')].filter((x) => !x.disabled); const i = f.indexOf(document.activeElement);
+  if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+}
+function availScrim(e) { if (e.target === $('xavail')) availClose(true); }
+function availOpen(cat, from) {
+  const a = categoryAvailability(state.draft, cat.id);
+  const n = (draftSource(state.draft).items || []).filter((r) => r && r.display && r.display.variantOf == null && String(r.display.cat) === String(cat.id)).length;
+  availPick = { cat, from, n, pickup: a.pickup_only === true, weekend: a.weekend_only === true, line: null };
+  $('xavail').classList.add('show'); sheetOpened('xavail', () => availClose(false));
+  document.addEventListener('keydown', availKey, true); $('xavail').addEventListener('click', availScrim);
+  availPaint('av:pickup');
+}
+function availClose(refocus) {
+  sheetClosed('xavail');
+  const p = availPick; availPick = null;
+  $('xavail').classList.remove('show'); $('xavail').querySelector('.modal').replaceChildren();
+  document.removeEventListener('keydown', availKey, true); $('xavail').removeEventListener('click', availScrim);
+  if (refocus && p && p.from && p.from.isConnected) p.from.focus();
+}
+function availPaint(focusK) {
+  const p = availPick;
+  if (!p) return;
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const name = categoryName(String(p.cat.id));
+  const modal = $('xavail').querySelector('.modal');
+  const mh = mk('div', 'mh'); const t = mk('div', 'mt', `Disponibilidad de ${name}`); t.id = 'xav-t';
+  mh.append(t, mk('div', 'ms', `Categoría \u00b7 ${nProd(p.n)}`));
+  const mb = mk('div', 'mb mk-form');
+  const row = (field, label, hint, k) => {
+    const box = mk('div', 'availbox'); const l = mk('div', 'albl'); l.append(mk('b', null, label), mk('span', null, hint));
+    const on = p[field] === true;
+    const avTog = document.createElement('button'); avTog.type = 'button'; avTog.className = 'tog'; if (!on) avTog.classList.add('off'); avTog.dataset.k = k;
+    avTog.setAttribute('role', 'switch'); avTog.setAttribute('aria-checked', String(on)); avTog.setAttribute('aria-label', label);
+    avTog.append(document.createElement('i'));
+    avTog.addEventListener('click', bound(() => { p[field] = !p[field]; p.line = null; availPaint(k); }));
+    box.append(l, avTog); mb.append(box);
+  };
+  row('pickup', 'Solo para recoger', 'No se ofrece a domicilio.', 'av:pickup');
+  row('weekend', 'Solo fines de semana', 'Se vende viernes, sábado y domingo.', 'av:weekend');
+  mb.append(mk('p', 'mk-avreach', p.n === 1 ? `Aplica a 1 producto de ${name}, y a los que agregues después.` : `Aplica a los ${p.n} productos de ${name}, y a los que agregues después.`));
+  if (p.line) { const l = mk('div', 'ferr mk-ferr', p.line); l.setAttribute('role', 'alert'); mb.append(l); }
+  const mf = mk('div', 'mf');
+  const avCancel = document.createElement('button'); avCancel.className = 'btn ghost'; avCancel.type = 'button'; avCancel.textContent = 'Cancelar'; avCancel.dataset.k = 'av:cancel';
+  avCancel.addEventListener('click', bound(() => availClose(true)));
+  const avSave = document.createElement('button'); avSave.className = 'btn accent'; avSave.type = 'button'; avSave.textContent = 'Guardar'; avSave.dataset.k = 'av:save';
+  avSave.addEventListener('click', bound(availSave));
+  mf.append(avCancel, avSave);
+  modal.replaceChildren(mh, mb, mf);
+  const f = focusK && modal.querySelector(`[data-k="${focusK}"]`); if (f) f.focus();
+}
+function availSave() {
+  const p = availPick;
+  if (!p) return;
+  const r = setCategoryAvailability(state.draft, p.cat.id, { pickup_only: p.pickup, weekend_only: p.weekend }, S4ON());
+  if (!r.ok) { p.line = r.code === 'promotion_unsaved' ? AVAIL_HOLD.availability : AVAIL_LINE; availPaint('av:save'); return; }
+  availClose(false);
+  repaintFromDraft();
+  const m = $('detail').querySelector('.dhead button.mk-hmore'); if (m) m.focus();
 }
 // S4-A / S4-B — «Nueva subcategoría» (#xsubcat, X3's sheet pattern). The FIRST subsection of an ungrouped section takes every dish (rows
 // checked and locked: the portal can never send a partial first subsection); a further one takes the dishes the merchant marks. Typing
@@ -2040,8 +2160,8 @@ function dropSection(staged, from) {
     onGo: bound(() => {
       const r = dropStagedCategory(state.draft, staged.id, S4ON());
       if (!r.ok) return;
-      const first = state.groups[0];
-      state.selectedCat = first ? first.category.id : null;
+      const first = state.groups[0]; const left = stagedNow()[0];
+      state.selectedCat = first ? first.category.id : (left ? String(left.id) : null);
       refreshBar(); paint();
     }),
     buttons: [{ label: 'Cancelar', mods: ['ghost'], act: 'cancel', focus: true }, { label: s4Copy('dropCat'), mods: ['ghost', 'mk-quiet-danger'], act: 'go' }] });
@@ -2074,7 +2194,9 @@ function paint() {
   } : null;
   const staged = stagedNow().find((c) => String(c.id) === String(state.selectedCat));
   renderDetail($('detail'), staged ? { category: { id: staged.id, name: staged.name }, items: [] } : state.groups.find((g) => g.category.id === state.selectedCat), state.extras, {
-    s4: detailS4(staged),
+    s4: detailS4(staged, rename),
+    // B12b frame 1: a first menu with no category yet — its button opens the rail's own new-category box
+    firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),
     rename,
     locked: nameHold || state.platformPending === true,   // F-2: Sherpa is updating the menu — prices and «Agregar producto» read-only
     notice: nameHold ? RENAME_NOTICE.renames : (otherHold && (rename || categoriesUnnamed(state.draft)) ? RENAME_NOTICE.others : null),
@@ -2096,7 +2218,7 @@ function paint() {
     photoOf: rowPhoto,             // DISH PHOTOS B — null with uploads off and no photo: today's placeholder
     textTagOf: rowTextTag,         // S4 (B) — «Nombre sin publicar» / «Cambios sin publicar», only with the text-edit switch on
     onPhoto: bound((id) => { photoExpandedKey = null; openDrawer(id); pickPhoto(id, null); }),   // the camera: the drawer with the picker open
-    pendingOf: (it) => (pend.has(rowId(it)) ? { onUndo: bound(() => undoRemoval(rowId(it))), photo: pend.get(rowId(it)).photo || null, error: undoRefused === rowId(it) ? UNDO_REFUSED : null } : null),   // «Quitar del menú» (R3): + the snapshot's photo (Codex HIGH r1 P3)
+    pendingOf: (it) => (pend.has(rowId(it)) ? { onUndo: bound(() => undoRemoval(rowId(it))), photo: pend.get(rowId(it)).photo || null, error: undoRefused === rowId(it) ? (undoRefusedWhy || UNDO_REFUSED) : null } : null),   // «Quitar del menú» (R3): + the snapshot's photo (Codex HIGH r1 P3)
   });
   // F-2 — a Sherpa-written draft gets the calm notice INSTEAD of the reset offer; a merchant's own unpublishable draft keeps today's
   if (state.platformPending) offerPlatformNotice($('detail'));
@@ -2389,13 +2511,14 @@ function confirmRemoveProduct(key) {
 // a refused «Deshacer» (Codex HIGH r1 P2: its refs no longer resolve) — the row's line, view state only (never the draft); the generic
 // refusal until the owner rules a line of its own
 let undoRefused = null;
+let undoRefusedWhy = null;   // Codex #902: the hold's own sentence when «Deshacer» would promote a category whose setting is unsaved
 const UNDO_REFUSED = 'No pudimos aplicar el cambio. Recargá la página.';
 // «Deshacer» (R3): the dish back from its snapshot, its stamp withdrawn, both orders rebuilt from the served live order (§4.2)
 function undoRemoval(key) {
   const snap = pendingRemovalMap().get(key);
   if (!snap) return;
   const r = undoRemoveProduct(state.draft, key, snap, state.liveOrder, S4ON());   // Codex #183-3: S4 3(a) — a staged section is promoted again
-  if (!r.ok) { undoRefused = key; paint(); return; }   // nothing restored; the row says so
+  if (!r.ok) { undoRefused = key; undoRefusedWhy = r.code === 'staged_flags_unsaved' ? AVAIL_HOLD.undo : null; paint(); return; }   // nothing restored; the row says so
   undoRefused = null;
   state.removalStash.delete(key);
   repaintFromDraft();
@@ -3340,7 +3463,8 @@ function renderAddDrawer(d, it, keepScroll) {
     o.value = catId; o.selected = catId === disp.cat;
     sec.append(o);
   }
-  sec.addEventListener('change', bound(() => { setAddition(state.draft, id, 'cat', sec.value, { sections: state.sections === true }); state.selectedCat = sec.value; after(); renderDrawer(); holdDrawerForRename(); }));
+  sec.addEventListener('change', bound(() => { if (state.sections === true && promotionHold(state.draft, sec.value) === 'product') { state.drawerError = { target: id, field: 'cat', message: AVAIL_HOLD.product }; renderDrawer(); return; }   // Codex #901
+    setAddition(state.draft, id, 'cat', sec.value, { sections: state.sections === true }); state.selectedCat = sec.value; after(); renderDrawer(); holdDrawerForRename(); }));
   row2.append(field('Sección', sec, 'cat'));
   const prf = mk('div', 'fld pr');
   prf.append(mk('label', null, 'Precio'), mk('span', 'cur2', 'L'));

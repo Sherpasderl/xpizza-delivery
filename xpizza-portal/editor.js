@@ -370,6 +370,8 @@ export function undoRemoveProduct(draft, key, snap, liveOrder, opts = {}) {
   // STRUCTURE S4 3(a): the dish's section went back to staged with it — «Deshacer» promotes it again (sections ON only)
   const backTo = sectionsOn(opts) && snap.row.display ? stagedOf(st).find((c) => c && String(c.id) === String(snap.row.display.cat)) : null;
   if (backTo && (!sectionWriter() || typeof sectionWriter().promotedOrder !== 'function')) return { ok: false, code: 'writer_unavailable' };
+  // Codex #902: the promotion below runs OUTSIDE sectionOp (no scratch copy), so its hold is read here, before the first write
+  if (backTo && promotionHold(draft, backTo.id) === 'product') return { ok: false, code: 'staged_flags_unsaved' };
   // the row goes where the live order puts it among the rows (canonical items follow item_order); additions stay after it
   const rank = (k) => { const i = liveOrder.items.indexOf(k); return i === -1 ? Infinity : i; };
   const at = rank(key);
@@ -1043,6 +1045,67 @@ function sectionOp(draft, opts, fn) {
 const isPermutation = (next, was) => Array.isArray(next) && next.length === was.length && new Set(next.map(String)).size === next.length
   && was.every((x) => next.map(String).includes(String(x)));
 const takenNames = (st, exceptId = null) => [...catsOf(st), ...stagedOf(st)].filter((c) => c && String(c.id) !== String(exceptId)).map((c) => sectionFold(c.name || ''));
+// ── B12b — the FIRST publication's block (5f PLAN-5f-B12b-server-r3 §2.2; mockup frame 2): a never-published catalog's read says
+// first_publication:true, can_publish:false, publish_blocked:<code>. While the DRAFT holds no product «Revisar y publicar» stays disabled,
+// its title the code's approved line (an unknown code still blocks and invents no reason); a product in the draft lifts it — the
+// server re-judges at publication (409 publish_blocked). A published menu, or a read without the field: never blocked here.
+export const PUBLISH_BLOCKED_COPY = Object.freeze({ no_products: 'Agregá al menos un producto para publicar' });
+export function firstMenuBlock(read, source) {
+  if (!read || read.first_publication !== true) return { blocked: false, title: '' };
+  const hasProduct = !!(source && Array.isArray(source.items) && source.items.some((r) => r && r.display && r.display.variantOf == null));
+  if (hasProduct) return { blocked: false, title: '' };
+  const code = typeof read.publish_blocked === 'string' ? read.publish_blocked : 'no_products';
+  return { blocked: true, title: Object.prototype.hasOwnProperty.call(PUBLISH_BLOCKED_COPY, code) ? PUBLISH_BLOCKED_COPY[code] : '' };
+}
+// ── B12b — a category's availability (PLAN-portal-B12b r0 + 5f PLAN-5f-B12b-server-r3 §2.1; mockup frames 4b/5/6) ─────────────────────
+// LIVE (declared) category: membership of its id in structure.pickup_only_cats / weekend_only_cats — a list is ABSENT or NON-EMPTY,
+// never [] (the first entry makes the key appear, the last removal deletes it); appended, the stored order kept. STAGED category: the
+// flag on its staged entry, present ONLY when true; a staged id never enters a list (the promoting save writes it, promoteStaged).
+// weekend_policy is server-owned and never touched. All or nothing, sections ON only (sectionOp).
+const AVAIL_FLAGS = [['pickup_only', 'pickup_only_cats'], ['weekend_only', 'weekend_only_cats']];
+const listOf = (st, list) => (st && st.structure && Array.isArray(st.structure[list]) ? st.structure[list].map(String) : []);
+function setListed(st, list, id, on) {
+  const cur = Array.isArray(st.structure[list]) ? st.structure[list] : [];
+  const has = cur.map(String).includes(id);
+  if (on && !has) st.structure[list] = [...cur, id];
+  if (!on && has) { const next = cur.filter((x) => String(x) !== id); if (next.length) st.structure[list] = next; else delete st.structure[list]; }
+}
+// Codex #901 (12-15) — THE SERVER'S PROMOTION RULE (edit-preflight, r3 §2.1): when a STORED staged category is promoted, each list holds its
+// id exactly when the STORED entry carried the flag. So a stored empty category's first product and a change of its «Disponibilidad» can
+// never travel in one save; whichever comes second is refused here (never a 400 at «Revisar y publicar»):
+//   'availability' — it took its first product in this draft: its setting is the stored one until that is published;
+//   'product'      — its setting changed in this draft while still empty: a first product waits for that change to be saved;
+//   null           — nothing held (a category created in this draft is free: the server checks stored staged entries only).
+const storedStaged = (draft, id) => stagedOf(draft && draft.orig).find((c) => c && String(c.id) === String(id)) || null;
+const flagsDiffer = (a, b) => AVAIL_FLAGS.some(([flag]) => (a[flag] === true) !== (b[flag] === true));
+export function promotionHold(draft, id) {
+  if (!draft || !draft.state) return null;
+  const stored = storedStaged(draft, id);
+  if (!stored) return null;
+  if (catsOf(draft.state).some((c) => c && String(c.id) === String(id))) return 'availability';
+  const now = stagedOf(draft.state).find((c) => c && String(c.id) === String(id));
+  return now && flagsDiffer(now, stored) ? 'product' : null;
+}
+export function categoryAvailability(draft, id) {
+  const st = draftSource(draft); const k = String(id);
+  const staged = stagedOf(st).find((c) => c && String(c.id) === k);
+  const out = {};
+  for (const [flag, list] of AVAIL_FLAGS) out[flag] = staged ? staged[flag] === true : listOf(st, list).includes(k);
+  return out;
+}
+export function setCategoryAvailability(draft, id, flags = {}, opts = {}) {
+  return sectionOp(draft, opts, (st) => {
+    const k = String(id);
+    const staged = stagedOf(st).find((c) => c && String(c.id) === k);
+    if (!staged && !catsOf(st).some((c) => c && String(c.id) === k)) throw sectionRefusal('category_unknown');
+    const stored = staged ? null : storedStaged(draft, k);   // promoted in this draft from a stored staged entry: only the stored setting is accepted
+    if (stored) { const want = {}; for (const [flag, list] of AVAIL_FLAGS) want[flag] = typeof flags[flag] === 'boolean' ? flags[flag] : listOf(st, list).includes(k); if (flagsDiffer(want, stored)) throw sectionRefusal('promotion_unsaved'); }
+    for (const [flag, list] of AVAIL_FLAGS) {
+      if (typeof flags[flag] !== 'boolean') continue;
+      if (staged) { if (flags[flag]) staged[flag] = true; else delete staged[flag]; } else setListed(st, list, k, flags[flag]);
+    }
+  });
+}
 export function addCategory(draft, name, { after } = {}, opts = {}) {
   return sectionOp(draft, opts, (st) => {
     const w = sectionWriter();
@@ -1117,11 +1180,13 @@ function promoteStaged(draft, st, staged) {
   const now = catsOf(st).map((c) => String(c.id));
   const origStaged = stagedOf(draft.orig).map((c) => ({ id: String(c.id), after: c.after == null ? null : String(c.after) }));
   const fromStored = origStaged.some((c) => c.id === String(staged.id));
+  if (fromStored && flagsDiffer(staged, storedStaged(draft, staged.id))) throw sectionRefusal('staged_flags_unsaved');   // Codex #901: the server writes the STORED intent
   const promoted = fromStored ? origStaged.filter((c) => c.id === String(staged.id) || now.includes(c.id)) : [{ id: String(staged.id), after: staged.after }];
   const ids = w.promotedOrder(now.filter((i) => !promoted.some((p) => p.id === i)), promoted);
   const byId = new Map(catsOf(st).map((c) => [String(c.id), c]));
   st.structure.categories = ids.map((i) => byId.get(String(i)) || { id: staged.id, name: staged.name });
   setStaged(st, stagedOf(st).filter((c) => String(c.id) !== String(staged.id)));
+  for (const [flag, list] of AVAIL_FLAGS) if (staged[flag] === true) setListed(st, list, String(staged.id), true);   // B12b §2.1: the promoting save writes the intent
 }
 // 3(a) (advisor 11-13): a section declared in THIS draft (absent from the stored draft's categories) whose last dish leaves goes back to
 // staged — its stored entry when it had one, else anchored after the nearest section the stored draft declares — in stored order
@@ -1133,7 +1198,14 @@ function unpromote(draft, st, cat) {
   const c = cats[i];
   const stored = stagedOf(draft.orig).find((x) => String(x.id) === String(cat));
   const declaredBefore = cats.slice(0, i).map((x) => String(x.id)).filter((id) => !draftOnlySection(draft, id));
-  const entry = stored ? { ...clone(stored), name: c.name } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };
+  const entry = stored ? { id: stored.id, name: c.name, after: stored.after } : { id: c.id, name: c.name, after: declaredBefore.length ? declaredBefore[declaredBefore.length - 1] : null };
+  for (const [flag, list] of AVAIL_FLAGS) if (listOf(st, list).includes(String(cat))) { entry[flag] = true; setListed(st, list, String(cat), false); }   // B12b: back to staged intent
+  // Codex #901: an extras group attached to it while it was declared leaves with the declaration — a staged category carries no
+  // attachment (the server refuses category_allow on an undeclared id); the group itself stays, unattached
+  const ex = st.structure.exposure;
+  if (ex && ex.category_allow && Object.prototype.hasOwnProperty.call(ex.category_allow, String(cat))) {
+    delete ex.category_allow[String(cat)];   // the map itself stays (the server requires it once exposure exists)
+  }
   st.structure.categories = cats.filter((x) => String(x.id) !== String(cat));
   const rank = (x) => { const k = stagedOf(draft.orig).findIndex((y) => String(y.id) === String(x.id)); return k === -1 ? Infinity : k; };
   setStaged(st, [...stagedOf(st), entry].map((x, n) => [x, n]).sort((p, q) => (rank(p[0]) - rank(q[0])) || (p[1] - q[1])).map(([x]) => x));
@@ -1247,6 +1319,13 @@ export function pendingSections(draft) {
     else if (was.name !== c.name) out.push({ kind: 'category', id: String(c.id), change: 'name' });
   }
   for (const c of sa) if (!sb.some((x) => String(x.id) === String(c.id)) && !ib.includes(String(c.id))) out.push({ kind: 'category', id: String(c.id), change: 'drop' });
+  // B12b (mockup frame 5, «1 cambio sin publicar · 1 categoría»): a category whose «Disponibilidad» differs from what was loaded is ONE
+  // category change — unless it is already counted above (a new / staged / renamed-staged one says it once)
+  const availOf = (st, id) => { const s = stagedOf(st).find((c) => c && String(c.id) === id); return AVAIL_FLAGS.map(([flag, list]) => (s ? s[flag] === true : listOf(st, list).includes(id))).join(); };
+  for (const id of [...ib, ...sb.map((c) => String(c.id))]) {
+    if (out.some((x) => x.kind === 'category' && x.id === id)) continue;
+    if (availOf(draft.orig, id) !== availOf(draft.state, id)) out.push({ kind: 'category', id, change: 'availability' });
+  }
   const subsOf = (c) => (c && Array.isArray(c.subcats) ? c.subcats.map(String) : []);
   const sameSet = (x, y) => x.length === y.length && x.every((v) => y.includes(v));
   for (const c of cb) {
