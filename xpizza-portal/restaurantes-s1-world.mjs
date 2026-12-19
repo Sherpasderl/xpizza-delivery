@@ -116,7 +116,7 @@ export function realWorld() {
     async brand(brandId, name, branch = 'Centro') { await ensureSeeded(); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
     LOC,
-    now: () => NOW,   // the endpoints' clock
+    now: () => CLOCK,   // the endpoints' ONE clock (asm21: the same CLOCK the endpoints, callNow and pastLease use)
     firstBranch: (name) => { const { brand_id: _b, ...first } = draftIn('x', name); return first; },
     seed: ensureSeeded,   // the owner's id-claim seed on a platform with no brand yet (a create through the page needs it)
     // another brand takes the NAME / another holder takes the ID after the server's own check, before the brand step (AC-RACE's two
@@ -138,8 +138,8 @@ export function realWorld() {
       const done = w.call('adminDeleteDraftBrand', body);
       return { open, done, body };
     },
-    preview: (inviteId) => INVITES.invitePreview({ db, now: () => NOW }, inviteId),
-    accept: (inviteId, uid, email) => INVITES.acceptInvite({ db, now: () => NOW }, { uid, token: { email, email_verified: true } }, inviteId),
+    preview: (inviteId) => INVITES.invitePreview({ db, now: () => CLOCK }, inviteId),
+    accept: (inviteId, uid, email) => INVITES.acceptInvite({ db, now: () => CLOCK }, { uid, token: { email, email_verified: true } }, inviteId),
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
     async draft(brandId, name) { await ensureSeeded(); return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
     async materialize(rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
