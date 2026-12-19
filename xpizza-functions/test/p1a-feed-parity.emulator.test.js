@@ -78,7 +78,7 @@ async function publishSource(src, tag) {
   await sourceRefOf(fs, RID).set(canonicalize(src));
   const p = await getActivePointer(fs, RID).catch(() => ({ version: null }));
   const { inputs, built } = buildSourceCandidate(RID, src);
-  const input = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: tag, key_mode: built.key_mode, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) };
+  const input = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: tag, key_mode: built.key_mode, extras_model: built.extras_model, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) };
   return publishVersion(fs, RID, input, { expected: { activeVersionId: p.version || null }, mirror: makeRtdbMirror(rtdb) });
 }
 
