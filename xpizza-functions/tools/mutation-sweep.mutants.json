@@ -63959,10 +63959,10 @@
    "node",
    "admin/admin-activate.test.js"
   ],
-  "label": "the identity seed goes back to a read followed by an unconditional set (a late seed overwrites an identity to version 1)",
+  "label": "the identity seed overwrites an existing identity (late seed takes it back to version 1) — asm21: re-anchored in seedOne, the one create-only transaction seedIdentities now calls",
   "file": "seed_identity.js",
-  "from": "    const tx = await ref.transaction((cur) => (cur === null ? id : undefined));",
-  "to": "    const tx = { committed: !(await ref.once('value')).exists() }; if (tx.committed) await ref.set(id);",
+  "from": "    created = false; return cur;",
+  "to": "    created = true; return id;",
   "kills_with": [
    "AA-SEED-LATE: the late seed writes nothing"
   ]
