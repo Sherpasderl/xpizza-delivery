@@ -969,7 +969,8 @@ async function stagedBranch(w, brandId = 'tb_alfa', name = 'Alfa') {
     await owner(w.db, 'tb_alfa', 'ownerAA');
     await w.db.ref(`restaurants/${rid}/handhelds/h1`).set({ kind: 'handheld', last_seen: T });
     await w.db.ref('menus/tb_alfa').set({ published: true });
-    must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: portalReaders(w.db, 'tb_alfa') }), 'activate');
+    await require('../test/_pricing-live').live(w.db);   // B5: after the pricing migration — the activation flag is set (the real writer)
+    must(await S.activateBrand(w.db, { brandId: 'tb_alfa', open: [rid], now: ++T, clock: () => T, readers: readyReaders(portalReaders(w.db, 'tb_alfa')) }), 'activate');   // G6 S5a: not a readiness cell — the four cross-store facts answer READY (test/_ready-readers.js)
     assert.strictEqual((await proj()).published, false, `🔴 ${L}: activated, not yet projected`);
     const PUB = require('../portal/projection-publish');
     let tp = ++T;   // the server time of each publish below (the endpoint calls move T themselves)
