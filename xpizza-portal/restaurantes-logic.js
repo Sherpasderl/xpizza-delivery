@@ -186,7 +186,7 @@ export function hoursSummary(hours) {
 // → { kind: 'committed', body } | { kind: 'deferred', body } (committed_publication_deferred) | { kind: 'refused', code, body }
 //   | { kind: 'retry' } (audit_voided: the SAME request again) | { kind: 'forbidden' } | { kind: 'unknown' }
 export const REFUSALS = Object.freeze(['stale', 'open_required', 'not_ready', 'brand_already_on', 'name_taken', 'bad_phone', 'bad_hours', 'bad_email',
-  'op_conflict', 'already_accepted', 'ever_activated', 'not_a_draft', 'not_found', 'stale_branch']);
+  'op_conflict', 'already_accepted', 'ever_activated', 'not_a_draft', 'not_found', 'brand_closing', 'stale_branch']);
 export function classify(res) {
   if (!res || !Number.isInteger(res.status)) return { kind: 'unknown' };
   const b = isObj(res.body) ? res.body : null;
@@ -222,11 +222,13 @@ export const REFUSAL_COPY = Object.freeze({
   not_a_draft: ['No se puede eliminar: ya no es un borrador.', 'Volvé a revisar: la página se actualizó con lo que hay ahora.'],
   already_accepted: ['La invitación ya fue aceptada.', 'Volvé a revisar: la página se actualizó con lo que hay ahora.'],
   not_found: ['Este restaurante ya no existe.', 'Volvé a la lista de restaurantes.'],
+  brand_closing: ['Este restaurante se está eliminando.', 'Volvé a la lista de restaurantes.'],
   family: ['No se pudo completar.', 'Volvé a revisar y probá de nuevo.'],
 });
 export const refusalCopy = (code) => (own(REFUSAL_COPY, code) ? REFUSAL_COPY[code] : REFUSAL_COPY.family);
-// a config SAVE refusal (codex #635-6): says plainly that nothing was saved (brand_closing dropped 12-12: no server writer sends it)
-export const saveRefusalCopy = () => ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo.'];
+// a config SAVE refusal (codex #635-6): a code with its own truthful copy keeps it; anything else says plainly that nothing was saved
+const SAVE_OWN = Object.freeze(['brand_closing']);
+export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY[code] : ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo.']);
 // refusals that end in a re-read of the page (never a retry loop)
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
