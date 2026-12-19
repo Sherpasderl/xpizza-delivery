@@ -1478,6 +1478,7 @@
   "xpizza-portal/item-edit-logic.js#groupIn": "portal catalog authoring / auth / shell — catalog items, not persisted orders",
   "xpizza-portal/real-backend.mjs#fetch": "portal TEST harness (real-backend.mjs) — the REAL catalog cores' items handed to a fake transport, not production",
   "xpizza-portal/real-backend.mjs#makeBackend": "portal TEST harness (real-backend.mjs) — the REAL catalog cores' items handed to a fake transport, not production",
+  "xpizza-portal/real-backend.mjs#out": "portal TEST harness (real-backend.mjs) — wraps the REAL cores' answer (getEditableCatalogCore / catalogRequestPublish handle) as a fetch Response for the fake transport; its status read is that core's own HTTP status, not production",
   "xpizza-portal/render.js#drop": "portal catalog authoring / auth / shell — catalog items, not persisted orders",
   "xpizza-portal/render.js#renderDetail>anon": "portal catalog authoring / auth / shell — catalog items, not persisted orders",
   "xpizza-portal/review-lines.js#reviewCount": "portal catalog authoring — THE review line model's count (PLAN-portal-review-lines-r0): reads the review model's own `total` (catalog draft lines arranged from the server diff), not persisted orders",

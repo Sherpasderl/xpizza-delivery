@@ -35,7 +35,6 @@ const S = {
 };
 const keyOf = () => (S.uid && S.sel ? `${S.uid}|${S.sel.brandId}` : null);
 const can = (cap) => !!(S.sel && S.sel.caps.includes(cap));
-const factura = () => !!(S.list && S.list.uses_platform_factura === true);
 
 // a launch snapshot; alive() = still the same generation, account and brand
 function snap() {
@@ -253,7 +252,7 @@ function paintSheet(focus) {
   if (!S.person || S.status !== 'ready') { layerClear(S.sdlg); return; }
   const r = TL.rowsFrom(S.list, S.branches, Date.now()).find((x) => x.key === S.person.key);
   if (!r) { closePerson(); return; }   // removed / cancelled: the person is gone from the list
-  const v = TL.personView(r, S.branches, factura());
+  const v = TL.personView(r, S.branches);
   const scrim = el('div', 'tp-scrim');
   scrim.addEventListener('click', () => closePerson());
   const sh = el('aside', 'tp-sheet');
@@ -346,7 +345,7 @@ function paintModal(focus) {
   if (!S.modal) { layerClear(S.mdlg); return; }
   if (S.modal.kind === 'remove') return paintRemove();
   const d = S.modal.draft;
-  const v = TL.inviteView(d, S.branches, factura(), { payouts: PAGOS_LIVE });
+  const v = TL.inviteView(d, S.branches, { payouts: PAGOS_LIVE });
   const { scrim, m } = shell('in-t', false);
   const mh = el('div', 'mh');
   const title = el('div', 'mt', v.title); title.id = 'in-t';
@@ -426,7 +425,7 @@ function paintModal(focus) {
     const submit = button('btn accent', v.cta, () => submitInvite(submit, err));
     mf.append(foot, cancel, submit);
     function sync() {
-      const w = TL.inviteView(d, S.branches, factura());
+      const w = TL.inviteView(d, S.branches);
       foot.textContent = w.foot;
       submit.disabled = w.disabled || S.busy !== null;
       if (refs.fe) { refs.fe.classList.toggle('invalid', w.emailBad); refs.bad.classList.toggle('hidden', !w.emailBad); }
@@ -463,7 +462,7 @@ async function submitInvite(btn, errHost) {
   const mine = S.modal && S.modal.kind === 'invite' ? S.modal : null;
   const d = mine ? mine.draft : null;
   if (!d || S.busy !== null) return;
-  if (TL.inviteView(d, S.branches, factura()).disabled) return;
+  if (TL.inviteView(d, S.branches).disabled) return;
   const g = snap();
   S.busy = mine; btn.disabled = true; errHost.replaceChildren();
   // every completion touches the modal only if it is still the one that sent the write (Cancelar → a new draft is never replaced)

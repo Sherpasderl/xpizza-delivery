@@ -33,7 +33,12 @@ export function s4Snapshot(ref, extra = []) {   // extra: more repo-root paths t
   return createRequire(join(dir, 'xpizza-functions', 'package.json'));
 }
 
-export async function makeBackend(freq, rid) {
+// opts.manager (G7a, Codex #850-2): the caller is a MANAGER holding the per-manager «Puede editar el menú y los precios» permission
+// (5f's own seed shape, test/publish-request.emulator.test.js:68) — the editable read, the save AND «Enviar al dueño» then run
+// through 5f's real cores: getEditableCatalogCore (publish_via_request / publish_request_sent), editCatalogCore, and the real
+// catalogRequestPublish route (access/team-http-core handle → requestPublishCore). failNextRequest() makes the next request's
+// draft read throw once, so the REAL core answers its own 503 (nothing is recorded).
+export async function makeBackend(freq, rid, { manager = false } = {}) {
   const { buildSourceFromCode } = freq('./tools/seed-source-store');
   const { makeDb } = freq('./catalog/firestore-fake');
   const { createFakeDb } = freq('./merchant/_fake-db');
@@ -48,16 +53,19 @@ export async function makeBackend(freq, rid) {
   const { getEditableCatalogCore } = freq('./catalog/portal-reads');
   const PR = freq('./catalog/publish-request');
   const U = 'uOwnerS3';
+  const MGR = 'uMgrS3';
+  let caller = manager ? MGR : U;
   const fsdb = makeDb();
   const rtdb = createFakeDb({ brands: { [rid]: { name: rid, active: true, locations: { [rid]: 'member' }, activation: { state: 'legacy', since: 1 } } },
-    restaurants: { [rid]: { identity: { name: rid } } }, brand_members: { [rid]: { owners: { [U]: { granted_at: 1 } } } } });
+    restaurants: { [rid]: { identity: { name: rid } } }, ...(manager ? { platform_config: { membership_writes_enabled: true } } : {}), brand_members: { [rid]: { owners: { [U]: { granted_at: 1 } },
+      ...(manager ? { managers: { [rid]: { [MGR]: { granted_at: 1 } } }, manager_perms: { [MGR]: { can_edit_menu: true } }, profiles: { [MGR]: { name: 'Dania Reyes', email: 'm@x.hn' } } } : {}) } } });
   const seed = clone(buildSourceFromCode(rid));
   await fsdb.collection('restaurants').doc(rid).set({ pricing_key_mode: seed.key_mode });
   await sourceRefOf(fsdb, rid).set(seed);
   { const b = await readPublishBaseline(fsdb, rid, { fromStore: true }); const { input, expected } = buildPublishCandidate(rid, b, { source_sha: 's3ui' }); await publishVersion(fsdb, rid, input, { expected }); }
   assert.equal((await bootstrapIdentityStamps(fsdb, rid)).stamped, true, `premise: the real bootstrap stamped ${rid}`);
   const readActiveBuilt = async () => PR.readActiveBuiltFrom(fsdb, rid);
-  const authorize = (r, q) => authorizeCatalogEdit({ db: rtdb, verifyIdToken: async () => ({ uid: U }) }, q, r);
+  const authorize = (r, q) => authorizeCatalogEdit({ db: rtdb, verifyIdToken: async () => ({ uid: caller }) }, q, r);
   const rq = (m, auth) => ({ method: m, query: { restaurantId: rid }, get: (h) => (String(h).toLowerCase() === 'authorization' ? auth : undefined) });
   const toPrecondition = (v) => { if (typeof v !== 'string') return v; const [a, b] = v.split('.'); return /^\d+$/.test(a || '') && /^\d+$/.test(b || '') ? new Timestamp(Number(a), Number(b)) : v; };
   const addProductIo = freq('./catalog/add-product-io').addProductIo({ fs: fsdb, rtdb });
@@ -65,8 +73,29 @@ export async function makeBackend(freq, rid) {
   assert.equal(read.status, 200, `premise: the editable read (${JSON.stringify(read.body).slice(0, 200)})`);
   const calls = [];
   // the portal's fetch → the real save core (the URL, method, headers and JSON body as api.js sent them)
+  let failRequest = false; let failSent = false;
+  const failNextSentRead = () => { failSent = true; };
+  const as = (who) => { caller = who === 'owner' ? U : MGR; };
+  const failNextRequest = () => { failRequest = true; };
+  const reqDeps = { db: rtdb, get fs() { return fsdb; }, readActiveBuilt,
+    readDraft: async (r) => { if (failRequest) { failRequest = false; throw new Error('draft read unavailable (planted once)'); } return PR.readDraftFrom(fsdb, r); },
+    get addProduct() { return addProductIo; }, verifyIdToken: async () => ({ uid: caller }), now: () => 8000, randomToken: () => 'tok' };
+  const { handle } = freq('./access/team-http-core');
   const fetch = async (url, opts = {}) => {
     const u = new URL(url);
+    const out = (r) => ({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => clone(r.body) });
+    const auth = opts.headers && (opts.headers.Authorization || opts.headers.authorization);
+    if (u.pathname === '/getEditableCatalog') {
+      calls.push({ fn: 'getEditableCatalog' });
+      return out(await getEditableCatalogCore({ db: rtdb, fsdb, readActiveVersionId: getActiveVersionId, readActiveBuilt, authorize, now: () => 6000,
+        _readRequestSent: async (...a) => { if (failSent) { failSent = false; throw new Error('request read unavailable (planted once)'); } return PR.isRequestSent(...a); } },
+        { method: 'GET', query: Object.fromEntries(u.searchParams), get: (h) => (String(h).toLowerCase() === 'authorization' ? auth : undefined) }));
+    }
+    if (u.pathname === '/catalogRequestPublish') {
+      const body = JSON.parse(opts.body);
+      calls.push({ fn: 'catalogRequestPublish', body });
+      return out(await handle('catalogRequestPublish', reqDeps, { method: 'POST', body, query: Object.fromEntries(u.searchParams), get: (h) => (String(h).toLowerCase() === 'authorization' ? auth : undefined) }));
+    }
     assert.equal(u.pathname, '/editCatalog', `only the save is expected here, got ${u.pathname}`);
     const body = JSON.parse(opts.body);
     calls.push(body);
@@ -80,5 +109,5 @@ export async function makeBackend(freq, rid) {
   const publish = async (editToken, acknowledgedChanges = [], fiscalAck = false) => publishEditedCore({ db: fsdb, authorize, readActiveBuilt,
     readDraft: () => PR.readDraftFrom(fsdb, rid), publishVersion, addProduct: addProductIo }, { restaurantId: rid, token: editToken, acknowledgedChanges, fiscalAck }, rq('POST', 'Bearer t'));
   const reread = async () => (await getEditableCatalogCore({ db: rtdb, fsdb, readActiveVersionId: getActiveVersionId, readActiveBuilt, authorize, now: () => 7000 }, rq('GET', 'Bearer t'))).body;
-  return { read: read.body, fetch, calls, publish, reread };
+  return { read: read.body, fetch, calls, publish, reread, failNextRequest, failNextSentRead, as, rtdb, uidOf: (who) => (who === 'owner' ? U : MGR) };
 }

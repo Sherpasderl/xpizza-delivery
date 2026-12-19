@@ -609,6 +609,7 @@ function applyPublishRequestFacts(data) {
   state.publishViaRequest = !!(data && data.publish_via_request === true);
   // B12b (5f r3 §2.2): a never-published catalog's read — kept only when the server says so; null = today's path (fail closed to it)
   state.firstMenuRead = data && data.first_publication === true ? { first_publication: true, can_publish: data.can_publish === true, publish_blocked: typeof data.publish_blocked === 'string' ? data.publish_blocked : null } : null;
+  state.requestSent = !!(data && data.publish_request_sent === true);   // G7a A1 line 3: absent (read failed) = unknown, never «sent»
   $('review').textContent = state.publishViaRequest ? 'Enviar al dueño para publicar' : 'Revisar y publicar';
   const request = data && data.publish_request && typeof data.publish_request === 'object' ? data.publish_request : null;
   document.dispatchEvent(new CustomEvent('portal:publish-request', { detail: { request } }));
@@ -852,6 +853,19 @@ const RENAME_NOTICE = {
   others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: publicá o descartá esos cambios primero.',
   renames: 'Hay un cambio de nombre esperando publicarse. Publicalo o descartalo para seguir editando precios, fotos o agregando productos.',
 };
+// G7a A1 copy (OWNER-APPROVED 2026-12-13): a manager who SENDS (the server's publish_via_request) never publishes, so the same two
+// holds tell him to send to the owner; the owner's lines above stay exactly as approved
+const RENAME_NOTICE_REQUEST = {
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: enviá esos cambios al dueño o descartalos primero.',
+  renames: 'Hay un cambio de nombre esperando publicarse. Envialo al dueño o descartalo para seguir editando precios, fotos o agregando productos.',
+  // line 3 (owner 2026-12-13): the saved rename was SENT and nothing changed since — it is with the owner
+  sent: 'Tu cambio de nombre está con el dueño. Cuando lo publique o lo descarte, podés seguir editando precios, fotos o agregando productos.',
+};
+const renameNotice = (kind) => {
+  if (!state.publishViaRequest) return RENAME_NOTICE[kind];
+  const sent = kind === 'renames' && state.requestSent === true && !!state.draft && pendingRenames(state.draft).length === 0;   // a new local rename = a changed draft
+  return RENAME_NOTICE_REQUEST[sent ? 'sent' : kind];
+};
 const isDeclaredCategory = (id) => categoriesOf().some((c) => c && String(c.id) === String(id));
 const declaredName = (id) => { const c = categoriesOf().find((x) => x && String(x.id) === String(id)); return (c && typeof c.name === 'string') ? c.name : ''; };
 function renameStart(catId) {
@@ -970,7 +984,7 @@ function syncRenameHold() {
   const head = document.querySelector('#detail > .dhead');
   const note = document.querySelector('#detail > .secnote');
   const wants = hold && !!head && (!!document.querySelector('#detail .secren') || categoriesUnnamed(state.draft));
-  if (wants && !note) head.after(renameNote(RENAME_NOTICE.others));
+  if (wants && !note) head.after(renameNote(renameNotice('others')));
   if (!wants && note) note.remove();
 }
 function renameNote(text) {
@@ -1199,7 +1213,7 @@ function refreshBar() {
   if (nSubs) sfx4(s4Copy(nSubs === 1 ? 'barSub' : 'barSubs', { n: nSubs }));
   if (secs.some((x) => x.kind === 'order')) sfx4(s4Copy('barOrder'));
   // T-d (mockup v8 D2): who publishes, said where the merchant decides — text only
-  if (state.publishViaRequest) { const note = document.createElement('span'); note.textContent = ' · el dueño confirma y publica con la autorización fiscal'; $('rbtxt').append(note); }
+  if (state.publishViaRequest) { const note = document.createElement('span'); note.textContent = ' · el dueño confirma y publica'; $('rbtxt').append(note); }
   // Nothing typed, nothing to throw away. The review is the way forward here; discard would be a
   // control that looks live and does nothing.
   $('discard').classList.toggle('hidden', n === 0);
@@ -2199,7 +2213,7 @@ function paint() {
     firstMenu: (() => { const r = state.firstMenuRead && !state.groups.length && !stagedNow().length ? railS4() : null; return r ? { onCreate: r.onOpen } : null; })(),
     rename,
     locked: nameHold || state.platformPending === true,   // F-2: Sherpa is updating the menu — prices and «Agregar producto» read-only
-    notice: nameHold ? RENAME_NOTICE.renames : (otherHold && (rename || categoriesUnnamed(state.draft)) ? RENAME_NOTICE.others : null),
+    notice: nameHold ? renameNotice('renames') : (otherHold && (rename || categoriesUnnamed(state.draft)) ? renameNotice('others') : null),
     editable: true,
     changed: (surface, key) => changed.has(`${surface}::${key}`),
     // 🔴 BOUND AT THE CALL SITE, not declared bound. `onPrice` is one module-level function shared by
@@ -4221,6 +4235,9 @@ async function sendToOwnerFlow() {
     const rid = state.draftRid;
     const res = await editCatalog({ rid, source: submitted, baseSourceUpdateTime: state.sourceUpdateTime, token, loadedBase: baseFor(submitted), reviewed: takeReviewAck() });   // S2 §3.4 · §5.2
     if (gen !== opGeneration) return;
+    // Codex #850-1: the save wrote a NEW draft revision, so no earlier request names it any more (the server's freshness is bound
+    // to the draft revision) — line 3 returns only after THIS draft's request is accepted below, never from an older send
+    state.requestSent = false;
     if (res && res.source) {
       adopt(state.draft, res.source);
       adoptExtraRefs(res.extraRefs);
@@ -4237,6 +4254,7 @@ async function sendToOwnerFlow() {
       const names = ch.filter((c) => c && c.surface === 'category' && c.field === 'name');
       state.savedRenames = names.map((c) => ({ id: String(c.key), from: c.old, to: c.new }));
       state.savedOther = ch.length > names.length || ['added', 'removed', 'renamed'].some((k) => Array.isArray(sent[k]) && sent[k].length > 0); }
+    state.requestSent = true;                  // G7a A1 line 3: THIS draft is now with the owner (the server's publish_request_sent on reload)
     commit(state.draft);                       // saved and sent: nothing of this snapshot is pending on THIS screen any more
     repaintFromDraft();
     document.dispatchEvent(new CustomEvent('portal:publish-request-sent'));   // pubreq.js: «Enviado al dueño para publicar»

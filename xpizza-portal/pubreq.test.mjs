@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, errJson } from './ventas-harness.mjs';
 import { removeAddition } from './editor.js';
+import { makeBackend } from './real-backend.mjs';
 
 const { JSDOM, VirtualConsole } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -45,7 +46,7 @@ async function loadAll() {
   } finally { for (const f of files) { try { unlinkSync(f); } catch (_) { /* best effort */ } } }
 }
 
-async function page({ caps = OWNER_CAPS, role = 'owner', menu = MENU(), on = {} } = {}) {
+async function page({ caps = OWNER_CAPS, role = 'owner', menu = MENU(), on = {}, branchOver = {}, uid = null } = {}) {
   // every exception thrown inside a DOM event handler is recorded (jsdom otherwise only logs it), so a flow that dies in a
   // handler can be asserted on instead of passing silently
   const errors = [];
@@ -59,10 +60,11 @@ async function page({ caps = OWNER_CAPS, role = 'owner', menu = MENU(), on = {} 
     Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
   }
   globalThis.__branchesDirect = true;
-  const e1 = { brands: [{ brand_id: 'marca_f', name: 'Pizzería Del Valle' }], branches: [branch(caps, role)], membership_writes_enabled: true };
+  const b0 = { ...branch(caps, role), ...branchOver };
+  const e1 = { brands: [{ brand_id: b0.brand_id, name: 'Pizzería Del Valle' }], branches: [b0], membership_writes_enabled: true };
   const calls = installFetch((fn) => {
     const last = calls[calls.length - 1];
-    if (on[fn]) return on[fn](last && last.body);
+    if (on[fn]) return on[fn](last && last.body, last);   // + the whole recorded request (the real-world cells forward it)
     if (fn === 'getMyBranches') return okJson(e1);
     if (fn === 'getEditableCatalog') return okJson(menu);
     if (fn === 'getBranchAvailability') return okJson({ branches: [] });
@@ -72,7 +74,7 @@ async function page({ caps = OWNER_CAPS, role = 'owner', menu = MENU(), on = {} 
   });
   const mods = await loadAll();
   const d = w.document;
-  d.dispatchEvent(new w.CustomEvent('portal:auth', { detail: { uid: role === 'owner' ? 'uOwnerPR1' : 'uMgrPR01' } }));
+  d.dispatchEvent(new w.CustomEvent('portal:auth', { detail: { uid: uid || (role === 'owner' ? 'uOwnerPR1' : 'uMgrPR01') } }));
   d.dispatchEvent(new w.CustomEvent('portal:signed-in'));
   await settle(60);
   const n = (fn) => calls.filter((c) => c.fn === fn);
@@ -84,7 +86,7 @@ test('D2 manager (server publish_via_request): «Enviar al dueño para publicar�
   const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ publish_via_request: true }) });
   const rev = p.d.getElementById('review');
   assert.equal(rev.textContent, 'Enviar al dueño para publicar');
-  assert.ok(p.d.getElementById('rbtxt').textContent.includes('· el dueño confirma y publica con la autorización fiscal'));
+  assert.ok(p.d.getElementById('rbtxt').textContent.endsWith(' · el dueño confirma y publica'), 'G7a A1 (owner 12-13): no fiscal words');
   rev.click(); await settle();
   assert.equal(p.n('editCatalog').length, 1, 'the draft is saved exactly as today');
   assert.deepEqual(p.n('catalogRequestPublish').map((c) => c.body), [{ restaurantId: 'r_fx', token: 'ET-1' }], 'the request carries the token THAT save returned');
@@ -202,3 +204,155 @@ test('drawer: a refused save marks the named field INVALID and keeps it visible 
   assert.deepEqual(p.errors, [], 'the whole flow ran without an uncaught handler error');
 });
 
+
+// G7a A1 copy (OWNER-APPROVED 2026-12-13, advisor relay): a manager who SENDS (publish_via_request) never publishes, so the two
+// held-section notices tell him to send to the owner; the owner's two lines stay exactly as approved (MOCKUP-portal-photos-held-state).
+const HELD_SRC = { restaurant_id: 'r_fx', schema_version: 1, extras: [],
+  items: [{ key: 'k_uno', price: 100, display: { id: 'k_uno', cat: 'uno', name: 'Plato Uno', price: 100 } }],
+  structure: { schema_version: 2, item_order: ['k_uno'], categories: [{ id: 'uno', name: 'Primera' }] } };
+const OWNER_NOTE = {
+  renames: 'Hay un cambio de nombre esperando publicarse. Publicalo o descartalo para seguir editando precios, fotos o agregando productos.',
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: publicá o descartá esos cambios primero.' };
+const MGR_NOTE = {
+  renames: 'Hay un cambio de nombre esperando publicarse. Envialo al dueño o descartalo para seguir editando precios, fotos o agregando productos.',
+  others: 'Hay cambios sin publicar. Un cambio de nombre se publica solo: enviá esos cambios al dueño o descartalos primero.' };
+const SAVED = { renames: { pendingRenames: [{ id: 'uno', from: 'Clásicas', to: 'Primera' }] }, others: { pendingOther: true } };
+const heldNote = (d) => { const n = d.querySelector('#detail > .secnote span'); return n ? n.textContent : null; };
+for (const kind of ['renames', 'others']) {
+  test(`G7a copy — a SAVED ${kind === 'renames' ? 'section name' : 'non-name change'}: the manager who sends reads «enviá … al dueño»; the owner keeps the approved line`, async () => {
+    const mgr = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ source: HELD_SRC, publish_via_request: true, ...SAVED[kind] }) });
+    assert.equal(mgr.d.getElementById('review').textContent, 'Enviar al dueño para publicar', 'premise: this manager sends');
+    assert.equal(heldNote(mgr.d), MGR_NOTE[kind]);
+    const own = await page({ menu: MENU({ source: HELD_SRC, ...SAVED[kind] }) });
+    assert.equal(own.d.getElementById('review').textContent, 'Revisar y publicar', 'premise: the owner publishes');
+    assert.equal(heldNote(own.d), OWNER_NOTE[kind]);
+  });
+}
+
+test('G7a copy — the sending manager\'s bar note is «· el dueño confirma y publica», with no fiscal words, at every brand', async () => {
+  for (const usesPlatformFactura of [true, false]) {
+    const p = await page({ caps: MGR_CAPS, role: 'manager', menu: MENU({ publish_via_request: true, usesPlatformFactura }) });
+    const t = p.d.getElementById('rbtxt').textContent;
+    assert.ok(t.endsWith(' · el dueño confirma y publica'), `${usesPlatformFactura}: ${t}`);
+    assert.ok(!t.includes('fiscal'), 'no fiscal words');
+  }
+});
+
+// G7a A1 line 3 (OWNER-APPROVED 2026-12-13, «… o lo descarte»): the sending manager's rename is WITH the owner — the server's
+// G7a line 3 — REAL WORLD (Codex #850-2, rule 29): the editable read, the save and «Enviar al dueño» run through 5f's real cores
+// (real-backend.mjs, manager world: getEditableCatalogCore → publish_via_request / publish_request_sent, editCatalogCore, and the
+// catalogRequestPublish route → requestPublishCore) over ONE store that persists across page loads; the shell's branch caps are the
+// real resolveAccess answer. A failure is planted only in the store read (the real core then answers its own 503 / omission).
+const MGR_SENT = 'Tu cambio de nombre está con el dueño. Cuando lo publique o lo descarte, podés seguir editando precios, fotos o agregando productos.';
+const FREQ = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'));
+process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'x'.repeat(32);   // the test signing key, as structure-s3.test.mjs:15
+const RW_RID = 'la_musa';
+async function realWorld() {
+  const B = await makeBackend(FREQ, RW_RID, { manager: true });
+  const M = FREQ('./access/membership');
+  const capsOf = async (who) => { const a = await M.resolveAccess({ db: B.rtdb }, { uid: B.uidOf(who), token: {} }, RW_RID); assert.ok(a && a.ok, `premise: ${who} resolves`); return M.CAP_NAMES.filter((c) => M.can(a, c)); };
+  const fwd = async (_b, c) => {
+    const r = await B.fetch(c.url, { method: c.body === undefined ? 'GET' : 'POST', headers: { Authorization: c.auth }, ...(c.body === undefined ? {} : { body: JSON.stringify(c.body) }) });
+    const body = await r.json();
+    return r.ok ? okJson(body) : errJson(r.status, body);
+  };
+  const open = async (who = 'manager') => {
+    B.as(who);
+    const caps = await capsOf(who);
+    const p = await page({ caps, role: who, uid: B.uidOf(who), branchOver: { rid: RW_RID, brand_id: RW_RID },
+      on: { getEditableCatalog: fwd, editCatalog: fwd, catalogRequestPublish: fwd } });
+    await settle(60);
+    return p;
+  };
+  return { B, open };
+}
+const rename = async (p, v) => {
+  p.d.querySelector('#detail .secren').click(); await settle();
+  const input = p.d.querySelector('#detail .secin');
+  input.value = v; input.dispatchEvent(new p.w.Event('input'));
+  [...p.d.querySelectorAll('#detail button')].find((b) => b.textContent.trim() === 'Guardar').click(); await settle();
+};
+const send = async (p) => { p.d.getElementById('review').click(); await settle(120); };
+
+test('G7a line 3 [REAL] — the read states the manager SENDS: «Enviar al dueño para publicar», publish_request_sent false before any send', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  assert.equal(p.mods.app.state.publishViaRequest, true, 'premise: the real read says this caller sends');
+  assert.equal(p.mods.app.state.requestSent, false, 'nothing sent yet (the real read states false)');
+  assert.equal(p.d.getElementById('review').textContent, 'Enviar al dueño para publicar');
+});
+
+test('G7a line 3 [REAL] — a rename SENT in this session says «está con el dueño» at once, and again after a reload (the server\'s publish_request_sent)', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  await send(p);
+  assert.equal(p.n('catalogRequestPublish').length, 1, 'premise: sent');
+  assert.equal(W.B.calls.filter((c) => c.fn === 'catalogRequestPublish').length, 1, 'premise: the real request core answered');
+  assert.equal(heldNote(p.d), MGR_SENT);
+  const q = await W.open();
+  assert.equal(q.mods.app.state.requestSent, true, 'premise: the real read says the request for THIS draft is fresh');
+  assert.equal(heldNote(q.d), MGR_SENT);
+});
+
+test('G7a line 3 [REAL] — saved but the request FAILED (the real core\'s 503): «Envialo al dueño», now and after a reload', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  W.B.failNextRequest();
+  await send(p);
+  assert.equal(heldNote(p.d), MGR_NOTE.renames);
+  const q = await W.open();
+  assert.equal(q.mods.app.state.requestSent, false, 'premise: the real read says not sent');
+  assert.equal(heldNote(q.d), MGR_NOTE.renames);
+});
+
+test('G7a line 3 [REAL] (Codex #850-1) — sent, renamed again, saved, request FAILED, local edit discarded: «Envialo al dueño», never line 3', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  await send(p);
+  assert.equal(heldNote(p.d), MGR_SENT, 'premise: the first rename is with the owner');
+  await rename(p, 'Otra primera');
+  W.B.failNextRequest();
+  await send(p);
+  assert.equal(W.B.calls.filter((c) => c.fn === 'catalogRequestPublish').length, 2, 'premise: the second request reached the real core (and failed there)');
+  const scrim = p.d.getElementById('scrim'); scrim.classList.remove('show');
+  p.d.getElementById('discard').click(); await settle();
+  assert.equal(heldNote(p.d), MGR_NOTE.renames, '🔴 the saved second draft was never sent: not «está con el dueño»');
+  const q = await W.open();
+  assert.equal(q.mods.app.state.requestSent, false, 'the server agrees: no fresh request names the saved draft');
+  assert.equal(heldNote(q.d), MGR_NOTE.renames);
+});
+
+test('G7a line 3 [REAL] — renaming again after the send (unsaved) changes the draft: back to «Envialo al dueño»', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  await send(p);
+  assert.equal(heldNote(p.d), MGR_SENT, 'premise: with the owner');
+  await rename(p, 'Otra primera');
+  assert.equal(heldNote(p.d), MGR_NOTE.renames);
+});
+
+test('G7a line 3 [REAL] — the sent-read fails on reload (the real core OMITS publish_request_sent = unknown): «Envialo al dueño», never claimed', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  await send(p);
+  W.B.failNextSentRead();
+  const q = await W.open();
+  assert.equal(q.mods.app.state.requestSent, false, 'unknown is never «sent»');
+  assert.equal(heldNote(q.d), MGR_NOTE.renames);
+});
+
+test('G7a line 3 [REAL] — the OWNER, with the manager\'s fresh request on the same store, reads the owner\'s line (never line 3)', async () => {
+  const W = await realWorld();
+  const p = await W.open();
+  await rename(p, 'Primera de la casa');
+  await send(p);
+  assert.equal(heldNote(p.d), MGR_SENT, 'premise: the manager\'s request is fresh');
+  const o = await W.open('owner');
+  assert.equal(o.mods.app.state.publishViaRequest, false, 'premise: the owner publishes');
+  assert.equal(heldNote(o.d), OWNER_NOTE.renames);
+});
