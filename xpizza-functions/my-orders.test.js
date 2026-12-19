@@ -21,7 +21,7 @@ process.on('exit', (c) => { if (c === 0 && !FINISHED) { process.stderr.write('�
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 function fakeDb() {
-  const tree = {}; const reads = [];
+  const tree = {}; const reads = []; const failGets = new Set();   // failGets: paths whose leaf read rejects (a transport failure)
   const parts = (p) => String(p).split('/').filter(Boolean);
   const get = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), tree);
   const set = (p, v) => { const ks = parts(p); let o = tree; for (const k of ks.slice(0, -1)) { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; } if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = clone(v); };
@@ -48,14 +48,20 @@ function fakeDb() {
     };
     return api;
   };
+  // Firebase REJECTS undefined anywhere in a written value (set / update / a transaction's result) — it never drops the key
+  // (Codex #888 P3: JSON cloning hid a writer that emitted `pickup_time: undefined`). null stays legal (a delete).
+  const noUndef = (v, at, op) => {
+    if (v === undefined) throw new Error(`Reference.${op} failed: value argument contains undefined in property '${String(at).split('/').filter(Boolean).join('.')}'`);
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) noUndef(x, `${at}/${k}`, op);
+  };
   const ref = (p = '') => (withPath({
-    get: async () => { reads.push({ kind: 'get', path: p }); return snapOf(get(p)); },
-    once: async () => { reads.push({ kind: 'get', path: p }); return snapOf(get(p)); },
-    set: async (v) => set(p, v), update: async (m) => { for (const [k, v] of Object.entries(m)) set(p ? `${p}/${k}` : k, v); },
-    transaction: async (fn) => { const next = fn(clone(get(p)) ?? null); if (next === undefined) return { committed: false, snapshot: snapOf(get(p)) }; set(p, next); return { committed: true, snapshot: snapOf(get(p)) }; },
+    get: async () => { reads.push({ kind: 'get', path: p }); if (failGets.has(p)) throw new Error('read failed'); return snapOf(get(p)); },
+    once: async () => { reads.push({ kind: 'get', path: p }); if (failGets.has(p)) throw new Error('read failed'); return snapOf(get(p)); },
+    set: async (v) => { noUndef(v, p, 'set'); set(p, v); }, update: async (m) => { noUndef(m, p, 'update'); for (const [k, v] of Object.entries(m)) set(p ? `${p}/${k}` : k, v); },
+    transaction: async (fn) => { const next = fn(clone(get(p)) ?? null); if (next === undefined) return { committed: false, snapshot: snapOf(get(p)) }; noUndef(next, p, 'transaction'); set(p, next); return { committed: true, snapshot: snapOf(get(p)) }; },
     orderByChild: (c) => query(p, c),
   }, p));
-  return { tree, reads, get, set, ref };
+  return { tree, reads, failGets, get, set, ref };
 }
 
 const A = 'u_' + 'a'.repeat(24), B = 'u_' + 'b'.repeat(24);
@@ -155,12 +161,12 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual(r.body.active.map((x) => x.order_id), ['XPZ-sch', 'XPZ-clm', 'XPZ-onl', 'XPZ-new'], '🔴 active = non-terminal, newest first');
     assert.deepStrictEqual(r.body.past.map((x) => x.order_id), ['XPZ-del', 'XPZ-can', 'XPZ-cmp'], '🔴 past = delivered / cancelled / completed, newest first');
     assert.strictEqual(r.body.next_cursor, null);
-    const KEYS = ['driver_first_name', 'items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'total', 'ts'];   // driver_first_name: (5) 5c, always present (null unless a fulfilled delivery)
+    const KEYS = ['driver_first_name', 'items', 'items_text', 'order_id', 'order_type', 'restaurant', 'status', 'tender_method', 'total', 'ts'];   // tender_method: owner 12-14 cash-cancel rule, always present ('cash' | 'card' | null)   // driver_first_name: (5) 5c, always present (null unless a fulfilled delivery)
     for (const row of [...r.body.active, ...r.body.past]) {
       const e = db.get(`user_orders/${A}/${row.order_id}`);
       const snap = e.price_snapshot !== undefined;   // S-D: the additive price snapshot passes through verbatim when stored
       assert.deepStrictEqual(Object.keys(row).sort(), snap ? [...KEYS, 'price_snapshot'].sort() : KEYS, `🔴 ${row.order_id}: the projection is exactly the whitelist`);
-      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), driver_first_name: null, ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
+      assert.deepStrictEqual(row, { order_id: row.order_id, ts: e.ts, total: e.total, order_type: e.order_type, restaurant: e.restaurant, status: e.status, items_text: e.items_text, items: withIds(e.restaurant, e.items || []), driver_first_name: null, tender_method: null, ...(snap ? { price_snapshot: e.price_snapshot } : {}) }, `${row.order_id}: the stored values (+ each line's dish_id)`);
     }
     assert.deepStrictEqual(r.body.active.find((x) => x.order_id === 'XPZ-onl').items, [{ key: 'Margherita', qty: 2, dish_id: cidOf('x_pizza', 'Margherita') }], 'the confirm-time recipe');
     const cash = r.body.active.find((x) => x.order_id === 'XPZ-new');
@@ -211,9 +217,9 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual({ path: qs[0].path, child: qs[0].child, last: qs[0].last }, { path: `user_orders/${A}`, child: 'ts', last: 11 }, '🔴 orderByChild(ts).limitToLast(limit + 1)');
     const gets = db.reads.filter((x) => x.kind === 'get').map((x) => x.path).sort();
     const rows = Array.from({ length: 10 }, (_, i) => `orders/XPZ-q${29 - i}/display_number`);
-    assert.deepStrictEqual(gets, [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, `user_profiles/${A}/deleting_at`, ...rows].sort(), '🔴 no other read: the tombstone checks + ONE display_number point read per RETURNED row (never the probe row, never a whole order)');
+    assert.deepStrictEqual(gets, [`deleted_uids/${A}`, `user_private/${A}/deleted_at`, `user_profiles/${A}/deleting_at`, ...rows].sort(), '🔴 no other read: the tombstone checks + ONE display_number leaf read per RETURNED row (never the probe row, never a whole order; NO payment_method read — no row here is cancelled)');
   }
-  ok('bounded reads: ONE orderByChild(ts).limitToLast(limit + 1) query on the caller\'s node; then only the three tombstone checks (R2.1) and one display_number point read per returned row (≤ limit)');
+  ok('bounded reads: ONE orderByChild(ts).limitToLast(limit + 1) query on the caller\'s node; then only the three tombstone checks (R2.1) and one display_number leaf read per returned row (≤ limit); no tender read for a non-cancelled row');
 
   // ── 7. the projection is a WHITELIST (an internal field never leaves); S-D forward-compat: additive recipe fields pass through ──
   {
@@ -293,22 +299,39 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
   // ══ RECEIPT detail mode (NOTE-getMyOrders-receipt, approved 2026-11-01): ?context=platform&order_id=X ══
   // Orders come from the REAL intake chain: storedCtx (a minted server envío ctx) → DW.withDelivery (the breakdown with envío + tip)
   // → pricedLineItems (x_pizza's factura-priced lines) → buildCreateOrderUpdates → attachCustomerAttribution — exactly createOrder's
-  // order. The online-card case uses the same builder with payment_method 'online' (chargeOnlineOrder's pending record shares these
-  // field names; its builder is inline in index.js) + the REAL confirm patch (buildMaterializeUpdates).
+  // order (a pickup carries createOrder's fields.pickup_time, 'standard' by default). The online-card case (Codex #888 P3) runs
+  // chargeOnlineOrder's OWN pending writer — the pendingOrderRecord literal + its pickup / delivery tail, LIFTED from index.js and run
+  // as written — then the REAL confirm patch (buildMaterializeUpdates) over the STORED pending order. The fake DB rejects undefined.
   const P = require('./delivery/delivery-pricing'); const DW = require('./delivery/delivery-wire');
   const { pricedLineItems } = require('./factura/pricing'); const { EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
   const { buildCreateOrderUpdates } = require('./create-order-build');
+  const IDX = require('fs').readFileSync(require('path').join(__dirname, 'index.js'), 'utf8');
+  const lift = (from, to) => { assert.ok(IDX.split(from).length === 2, `premise: index.js has «${from.trim().slice(0, 50)}» once`); const a = IDX.indexOf(from); const b = IDX.indexOf(to, a); assert.ok(b > a, 'premise: the hunk closes'); return IDX.slice(a, b + to.length); };
+  const PENDING_SRC = lift('  const pendingOrderRecord = {\n', '\n  };\n');
+  const PENDING_TAIL = lift("  if (orderType === 'delivery') {\n    pendingOrderRecord.lat = lat;\n", '    pendingOrderRecord.pickup_time = fields.pickup_time;\n  }\n');
+  assert.ok(PENDING_SRC.includes("payment_method: 'online',") && PENDING_SRC.includes("status: 'pending_payment',"), 'premise: the lifted literal is the online pending record');
+  const placeOnline = async (db, uid, id, { rid, type, now, body, bd, fp, fields, dq }) => {
+    const pending = require('vm').runInNewContext(`(function () {\n${PENDING_SRC}${PENDING_TAIL}  return pendingOrderRecord;\n})()`, {
+      orderId: id, fields, DW, dq, effTotal: bd.total_cents / 100, total_cents: bd.total_cents, subtotal_cents: bd.subtotal_cents, tax_cents: bd.tax_cents, effBreakdown: bd,
+      OFW: require('./marketing/offer-wire'), OFP: require('./marketing/offer-price'), onlineRewardStamp: {}, redemptionCanonical: null, groupCapabilities: () => ({ render: false }),
+      CI: require('./catalog/charge-inputs'), body: { items: body }, orderType: type, now, restaurantId: rid, menuOrderVersionOf: () => null, pricingTables: undefined, facturaPriced: fp,
+      customer_uid: uid, normalizeReorderItems: require('./reorder-normalize').normalizeReorderItems, lat: type === 'delivery' ? 14.07 : null, lng: type === 'delivery' ? -87.19 : null });
+    await db.ref(`orders/${id}`).set(pending);   // the hidden pending order (no history entry yet)
+    assert.strictEqual(db.get(`user_orders/${uid}/${id}`), undefined, 'premise: a pending online order has no history entry');
+    await db.ref().update(buildMaterializeUpdates({ orderId: id, order: db.get(`orders/${id}`), trackingToken: 'tk' + id.slice(-4), now: now + 1, restaurant: rid, paymentMethod: 'online' }));
+  };
   const place = async (db, uid, id, { rid = 'x_pizza', type = 'delivery', pay = 'cash', tip = 0, now = 100, items } = {}) => {
     const ctx = type === 'delivery' ? P.storedCtx({ delivery_snapshot: { mode: 'delivery', policy_version: 1, km: 3.2, band: 1, promo: null }, delivery_cents: 4000, promo_discount_cents: 500, ...(tip ? { tip_cents: tip } : {}) }) : null;
     const bd = DW.withDelivery({ ctx }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
     const body = items || (rid === 'x_pizza' ? [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }] : [{ id: Object.keys(MENU_BY_RESTAURANT.la_musa)[0], name: 'x', qty: 1 }]);
     const fp = rid === 'x_pizza' ? pricedLineItems(body, MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza) : { items: null, error: null };
+    const fields = { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: 'sin cebolla', ...(type === 'delivery' ? { address_detected: 'Col. Palmira', address_details: 'casa azul', address_area: 'Palmira' } : { pickup_time: 'standard' }) };
+    if (pay === 'online') return placeOnline(db, uid, id, { rid, type, now, body, bd, fp, fields, dq: { ctx } });
     const u = buildCreateOrderUpdates({ orderId: id, orderType: type, now, trackingToken: 'tk' + id.slice(-4), total: bd.total_cents / 100, lat: type === 'delivery' ? 14.07 : null, lng: type === 'delivery' ? -87.19 : null,
-      fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: 'sin cebolla', payment_method: pay, ...(type === 'delivery' ? { address_detected: 'Col. Palmira', address_details: 'casa azul', address_area: 'Palmira' } : {}) },
+      fields: { ...fields, payment_method: pay },
       hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid, priceBreakdown: bd, facturaPriced: fp, cashTenderedCents: pay === 'cash' ? 50000 : null });
     attachCustomerAttribution(u, id, uid, { now, total: bd.total_cents / 100, orderType: type, items_text: '2x Margherita', restaurantId: rid, tables: codeTables(rid), items: body });
     await db.ref().update(u);
-    if (pay === 'online') await db.ref().update(buildMaterializeUpdates({ orderId: id, order: { ...db.get(`orders/${id}`), customer_uid: uid }, trackingToken: 'tk' + id.slice(-4), now: now + 1, restaurant: rid, paymentMethod: 'online' }));
     return u;
   };
   const rcpt = (call, token, id, extra = {}) => call({ token, query: { context: 'platform', order_id: id, ...extra } });
@@ -356,6 +379,51 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     assert.deepStrictEqual(rc.tender, { method: 'card' }); assert.strictEqual(rc.lines.length, 1);
   }
   ok('receipt R3: an online card order (the real confirm patch) ⇒ tender card, priced lines');
+
+  // ── T1. tender_method on the LIST row (owner 12-14 cash-cancel rule: capp's cold-opened past receipt is right on first paint) ──
+  // RULING B (advisor 12-14, Codex #888 P2): RESOLVED ONLY FOR status cancelled — ONE payment_method leaf read per CANCELLED row
+  // (fnOf's bounded pattern), ZERO for every other row (their tender_method is null). Orders from the REAL writers (createOrder's
+  // builder; chargeOnlineOrder's pending writer + the confirm patch); a legacy order (no payment_method), a malformed stored value
+  // and a FAILED read ⇒ null (unknown keeps capp's refund line). The SAME derivation as the receipt's tender.method.
+  {
+    const db = fakeDb(); const { call } = harness(db); const t = `tok-${A}`;
+    await place(db, A, 'XPZ-tc', { pay: 'cash', now: 100 });                                 // the case: a cancelled CASH order
+    await place(db, A, 'LMS-td', { rid: 'la_musa', type: 'pickup', pay: 'card_delivery', now: 110 });
+    await place(db, A, 'XPZ-to', { type: 'pickup', pay: 'online', now: 120 });
+    await intake(db, A, 'XPZ-tl', { now: 130 });                                           // legacy: no payment_method stored
+    await place(db, A, 'XPZ-tx', { pay: 'cash', now: 140 }); db.set('orders/XPZ-tx/payment_method', 'constructor');   // malformed
+    await place(db, A, 'XPZ-tf', { pay: 'cash', now: 150 }); db.failGets.add('orders/XPZ-tf/payment_method');           // the read fails
+    const CANCELLED = ['XPZ-tc', 'LMS-td', 'XPZ-to', 'XPZ-tl', 'XPZ-tx', 'XPZ-tf'];
+    for (const id of CANCELLED) await mirror(db, A, id, 'cancelled');
+    await place(db, A, 'XPZ-ta', { pay: 'cash', now: 160 });                                 // active (new)
+    await place(db, A, 'XPZ-tv', { pay: 'cash', now: 170 }); await mirror(db, A, 'XPZ-tv', 'delivered');
+    await place(db, A, 'XPZ-tp', { type: 'pickup', pay: 'online', now: 180 }); await mirror(db, A, 'XPZ-tp', 'completed');
+    const OTHER = ['XPZ-ta', 'XPZ-tv', 'XPZ-tp'];
+    assert.strictEqual(db.get('orders/XPZ-tc/payment_method'), 'cash', 'premise: createOrder stored the tender');
+    assert.strictEqual(db.get('orders/XPZ-to/payment_method'), 'online', 'premise: the online pending writer stored the tender');
+    assert.strictEqual(db.get('orders/LMS-td/pickup_time'), 'standard', 'premise: the pickup carries pickup_time (the production record)');
+    assert.strictEqual(db.get('orders/XPZ-tl/payment_method'), undefined, 'premise: the legacy order has no tender');
+    for (const id of OTHER) assert.ok(db.get(`orders/${id}/payment_method`), `premise: ${id} HAS a stored tender (null on its row is the rule, not missing data)`);
+    db.reads.length = 0;
+    const r = await call({ token: t });
+    const pmReads = db.reads.filter((x) => x.kind === 'get' && /\/payment_method$/.test(x.path)).map((x) => x.path).sort();
+    assert.deepStrictEqual(pmReads, CANCELLED.map((id) => `orders/${id}/payment_method`).sort(), '🔴 TM-READS: exactly ONE payment_method leaf read per CANCELLED row and ZERO for any other row');
+    assert.ok(!db.reads.some((x) => x.kind === 'get' && /^orders\/[^/]+$/.test(x.path)), '🔴 TM-READS: never a whole order');
+    const rows = Object.fromEntries([...r.body.active, ...r.body.past].map((x) => [x.order_id, x]));
+    const want = { 'XPZ-tc': 'cash', 'LMS-td': 'card', 'XPZ-to': 'card', 'XPZ-tl': null, 'XPZ-tx': null, 'XPZ-tf': null, 'XPZ-ta': null, 'XPZ-tv': null, 'XPZ-tp': null };
+    assert.strictEqual(Object.keys(rows).length, Object.keys(want).length, 'premise: every order is on the page');
+    for (const [id, m] of Object.entries(want)) {
+      assert.ok('tender_method' in rows[id], `🔴 TM: ${id} carries tender_method (always present)`);
+      assert.strictEqual(rows[id].tender_method, m, `🔴 TM: ${id} ⇒ ${m}`);
+      assert.ok(!('cash_tendered_cents' in rows[id]) && !('tender' in rows[id]), `TM: ${id} — no other tender data on the row`);
+    }
+    for (const id of CANCELLED.filter((x) => x !== 'XPZ-tf')) {
+      const rc = (await rcpt(call, t, id)).body.receipt;
+      assert.strictEqual(rows[id].tender_method, rc.tender.method, `🔴 TM: ${id} — the cancelled row and its receipt agree (one derivation)`);
+    }
+    assert.ok(r.body.past.some((x) => x.order_id === 'XPZ-tc' && x.tender_method === 'cash'), '🔴 TM: the cancelled cash order is a PAST row with tender cash');
+  }
+  ok('tender_method (owner 12-14, ruling B): resolved ONLY for a cancelled row — one payment_method leaf read each, the receipt\'s derivation (cash; card on delivery and online ⇒ card; legacy / malformed / failed read ⇒ null); every other row is null with NO read; no digits, no other tender data');
 
   // ── R3b. the EXPORTED projectReceipt is the handler's own projector (advisor 11-14: capp composes it, never a replica) ──
   {
@@ -474,7 +542,7 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     const bd = DW.withDelivery({ ctx: null }, { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 });
     const items = [{ name: 'Margherita', qty: 2, extras: [{ name: 'Mozzarella' }] }];
     const u = buildScheduledOrderRecord({ orderId: 'XPZ-sch', orderType: 'pickup', now: 100, trackingToken: 'tk-sch', total: 300, lat: null, lng: null,
-      fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: 'cash' },
+      fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: 'cash', pickup_time: 'standard' },
       hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: 'x_pizza', priceBreakdown: bd,
       facturaPriced: pricedLineItems(items, MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza), cashTenderedCents: 50000, scheduledFor: 5000, releaseAt: 4000 });
     attachCustomerAttribution(u, 'XPZ-sch', A, { now: 100, total: 300, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', tables: codeTables('x_pizza'), items });

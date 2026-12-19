@@ -9315,6 +9315,7 @@
     "xpizza-functions/ledger-writes.guard.test.js",
     "xpizza-functions/materialize-hub.test.js",
     "xpizza-functions/merchant-no-money.guard.test.js",
+    "xpizza-functions/my-orders.test.js",
     "xpizza-functions/n2-paid-strand-decision.test.js",
     "xpizza-functions/order-creators.guard.test.js",
     "xpizza-functions/order-exists-census.guard.test.js",
@@ -11237,7 +11238,7 @@
    "sha": "fb308456f275f11fdb6c188b732781359ba362be",
    "blob": "05f21f11636bf6846e85a8d78345a038170a3c92",
    "consumer": "customer-app/capp-s7a2.test.mjs",
-   "live_differs": false
+   "live_differs": true
   },
   {
    "site": "customer-app/fixtures/addr/gen-addr.mjs",

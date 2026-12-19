@@ -769,6 +769,10 @@
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
+  "my-orders.js|tmOf|once|orders/{}/payment_method": {
+   "count": 1,
+   "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
+  },
   "my-orders.js|fnOf|once|orders/{}/customer_uid": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -2207,6 +2211,9 @@
   ],
   "my-orders.js|getMyOrders": [
    "my-orders.js|getMyOrders"
+  ],
+  "my-orders.js|tmOf": [
+   "my-orders.js|tmOf"
   ],
   "order-dedup.js|readContentStampByKeys": [
    "index.js|createOrderApp.all > order-dedup.js|readContentStamp > order-dedup.js|readContentStampByKeys",

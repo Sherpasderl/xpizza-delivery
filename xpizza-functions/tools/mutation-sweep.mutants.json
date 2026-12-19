@@ -58290,5 +58290,80 @@
   "kills_with": [
    "QKW-"
   ]
+ },
+ {
+  "id": "tm-01",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the list row drops the tender",
+  "file": "my-orders.js",
+  "from": "driver_first_name: fns[i], tender_method: tms[i] };",
+  "to": "driver_first_name: fns[i] };",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "the projection is exactly the whitelist"
+  ]
+ },
+ {
+  "id": "tm-02",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the raw payment_method reaches the row (card_delivery / online not mapped to card)",
+  "file": "my-orders.js",
+  "from": "try { return tenderOf((await db.ref(`orders/${row.order_id}/payment_method`).once('value')).val()); }",
+  "to": "try { return ((await db.ref(`orders/${row.order_id}/payment_method`).once('value')).val()); }",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TM: LMS-td ⇒ card"
+  ]
+ },
+ {
+  "id": "tm-03",
+  "slice": "capp-tender-method",
+  "label": "tenderOf: an inherited key (a stored constructor) maps to a non-null tender",
+  "file": "my-orders.js",
+  "from": "const tenderOf = (pm) => (typeof pm === 'string' && Object.prototype.hasOwnProperty.call(TENDER, pm) ? TENDER[pm] : null);",
+  "to": "const tenderOf = (pm) => TENDER[pm] || null;",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "✗ 🔴 TM: XPZ-tx ⇒ null"
+  ]
+ },
+ {
+  "id": "tm-04",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the tender leaf is read for EVERY row again (the cancelled-only bound dropped)",
+  "file": "my-orders.js",
+  "from": "        if (row.status !== 'cancelled') return null;\n        try { return tenderOf(",
+  "to": "        try { return tenderOf(",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "🔴 no other read: the tombstone checks"
+  ]
+ },
+ {
+  "id": "tm-05",
+  "slice": "capp-tender-method",
+  "label": "tender_method: the tender leaf is read for every TERMINAL row (delivered / completed too), not only a cancelled one",
+  "file": "my-orders.js",
+  "from": "        if (row.status !== 'cancelled') return null;\n        try { return tenderOf(",
+  "to": "        if (!TERMINAL.has(row.status)) return null;\n        try { return tenderOf(",
+  "command": [
+   "node",
+   "my-orders.test.js"
+  ],
+  "kills_with": [
+   "🔴 TM-READS: exactly ONE payment_method leaf read per CANCELLED row"
+  ]
  }
 ]
