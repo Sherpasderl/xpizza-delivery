@@ -286,12 +286,13 @@ function withoutSw(src) {
 // train asm3 (2e): the shell-wait layer (newest) is folded out of app.js before every older fold below
 const readSw = (f) => (f === 'app.js' ? withoutSw(read(f)) : read(f));
 test('B12b category authoring: app.js / editor.js / extras-logic.js / render.js / review.js gain exactly the named hunks — folding them out gives B12B_BASE byte-for-byte', () => {
+  const own = (f) => withoutG7C(f, rawBytes(f));   // asm21: the SIBLING layer (G7C) is peeled first, so this pin judges only B12b's own hunks
   assert.deepEqual(Object.keys(B12B_FOLD), ['app.js', 'editor.js', 'extras-logic.js', 'render.js', 'review.js'], 'the layer touches these five frozen files only');
   for (const f of Object.keys(B12B_FOLD)) {
     const was = execFileSync('git', ['show', `${B12B_BASE}:xpizza-portal/${f}`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
-    assert.notEqual(withoutB12B(f, rawBytes(f)), rawBytes(f), `non-vacuity: the ${f} fold changes something`);
-    assert.equal(withoutB12B(f, rawBytes(f)), was, `${f} minus the layer ≠ ${B12B_BASE}`);
-    assert.notEqual(withoutB12B(f, rawBytes(f) + '\n// stray\n'), was, `non-vacuity: a stray edit to ${f} survives the fold (and fails the pin)`);
+    assert.notEqual(withoutB12B(f, own(f)), own(f), `non-vacuity: the ${f} fold changes something`);
+    assert.equal(withoutB12B(f, own(f)), was, `${f} minus the layer ≠ ${B12B_BASE}`);
+    assert.notEqual(withoutB12B(f, own(f) + '\n// stray\n'), was, `non-vacuity: a stray edit to ${f} survives the fold (and fails the pin)`);
   }
   assert.throws(() => withoutB12B('render.js', rawBytes('render.js').replace('Tu menú está vacío', 'Tu menú está vacíoX')), 'an edit INSIDE a render.js hunk breaks the fold');
   assert.throws(() => withoutB12B('review.js', rawBytes('review.js').replace('Volver a editar', 'Volver a editarX')), 'an edit INSIDE a review.js hunk breaks the fold');
@@ -640,9 +641,10 @@ test('UNSAVED EDITS: app.js / item-edit-logic.js gain exactly the named hunks �
 // G7a A1 COPY — the newest layer pinned on disk: app.js minus exactly its named hunks is G7C_BASE's app.js byte-for-byte
 test('G7a A1 COPY: app.js gains exactly the named hunks — folding them out gives G7C_BASE byte-for-byte; an edit outside or inside one fails', () => {
   const was = execFileSync('git', ['show', `${G7C_BASE}:xpizza-portal/app.js`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
-  assert.equal(withoutG7C('app.js', rawBytes('app.js')), was, 'app.js minus the G7C hunks ≠ the A1 app.js');
+  const own = () => withoutB12B('app.js', rawBytes('app.js'));   // asm21: the SIBLING layer (B12B) is peeled first, so this pin judges only G7C's own hunks
+  assert.equal(withoutG7C('app.js', own()), was, 'app.js minus the G7C hunks ≠ the A1 app.js');
   assert.deepEqual(Object.keys(G7C_FOLD), ['app.js'], 'the layer folds app.js only');
-  assert.ok(withoutG7C('app.js', rawBytes('app.js')).length < rawBytes('app.js').length, 'non-vacuity: the fold removes something');
-  assert.notEqual(withoutG7C('app.js', rawBytes('app.js').replace('function syncUi() {', 'function syncUi() { ')), was, 'an edit outside the hunks survives the fold');
-  assert.throws(() => withoutG7C('app.js', rawBytes('app.js').replace("renameNotice('others')));", "renameNotice('renames')));")), /G7C hunk occurs exactly once/, 'an edit inside a hunk fails');
+  assert.ok(withoutG7C('app.js', own()).length < own().length, 'non-vacuity: the fold removes something');
+  assert.notEqual(withoutG7C('app.js', own().replace('function syncUi() {', 'function syncUi() { ')), was, 'an edit outside the hunks survives the fold');
+  assert.throws(() => withoutG7C('app.js', own().replace("renameNotice('others')));", "renameNotice('renames')));")), /G7C hunk occurs exactly once/, 'an edit inside a hunk fails');
 });
