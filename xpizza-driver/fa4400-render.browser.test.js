@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { createRequire } from 'node:module';
-import { offerScreenHtml, incomingBannerHtml } from './stacked-view.js';
+import { offerScreenHtml, incomingBannerHtml, activeCardHtml } from './stacked-view.js';
 import { singleOrderCardHtml } from './single-order-view.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
@@ -382,6 +382,164 @@ t('Codex306 MUTANT C: a RENDERER markup change (drop .slide-thumb) makes that sl
   assert.equal(thumbMutCard.fired['acceptCard__drag'], 0, `acceptCard drag still fired after breaking .slide-thumb (${thumbMutCard.fired['acceptCard__drag']})`);
   assert.equal(thumbMutCard.fired['acceptCard__enter'], 0, 'acceptCard Enter still fired after breaking .slide-thumb');
   for (const k of KEYS.filter((x) => x !== 'acceptCard')) assert.equal(thumbMutCard.fired[k + '__drag'], 1, `${k} drag should be unaffected by the acceptCard mutant`);
+});
+
+// ---------- 385 slice: text-fit of the named / cobré delivery slide CTA (16b) ----------
+// The monetary amount «L {monto}» is NBSP-glued in stacked-view.js (:377 cobré, :379 named) so it NEVER splits across a
+// line break — «385» can't orphan onto its own line. Proven as a REAL rendered measure (not a source scan): the shipped
+// Figtree is inlined as data: URIs (a woff2 fetch over file:// is CORS-blocked → fallback metrics; data: loads the real
+// face), the REAL activeCardHtml slide is rendered at 360 AND 390, and a Range over the «L\u00A0{monto}» substring must
+// yield exactly ONE client rect (one line). RED on the pre-glue plain space (the amount wraps to a second line).
+const FIGTREE_CSS = (() => {
+  let css = readFileSync(join(__dir, 'figtree-fonts.css'), 'utf8');
+  css = css.replace(/url\((fonts-figtree\/[^)]+\.woff2)\)/g, (_m, p) => `url(data:font/woff2;base64,${readFileSync(join(__dir, p)).toString('base64')})`);
+  return css.replace(/font-display:optional/g, 'font-display:block');
+})();
+const tfDeps = { ICONS: new Proxy({}, { get: (_, k) => `<svg data-ic="${String(k)}"></svg>` }), esc: (s) => String(s == null ? '' : s), scheduledBadge: () => '', RESTAURANT: { lat: 15.5, lng: -88.03 }, navPref: 'Waze' };
+const tfOrder = { customer_name: 'Alejandra Reyes', total: 385, payment_method: 'cash', address_detected: 'Col. Trejo, 12 calle, casa 1215', address_details: 'Portón negro', customer_phone: '+504 9999 0000', summary_lines: [{ name: 'Pizza', qty: 1, cents: 28000 }] };
+const tfEntry = { orderId: 'o1', phase: 'delivery', order: tfOrder, deliveryTask: { id: 'd1', destination_address: tfOrder.address_detected, recipient_name: 'Alejandra' }, pickupTask: { id: 'p1', destination_lat: 15.5, destination_lng: -88.03 } };
+// named = the REAL solo en-route alCliente (#14 — the screen that orphaned «385»); stacked = promoted survivor (#28);
+// cobre = solo arrived (#15, llegue). All three carry the amount on the delivery slide and are tested for cohesion.
+const tfNamed = activeCardHtml(tfEntry, tfDeps, { ordinal: 1, solo: true, showActualPill: true, navLabel: '', previewHtml: '' });                                     // «Entregado · Alejandra L {monto}» → wraps at 360 (solo en-route #14)
+const tfStacked = activeCardHtml(tfEntry, tfDeps, { ordinal: 2, solo: false, showActualPill: true, navLabel: '', previewHtml: '<div class="after-card"></div>' });    // «Entregado · Alejandra L {monto}» → wraps at 360 (stacked survivor)
+const tfCobre = activeCardHtml(tfEntry, tfDeps, { ordinal: 1, solo: true, showActualPill: true, navLabel: '', previewHtml: '', soloArrival: true, arrived: true });                 // «Entregado · cobré L {monto}» (#15 llegue)
+function tfMeasure(width) {
+  const d2 = mkdtempSync(join(tmpdir(), 'fa4400-tf-'));
+  const prof = mkdtempSync(join(tmpdir(), 'fa4400-tfchrome-'));
+  const page2 = join(d2, `tf-${width}.html`);
+  const doc = `<!doctype html><html lang=es><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">`
+    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}</style></head><body>`
+    + `<div id="named">${tfNamed}</div><div id="stacked">${tfStacked}</div><div id="cobre">${tfCobre}</div>`
+    + `<script>window.addEventListener('load',async()=>{try{await document.fonts.ready;}catch(e){}`
+    + `function amt(sel){var st=document.querySelector('#'+sel+' .slide-text');if(!st)return {err:'no slide-text'};`
+    + `var w=document.createTreeWalker(st,NodeFilter.SHOW_TEXT,null),tn=null;while(w.nextNode()){if(/L[\\s\\u00A0]\\d/.test(w.currentNode.textContent)){tn=w.currentNode;break;}}`
+    + `if(!tn)return {err:'no L-amount text node',html:st.innerHTML.slice(0,80)};`
+    + `var txt=tn.textContent,i=txt.search(/L[\\s\\u00A0]\\d/);var r=document.createRange();r.setStart(tn,i);r.setEnd(tn,txt.length);var full=document.createRange();full.selectNodeContents(st);`
+    + `return {lines:r.getClientRects().length,cta:full.getClientRects().length,seg:txt.slice(i),font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`
+    + `document.title='PROBE'+JSON.stringify({named:amt('named'),stacked:amt('stacked'),cobre:amt('cobre')});});<\/script></body></html>`;
+  writeFileSync(page2, doc);
+  try {
+    const dom = execFileSync(resolveChrome(), ['--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${prof}`, '--no-first-run', '--hide-scrollbars', `--window-size=${width},844`, '--virtual-time-budget=3500', '--dump-dom', `file://${page2}`], { encoding: 'utf8', maxBuffer: 1e8 });
+    return JSON.parse(dom.match(/PROBE(\{[\s\S]*?\})<\/title>/)[1]);
+  } finally { rmSync(d2, { recursive: true, force: true }); rmSync(prof, { recursive: true, force: true }); }
+}
+const TF = { 320: tfMeasure(320), 390: tfMeasure(390) };
+// At 320 all three CTAs WRAP (the long name «Alejandra», and the shorter «cobré»; asserted cta >= 2 so the cohesion
+// check is never vacuous); the amount «L {monto}» must still drop WHOLE to its own line (one rect). At 390 all fit one line.
+for (const w of [320, 390]) {
+  const tf = TF[w];
+  for (const v of ['named', 'stacked', 'cobre']) {
+    t(`385 slice: ${v} delivery CTA amount «L {monto}» never splits (no «385» orphan) @ ${w}px, real Figtree`, () => {
+      assert.equal(tf[v].font, 'Figtree', `${v} CTA not rendered in Figtree @${w} (metrics untrustworthy): ${JSON.stringify(tf[v])}`);
+      if (w === 320) assert.ok(tf[v].cta >= 2, `${v} CTA did NOT wrap @320 — amount-cohesion check would be vacuous: ${JSON.stringify(tf[v])}`);
+      if (w === 390) assert.equal(tf[v].cta, 1, `${v} CTA should fit one line @390: ${JSON.stringify(tf[v])}`);
+      assert.equal(tf[v].lines, 1, `${v} CTA amount split across ${tf[v].lines} line(s) @${w} — «385» orphaned: ${JSON.stringify(tf[v])}`);
+    });
+  }
+}
+
+// ---------- 385 slice: EVERY slide-CTA kind clears the thumb >=8px AND wraps to <=2 clean lines (16b/16c) ----------
+// Codex #883 P2: measure the ACTUAL renderer markup inside each kind's LIVE container — a bare wrapper hides the real
+// lane width and the context-specific selectors. Real containers (width of the .slide-confirm at 320px):
+//   - active CTAs (accept/pickup/delivered/completed/at-restaurant): #screen-onshift.delivering > #onshift-content >
+//     #active-order-slot.solo (padding 0 13) > .action-zone (margin 11 13) > .slide-confirm (margin 0 16) => ~236px.
+//     The margin-zero selector is scoped to `.sv-actions .slide-confirm`, so it does NOT apply inside .action-zone.
+//   - start: #screen-offshift > .off2-foot (padding 10 16) > .slide-confirm (margin 0 16) => ~256px.
+//   - endshift: #idle-state > .disp-endshift-foot (padding 2 0) > .slide-confirm (margin 0 16) => ~288px.
+//   - cuadre: .cuadre-foot (padding 10 16) > .cuadre-slide (its own .cuadre-slide .slide-text rule, nowrap) => ~288px.
+// Labels are the REAL writer strings (delivered = «Entregado · {firstName} L {monto}», stacked-view.js:379).
+// The probe reports slideW so the slot run shows each kind's true lane; the <=2-line ceiling is measured there (16c).
+const CLR_ARROW = '<svg width="23" height="23" viewBox="0 0 24 24"></svg>';
+const rawSlide = (cls, label, id) => `<div class="slide-confirm ${cls}" id="${id}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const rawCuadre = (label, id) => `<div class="cuadre-slide" id="${id}"><div class="slide-fill"></div><div class="slide-text">${label}</div><div class="slide-thumb">${CLR_ARROW}</div></div>`;
+const DELIV = 'Entregado · Alejandra L 385';   // real named-cash delivered label: firstName + en-space + NBSP amount
+// Active CTAs share ONE #screen-onshift.delivering > #active-order-slot.solo (a single valid id); the others each carry
+// their own container (no #screen-onshift clash in the same document).
+const ACTIVE_OPEN = '<div id="screen-onshift" class="delivering"><div id="onshift-content"><div id="active-order-slot" class="solo">';
+const ACTIVE_CLOSE = '</div></div></div>';
+const CLR_KINDS = {
+  accept:    { grp: 'active', html: `<div class="action-zone">${rawSlide('accept', 'Aceptar pedido', 'accept')}</div>` },
+  pickup:    { grp: 'active', html: `<div class="action-zone">${rawSlide('pickup', 'Recogí el pedido', 'pickup')}</div>` },
+  delivered: { grp: 'active', html: `<div class="action-zone">${rawSlide('delivered', DELIV, 'delivered')}</div>` },
+  completed: { grp: 'active', html: `<div class="action-zone">${rawSlide('delivered completed', DELIV, 'completed')}</div>` },
+  atrest:    { grp: 'active', html: `<div class="action-zone">${rawSlide('at-restaurant', 'Ya estoy en el restaurante', 'atrest')}</div>` },
+  startsh:   { grp: 'solo',   html: `<div id="screen-offshift"><div class="off2-foot">${rawSlide('start', 'Iniciar turno', 'startsh')}</div></div>` },
+  endsh:     { grp: 'solo',   html: `<div id="idle-state"><div class="disp-endshift-foot">${rawSlide('endshift', 'Terminar turno', 'endsh')}</div></div>` },
+  cuadre:    { grp: 'solo',   html: `<div class="cuadre-foot">${rawCuadre('Confirmar entrega de efectivo', 'cuadre')}</div>` },
+};
+const CLR_IDS = Object.keys(CLR_KINDS);
+const clrBody = () => ACTIVE_OPEN
+  + CLR_IDS.filter((k) => CLR_KINDS[k].grp === 'active').map((k) => CLR_KINDS[k].html).join('')
+  + ACTIVE_CLOSE
+  + CLR_IDS.filter((k) => CLR_KINDS[k].grp === 'solo').map((k) => CLR_KINDS[k].html).join('');
+function clrMeasure(width, extraStyle) {
+  const d = mkdtempSync(join(tmpdir(), 'fa4400-clr-'));
+  const prof = mkdtempSync(join(tmpdir(), 'fa4400-clrchrome-'));
+  const page = join(d, `clr-${width}.html`);
+  const probe = `function clr(sel){var c=document.getElementById(sel);if(!c)return{err:'no node'};`
+    + `var th=c.querySelector('.slide-thumb');var st=c.querySelector('.slide-text');if(!th||!st)return{err:'no slide parts'};`
+    + `var tr=th.getBoundingClientRect();var r=document.createRange();r.selectNodeContents(st);var rects=[].slice.call(r.getClientRects());`
+    + `if(!rects.length)return{err:'no rects'};var minL=Math.min.apply(null,rects.map(function(x){return x.left;}));`
+    + `var top=Math.min.apply(null,rects.map(function(x){return x.top;}));var bot=Math.max.apply(null,rects.map(function(x){return x.bottom;}));`
+    + `return{clearance:Math.round(minL-tr.right),lines:rects.length,textH:Math.round(bot-top),confH:Math.round(c.getBoundingClientRect().height),slideW:Math.round(c.getBoundingClientRect().width),font:(getComputedStyle(st).fontFamily||'').split(',')[0].replace(/["']/g,'')};}`;
+  const doc = `<!doctype html><html lang=es><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">`
+    + `<style>${FIGTREE_CSS}</style><style>${STYLE}</style><style>html,body{margin:0;padding:0}${extraStyle || ''}</style></head><body>`
+    + clrBody()
+    + `<script>window.addEventListener('load',async()=>{try{await document.fonts.ready;}catch(e){}`
+    + probe
+    + `var o={};${JSON.stringify(CLR_IDS)}.forEach(function(k){o[k]=clr(k);});`
+    + `document.title='PROBE'+JSON.stringify(o);});<\/script></body></html>`;
+  writeFileSync(page, doc);
+  try {
+    const dom = execFileSync(resolveChrome(), ['--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${prof}`, '--no-first-run', '--hide-scrollbars', `--window-size=${width},844`, '--virtual-time-budget=3500', '--dump-dom', `file://${page}`], { encoding: 'utf8', maxBuffer: 1e8 });
+    return JSON.parse(dom.match(/PROBE(\{[\s\S]*?\})<\/title>/)[1]);
+  } finally { rmSync(d, { recursive: true, force: true }); rmSync(prof, { recursive: true, force: true }); }
+}
+const CLR = { 320: clrMeasure(320), 360: clrMeasure(360), 390: clrMeasure(390) };
+// ONE validator for a live-container slide CTA measurement (16b thumb clearance + 16c <=2-line ceiling). The real
+// cells AND the wrapping mutant both drive it, so deleting any assertion here is caught twice: the real cells stop
+// asserting it, and the mutant (below) stops failing at it. Order matters — font + clearance are checked BEFORE the
+// line ceiling, so the mutant can prove its failure lands SPECIFICALLY on the ceiling (Codex #884 P2).
+function assertCleanKind(m, k, w) {
+  assert.ok(m && !m.err, `${k}@${w}: clearance probe failed: ${JSON.stringify(m)}`);
+  assert.equal(m.font, 'Figtree', `${k}@${w}: not Figtree (metrics untrustworthy): ${JSON.stringify(m)}`);
+  assert.ok(m.clearance >= 8, `${k}@${w}: label left edge overlaps the thumb — clearance ${m.clearance}px < 8px: ${JSON.stringify(m)}`);
+  assert.ok(m.lines <= 2, `${k}@${w}: label wraps to ${m.lines} lines (>2) in its live container (slide ${m.slideW}px) — crammed (16c): ${JSON.stringify(m)}`);
+}
+for (const w of [320, 360, 390]) {
+  for (const k of CLR_IDS) {
+    t(`385 slice: ${k} slide CTA clears the thumb >=8px @${w}px, real container, real Figtree (16b)`, () => {
+      assertCleanKind(CLR[w][k], k, w);
+    });
+  }
+}
+// Documented exception (16c): a PATHOLOGICAL 18-char single-token name may use a 3rd line, but STILL clears the thumb
+// and fits inside the track. Real Honduran names are <=2 lines (asserted above); this bounds the worst case.
+t('385 slice: an extreme 18-char name still clears the thumb and fits the track (<=3 lines) @320, real container', () => {
+  const EXT = 'Entregado · Wolfeschlegelstein L 385';
+  const save = CLR_KINDS.delivered.html;
+  CLR_KINDS.delivered.html = `<div class="action-zone">${rawSlide('delivered', EXT, 'delivered')}</div>`;
+  try {
+    const m = clrMeasure(320).delivered;
+    assert.ok(m && !m.err && m.font === 'Figtree', `extreme probe failed: ${JSON.stringify(m)}`);
+    assert.ok(m.clearance >= 8, `extreme name overlaps the thumb: ${JSON.stringify(m)}`);
+    assert.ok(m.lines <= 3, `extreme name exceeds 3 lines: ${JSON.stringify(m)}`);
+    assert.ok(m.textH <= m.confH, `extreme name overflows the ${m.confH}px track (textH ${m.textH}): ${JSON.stringify(m)}`);
+  } finally { CLR_KINDS.delivered.html = save; }
+});
+// Wrapping mutant — proves the <=2 ceiling assertion has TEETH. A narrowed lane forces delivered to >2 lines, and the
+// SAME validator the real cells use (assertCleanKind) MUST throw, with font + clearance still passing so the failure is
+// SPECIFICALLY the <=2-line assertion (matched by its message). If that one assertion were deleted from assertCleanKind,
+// assertCleanKind would no longer throw here → this cell fails → the ceiling can never silently go vacuous (Codex #884 P2).
+t('385 slice: WRAPPING MUTANT — a narrowed lane makes delivered FAIL assertCleanKind at the <=2-line ceiling (font+clearance still pass) @320', () => {
+  const m = clrMeasure(320, '.slide-confirm .slide-text{padding-left:150px !important;}').delivered;
+  assert.ok(m && !m.err, `mutant probe failed: ${JSON.stringify(m)}`);
+  assert.ok(m.lines >= 3, `a 150px-padded lane did NOT force >2 lines — nothing for the ceiling to catch: ${JSON.stringify(m)}`);
+  // font + clearance independently PASS, so the ONLY assertion in assertCleanKind that can fire is the <=2-line ceiling.
+  assert.equal(m.font, 'Figtree', `mutant: font not Figtree — can't isolate the ceiling failure: ${JSON.stringify(m)}`);
+  assert.ok(m.clearance >= 8, `mutant: clearance <8px — can't isolate the ceiling failure: ${JSON.stringify(m)}`);
+  assert.throws(() => assertCleanKind(m, 'delivered', 320), /label wraps to \d+ lines \(>2\)/,
+    `assertCleanKind did NOT fail at the <=2-line ceiling — deleting that assertion would go uncaught: ${JSON.stringify(m)}`);
 });
 
 console.log(`✓ fa4400-render (browser): ${passed} checks passed`);
