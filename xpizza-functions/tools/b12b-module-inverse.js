@@ -9,6 +9,12 @@
 const BASE = 'f7494f222';
 const HUNKS = Object.freeze([
  {
+  "file": "access/invites.js",
+  "now": "\n      // The roster transaction can COMMIT and still report a failure (Codex #906): the answer alone does not say whether this\n      // invite is registered. The roster pointer is the authority, so it is READ before anything is cancelled: pointing at this\n      // invite ⇒ it IS the current one (registered: carry on as a success); pointing elsewhere or at nothing ⇒ it never was\n      // (cancel it: never a live link the roster does not point at); unreadable ⇒ nothing is cancelled and the caller retries.\n      let at;\n      try { at = await val(db, `brand_members/${brandId}/invites_current/${key}`); } catch (_) { return fail('unavailable'); }\n      if (at !== id) { await setState(db, id, ['open'], 'cancelled'); return fail(cur.code); }\n   ",
+  "was": " await setState(db, id, ['open'], 'cancelled'); return fail(cur.code);",
+  "times": 1
+ },
+ {
   "file": "branches/branches-admin-core.js",
   "now": ", fs = null",
   "was": "",
@@ -423,18 +429,6 @@ const HUNKS = Object.freeze([
   "times": 1
  },
  {
-  "file": "contract/capp/capture.mjs",
-  "now": "// WARM-UP (5f, 12-15): the Firestore double hands set / create to the installed SDK's own validation (B12, Codex #860), and the\n// first such write in a process BUILDS the SDK client, which draws random bytes. Inside the fixed stream below that draw would\n// shift every id the first catalog mints (the plan etag then moves on the first brand only). So the client is built HERE, on a\n// throwaway store, before the stream is installed: the seeded publish then draws exactly the plan's sequence, first or not.\nconst warmStore = () => require(join(FN, 'catalog/firestore-fake')).makeDb().collection('capp-warm').doc('up').set({ a: 1 });\nasync function seededMint(fn) {\n  await warmStore();",
-  "was": "function seededMint(fn) {",
-  "times": 1
- },
- {
-  "file": "contract/capp/third-brand-fork.mjs",
-  "now": "// WARM-UP (5f, 12-15): the Firestore double hands set / create to the installed SDK's own validation (B12, Codex #860), and the\n// first such write in a process BUILDS the SDK client, which draws random bytes. Inside the fixed stream below that draw would\n// shift every id the first catalog mints (the plan etag then moves on the first brand only). So the client is built HERE, on a\n// throwaway store, before the stream is installed: the seeded publish then draws exactly the plan's sequence, first or not.\nconst warmStore = () => require(join(FN, 'catalog/firestore-fake')).makeDb().collection('capp-warm').doc('up').set({ a: 1 });\nasync function seededMint(fn) {\n  await warmStore();",
-  "was": "function seededMint(fn) {",
-  "times": 1
- },
- {
   "file": "index.js",
   "now": "Refusal, reso",
   "was": "OnlyViolation, reso",
@@ -657,7 +651,7 @@ const HUNKS = Object.freeze([
   "times": 1
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","contract/capp/capture.mjs","contract/capp/third-brand-fork.mjs","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
+const FILES = Object.freeze(["access/invites.js","branches/branches-admin-core.js","branches/readiness-readers.js","catalog/add-product-io.js","catalog/add-product.js","catalog/candidate-validate.js","catalog/catalog-build.js","catalog/draft-assess.js","catalog/edit-catalog-handler.js","catalog/edit-preflight.js","catalog/exposure-transitions.js","catalog/platform-structure.js","catalog/portal-reads.js","catalog/publish-edited-handler.js","catalog/resolve-lines.js","catalog/review-diff.js","catalog/review-lines.js","catalog/section-compare.js","catalog/source-store.js","catalog/staged-categories.js","catalog/structure-budget.js","catalog/structure-gate.js","index.js","menu-pricing.js","pixelpay-hosted-charge.js","portal/branch-lifecycle-core.js","portal/branch-read-model.js","portal/functions.js","portal/ops-core.js","portal/ops-functions.js","test/_b12-baseline-capture.js","test/_formless-world.js","test/_weekend-clock.js","test/p2a-closures.js","tools/branches-admin.js","tools/pricing-pair-preflight.js","tools/rtdb-gate-manifest.json","tools/rtdb-ref-scan.js"]);
 function peelB12b(file, src) {
   if (!FILES.includes(file)) return src;
   const mine = HUNKS.filter((h) => h.file === file);

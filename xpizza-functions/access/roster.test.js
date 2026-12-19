@@ -219,6 +219,50 @@ test('SUPERSESSION (codex build r1 P1-2): A, then B for the same email; accept B
   assert.strictEqual(db.get(`member_invites/${A2.inviteId}/state`), 'superseded');
 });
 
+// Codex #906 Q1: the roster transaction can COMMIT and still report a failure. Before the fix the new invite was then cancelled while
+// the roster already pointed at it — and, on a reissue, the predecessor was no longer current either: BOTH links dead.
+test('RECOVERY (Codex #906): a roster write that commits and then reports a failure keeps the invite it registered — create and reissue', async () => {
+  const { fakeRtdb } = require('../test/_fake-rtdb-sdk');
+  const db = fakeRtdb(base(), { strict: true });
+  const d = { ...deps(db), randomToken };
+  const ctx = { uid: 'ownerA', token: {} };
+  const K = I.emailKey(mail('mgrR01'));
+  // create: the pointer write commits, the SDK then throws
+  db.failAfter['brand_members/tb'] = true;
+  const A = await I.createInvite(d, ctx, { name: 'Gerente Prueba', brandId: 'tb', rids: ['tb_centro'], email: mail('mgrR01') });
+  assert.strictEqual(A.ok, true, `🔴 RECOVERY: the registered invite is answered as created (${JSON.stringify(A)})`);
+  assert.deepStrictEqual([db.get(`brand_members/tb/invites_current/${K}`), db.get(`member_invites/${A.inviteId}/state`)], [A.inviteId, 'open'], '🔴 RECOVERY: the roster points at it and it stays open');
+  assert.deepStrictEqual(Object.keys(A).sort(), ['email', 'expires_at', 'inviteId', 'name', 'ok'], 'the same reply shape as an ordinary create');
+  // reissue: the same failure — the NEW link is the live one, the old one is superseded; never both dead
+  db.failAfter['brand_members/tb'] = true;
+  const B = await I.reissueInvite(d, ctx, A.inviteId);
+  assert.strictEqual(B.ok, true, `🔴 RECOVERY: the reissue is answered with its new link (${JSON.stringify(B)})`);
+  assert.deepStrictEqual([db.get(`brand_members/tb/invites_current/${K}`), db.get(`member_invites/${B.inviteId}/state`), db.get(`member_invites/${A.inviteId}/state`)], [B.inviteId, 'open', 'superseded'], '🔴 RECOVERY: the new link is current and open, the old one superseded');
+  assert.deepStrictEqual(await I.acceptInvite(d, acc('mgrR01'), B.inviteId), { ok: true, outcome: 'granted' }, '🔴 RECOVERY: the invitee accepts the new link');
+  assert.ok(db.get('brand_members/tb/managers/tb_centro/mgrR01'));
+  // a REAL refusal (the roster write did not land): the new invite is cancelled, the pointer and the predecessor are untouched
+  const C = await I.createInvite(d, ctx, { name: 'Gerente Prueba', brandId: 'tb', rids: ['tb_sur'], email: mail('mgrR02') });
+  const K2 = I.emailKey(mail('mgrR02'));
+  db.hooks['brand_members/tb'] = async () => { await db.ref('brand_members/tb/owners').set({ ownerZ: { granted_at: 2, granted_by: 'cli:op' } }); };   // the caller stops being the owner before the transaction
+  const D = await I.createInvite(d, ctx, { name: 'Gerente Prueba', brandId: 'tb', rids: ['tb_sur'], email: mail('mgrR02') });
+  assert.strictEqual(D.ok, false, `a refused roster write fails the create (${JSON.stringify(D)})`);
+  const made = Object.keys(db.get('member_invites')).filter((k) => ![A.inviteId, B.inviteId, C.inviteId].includes(k));
+  assert.deepStrictEqual([made.length, db.get(`member_invites/${made[0]}/state`), db.get(`brand_members/tb/invites_current/${K2}`), db.get(`member_invites/${C.inviteId}/state`)], [1, 'cancelled', C.inviteId, 'open'], '🔴 RECOVERY: an invite the roster does not point at is cancelled; the current one is untouched');
+  // the pointer cannot be read after a reported failure: nothing is cancelled
+  const db2 = fakeRtdb(base(), { strict: true }); const d2 = { ...deps(db2), randomToken };
+  db2.failAfter['brand_members/tb'] = true;
+  const realRef = db2.ref.bind(db2); let armed = false;
+  db2.ref = (p) => { const r = realRef(p); if (armed && /^brand_members\/tb\/invites_current\//.test(String(p))) return { ...r, once: async () => { throw new Error('read down'); } }; return r; };
+  const K3 = I.emailKey(mail('mgrR03'));
+  const orig = db2.failAfter; void orig;
+  const p = I.createInvite({ ...d2, db: db2 }, ctx, { name: 'Gerente Prueba', brandId: 'tb', rids: ['tb_centro'], email: mail('mgrR03') });
+  db2.hooks['brand_members/tb'] = async () => { armed = true; };   // the read of `prev` passed; every later pointer read fails
+  const E = await p;
+  assert.deepStrictEqual(E, { ok: false, code: 'unavailable' }, `an unreadable pointer is an outage (${JSON.stringify(E)})`);
+  const cur3 = db2.get(`brand_members/tb/invites_current/${K3}`);
+  assert.strictEqual(db2.get(`member_invites/${cur3}/state`), 'open', '🔴 RECOVERY: with the pointer unreadable nothing is cancelled');
+});
+
 test('reissue: a fresh link for the same scope; the old link is superseded; cancel clears the current pointer', async () => {
   const db = createFakeDb(base());
   const d = { ...deps(db), randomToken };
