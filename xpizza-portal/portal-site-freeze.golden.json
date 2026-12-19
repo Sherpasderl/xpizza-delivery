@@ -8,8 +8,10 @@
   "aceptar.html",
   "aceptar.js",
   "aceptar.test.mjs",
+  "anuncio-freeweek.test.mjs",
   "anuncio-logic.js",
   "anuncio-logic.test.mjs",
+  "anuncio-statement-world.mjs",
   "api-assert-live.test.mjs",
   "api.js",
   "api.test.mjs",
@@ -103,6 +105,9 @@
   "item-edit-drawer.test.mjs",
   "item-edit-logic.js",
   "item-edit.test.mjs",
+  "marketing-anuncio-page.test.mjs",
+  "marketing-anuncio.js",
+  "marketing-anuncio.test.mjs",
   "marketing-builder.js",
   "marketing-detail.js",
   "marketing-focus.js",
@@ -111,11 +116,17 @@
   "marketing-logic.test.mjs",
   "marketing.js",
   "marketing.test.mjs",
+  "merit-flag.js",
+  "merit-logic.js",
+  "merit-logic.test.mjs",
+  "merit.js",
+  "merit.test.mjs",
   "mint-fold.mjs",
   "netlify.toml",
   "ops-dom.js",
   "package-lock.json",
   "package.json",
+  "pagos-anuncio.test.mjs",
   "pagos-flag.js",
   "pagos-logic.js",
   "pagos-logic.test.mjs",
@@ -210,6 +221,7 @@
   "team-logic.js",
   "team.js",
   "team.test.mjs",
+  "test/fixtures/anuncio-real-world.mjs",
   "unsaved-fold.mjs",
   "ventas-harness.mjs",
   "ventas-logic.js",
@@ -284,8 +296,8 @@
    "bytes": 841
   },
   "styles.css": {
-   "sha256": "74f91560412a77b31328c0624f3ba4b03be44402b3da46284377bafd18aa88d3",
-   "bytes": 344278
+   "sha256": "9eb4682bb6f5cc420deeaa77b4dee3a3c12dcb34317ba04d18266859defbac3d",
+   "bytes": 373468
   }
  },
  "diff_aid": {
@@ -330,6 +342,19 @@
    "--lav-soft": "#F0EDFB",
    "--lav-line": "#C9C1F0",
    "--lav-text": "#4E3DA6",
+   "--vh-grad": "linear-gradient(118deg,#0B3C5D 0%,#0B6B66 46%,#5A3DD0 100%)",
+   "--vh-bg": "radial-gradient(560px 340px at 100% 0%,rgba(255,111,97,.58),transparent 62%),radial-gradient(460px 320px at 0% 100%,rgba(63,217,138,.24),transparent 62%),var(--vh-grad)",
+   "--vh-ink": "#FFFFFF",
+   "--vh-ink-2": "rgba(255,255,255,.88)",
+   "--vh-glass": "rgba(255,255,255,.16)",
+   "--vh-glass-2": "rgba(8,24,38,.10)",
+   "--vh-device": "#0B1B2B",
+   "--vh-dish": "linear-gradient(160deg,#1E5F63,#0E8C86)",
+   "--vh-chip": "#FFFFFF",
+   "--vh-chip-ink": "#0B1B2B",
+   "--pv-hero": "linear-gradient(135deg,#C9A27E,#7A5236)",
+   "--pv-spons": "rgba(255,255,255,.92)",
+   "--pv-spons-ink": "#2A2A2E",
    "--v-teal": "#0E8C86",
    "--v-mint": "#10AD82",
    "--v-sky": "#2F7BE6",
@@ -3900,6 +3925,426 @@
    ],
    [
     "",
+    ".merit .mr-calc li div span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calcoff li b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-calcoff li",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calm .mr-ct span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-calm",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-cnt",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-crumb",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-crumb",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-crumb:hover",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-dash",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-dot",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-empty b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-empty",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fine",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-fs",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-hero",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ico",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-llede",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-lvcell div span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-lvrow",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-mark",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-mark",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-markless",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-menu",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-mint",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-morerow",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-morerow",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-morerow:hover",
+    "color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".merit .mr-nowchip",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".merit .mr-nowchip",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-nowdot",
+    "background",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".merit .mr-objh",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-ol small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-om small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-om",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-opt",
+    "background",
+    "none"
+   ],
+   [
+    "",
+    ".merit .mr-opt",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-opt:hover",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-ov small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-ovnone",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-panel",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-pend",
+    "background",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-pill",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-pill",
+    "color",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".merit .mr-psec h3",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-psub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-px",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-px",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-px:hover",
+    "background",
+    "var(--line2)"
+   ],
+   [
+    "",
+    ".merit .mr-rl small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-rv small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-rv",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-rv.mr-now",
+    "background",
+    "var(--tint)"
+   ],
+   [
+    "",
+    ".merit .mr-st",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-step p strong",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-step p",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-step",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-stico",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".merit .mr-stico",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-sub",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".merit .mr-th small",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".merit .mr-th",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-tog",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".merit .mr-tog",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".merit .mr-togon",
+    "color",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".merit .mr-vrl",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".mgadd",
     "background",
     "none"
@@ -5049,6 +5494,372 @@
     ".mk5-why",
     "color",
     "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent",
+    "color",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-accent:hover",
+    "background",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-accent:hover",
+    "border-color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-big small",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-calm",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-cico",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-cico",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-co",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-co",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "background",
+    "var(--mint-soft)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "border-color",
+    "var(--mint-line)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-mint",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "background",
+    "var(--rose-soft)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "border-color",
+    "var(--rose-line)"
+   ],
+   [
+    "",
+    ".mk5a-co.mk5a-rose",
+    "color",
+    "var(--rose-text)"
+   ],
+   [
+    "",
+    ".mk5a-ct span",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-free",
+    "color",
+    "var(--mint-text)"
+   ],
+   [
+    "",
+    ".mk5a-ic",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-lab",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-lockval",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-pv",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-pvhero",
+    "background",
+    "var(--pv-hero)"
+   ],
+   [
+    "",
+    ".mk5a-pvmeta b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-pvmeta",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-rbtn",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-rbtn",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-rhelp",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-skel",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-spons",
+    "background",
+    "var(--pv-spons)"
+   ],
+   [
+    "",
+    ".mk5a-spons",
+    "color",
+    "var(--pv-spons-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-vh h2",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vh p b",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vh p",
+    "color",
+    "var(--vh-ink-2)"
+   ],
+   [
+    "",
+    ".mk5a-vh",
+    "background",
+    "var(--vh-bg)"
+   ],
+   [
+    "",
+    ".mk5a-vh",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhbadge",
+    "background",
+    "var(--vh-chip)"
+   ],
+   [
+    "",
+    ".mk5a-vhbadge",
+    "color",
+    "var(--vh-chip-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhbtn",
+    "background",
+    "var(--vh-chip)"
+   ],
+   [
+    "",
+    ".mk5a-vhbtn",
+    "color",
+    "var(--vh-chip-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhcap",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhcard",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-vhdish",
+    "background",
+    "var(--vh-dish)"
+   ],
+   [
+    "",
+    ".mk5a-vhghost",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhloc b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhloc",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
+    ".mk5a-vhnotch",
+    "background",
+    "var(--vh-device)"
+   ],
+   [
+    "",
+    ".mk5a-vhoff",
+    "background",
+    "var(--vh-glass-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhoff",
+    "color",
+    "var(--vh-ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhph",
+    "background",
+    "var(--vh-device)"
+   ],
+   [
+    "",
+    ".mk5a-vhpill",
+    "background",
+    "var(--vh-glass)"
+   ],
+   [
+    "",
+    ".mk5a-vhscr",
+    "background",
+    "var(--board)"
+   ],
+   [
+    "",
+    ".mk5a-vhscr",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "",
+    ".mk5a-vhsearch",
+    "background",
+    "var(--board-2)"
+   ],
+   [
+    "",
+    ".mk5a-vhsearch",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-wk",
+    "background",
+    "var(--card)"
+   ],
+   [
+    "",
+    ".mk5a-wk.mk5a-sel",
+    "border-color",
+    "var(--accent)"
+   ],
+   [
+    "",
+    ".mk5a-wt span",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "",
+    ".mk5a-wt span.mk5a-fr",
+    "color",
+    "var(--mint-text)"
    ],
    [
     "",
@@ -9162,6 +9973,12 @@
    ],
    [
     "",
+    ".rs .rs-cur s",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "",
     ".rs .rs-dash",
     "background",
     "none"
@@ -11377,6 +12194,30 @@
    [
     "@media(max-width:920px)",
     ".eqsc td:nth-child(2),.eqsc td:nth-child(3)",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-nowmob b",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-nowmob",
+    "color",
+    "var(--mute)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-om",
+    "color",
+    "var(--mute2)"
+   ],
+   [
+    "@media(max-width:920px)",
+    ".merit .mr-ov",
     "color",
     "var(--mute)"
    ],
