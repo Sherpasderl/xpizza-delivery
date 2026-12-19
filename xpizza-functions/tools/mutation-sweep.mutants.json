@@ -18747,12 +18747,13 @@
  {
   "id": "team-11",
   "slice": "team",
-  "label": "T-b: the factura label is guessed false instead of read from the server flag",
+  "label": "T-b (re-anchored at asm21: G7a A1 retired the factura fork, owner 12-13): a manager with the menu permission is shown as publishing",
   "file": "../xpizza-portal/team-logic.js",
-  "from": "  const factura = list.uses_platform_factura === true;",
-  "to": "  const factura = false;",
+  "from": "  return canEdit ? 'Edita · el dueño publica' : 'Solo agotados';",
+  "to": "  return canEdit ? 'Edita y publica' : 'Solo agotados';",
   "kills_with": [
-   "factura comes from the server flag"
+   "one rule at every brand",
+   "the same label at every brand"
   ],
   "command": [
    "node",
