@@ -314,7 +314,7 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     const pending = require('vm').runInNewContext(`(function () {\n${PENDING_SRC}${PENDING_TAIL}  return pendingOrderRecord;\n})()`, {
       orderId: id, fields, DW, dq, effTotal: bd.total_cents / 100, total_cents: bd.total_cents, subtotal_cents: bd.subtotal_cents, tax_cents: bd.tax_cents, effBreakdown: bd,
       OFW: require('./marketing/offer-wire'), OFP: require('./marketing/offer-price'), onlineRewardStamp: {}, redemptionCanonical: null, groupCapabilities: () => ({ render: false }),
-      CI: require('./catalog/charge-inputs'), body: { items: body }, orderType: type, now, restaurantId: rid, menuOrderVersionOf: () => null, pricingTables: undefined, facturaPriced: fp,
+      CI: require('./catalog/charge-inputs'), body: { items: body }, orderType: type, now, restaurantId: rid, menuOrderVersionOf: () => null, pricingTables: codeTables(rid), facturaPriced: fp,   // B5-B: the tables that priced the charge, as the cash path's
       customer_uid: uid, normalizeReorderItems: require('./reorder-normalize').normalizeReorderItems, lat: type === 'delivery' ? 14.07 : null, lng: type === 'delivery' ? -87.19 : null });
     await db.ref(`orders/${id}`).set(pending);   // the hidden pending order (no history entry yet)
     assert.strictEqual(db.get(`user_orders/${uid}/${id}`), undefined, 'premise: a pending online order has no history entry');
