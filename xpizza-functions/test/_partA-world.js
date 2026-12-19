@@ -16,6 +16,7 @@ const P = require('../ratings/aggregate-producer');
 const { stampRatingFulfilment } = require('../ratings/rating-fulfilment');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
 const LC = require(path.join(FN, 'order-lifecycle'));
+const { publishedTables } = require('./_published-tables');   // B5: tables as production serves them (the real publisher + resolver), as _anuncio-world
 const R = 'x_pizza';
 const MIN = 60e3;
 
@@ -87,7 +88,7 @@ const intake = (id, at, rid, extra = {}) => ({ orderId: id, orderType: 'pickup',
 async function order(db, { created, steps, rid = R, uid = null }) {
   const id = `XPZ-${String(++seq).padStart(5, '0')}`;
   const u = buildCreateOrderUpdates(intake(id, created, rid));
-  if (uid) attachCustomerAttribution(u, id, uid, { now: created, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'X', qty: 1 }] });   // the rating owner (real intake attribution)
+  if (uid) attachCustomerAttribution(u, id, uid, { now: created, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'X', qty: 1 }], tables: await publishedTables(rid) });   // the rating owner (real intake attribution; B5: with the tables that priced it)
   const first = u[`orders/${id}`].status; delete u[`orders/${id}`].status;
   await db.ref().update(u);
   await status(db, id, first, created);
