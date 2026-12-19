@@ -103,3 +103,37 @@ const pagoScene = (width) => ({ name: `FT-pago-unopened-${width}`, width, height
     fit16b({ ...row, probe: { fit: p.fit } }, []); } });
 
 export const FIT360_SCENES = [...TITLES.flatMap(([s, w]) => [titleScene(s, w, 360), titleScene(s, w, 390)]), pagoScene(360), pagoScene(390)];
+
+// ── `--set dot` (advisor 12-14, 16b; its own slice): the past receipt toggle «Resumen del pedido · {tienda}» at 360 / 390, light + dark.
+// fit360's FT-title-delivered-360 showed «· X Pizza» floated mid-row (a space-between flex row). Measured from the geometry: the store
+// span starts on the title's last line, one word-space after its last glyph, on ONE line; the chevron is vertically centred, 16 px in,
+// clear of the text. Plus the shared 16b probe over the toggle. Same path as the tracker titles (delivered + cancelled = past receipts).
+const DOT_PROBE = `(() => { const tg = document.querySelector('.mk-sheet .receipt .toggle'); if (!tg) return { tg: false };
+  const tn = [...tg.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()), sp = tg.querySelector('span'), ic = tg.querySelector('svg.i');
+  if (!tn || !sp || !ic) return { tg: true, parts: false };
+  const rr = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].filter((x) => x.width >= 1); };
+  const lines = (L) => { const t = []; for (const b of L) if (!t.some((y) => Math.abs(y - b.top) < 4)) t.push(b.top); return t.length; };
+  // the gap is measured from the title's LAST GLYPH: the text node ends with the word-space before the span («Resumen del pedido »), and
+  // a range over the whole node includes that space, so it read 0 px with the space visibly there (slot A 12-14)
+  const glyphs = (n) => { const r = document.createRange(), k = n.textContent.replace(/\\s+$/, '').length; r.setStart(n, 0); r.setEnd(n, k); return [...r.getClientRects()].filter((x) => x.width >= 1); };
+  const T = rr(tn), G = glyphs(tn), S = rr(sp), last = G[G.length - 1], s0 = S[0], b = tg.getBoundingClientRect(), c = ic.getBoundingClientRect(), cs = getComputedStyle(tg);
+  const textRight = Math.max(...T.map((x) => x.right), ...S.map((x) => x.right));
+  return { tg: true, parts: true, title: tn.textContent.trim(), store: sp.textContent, titleLines: lines(T), storeLines: lines(S),
+    sameLine: Math.abs(s0.top - last.top) < 4, gap: Math.round((s0.left - last.right) * 10) / 10,
+    icCentre: Math.round(((c.top + c.bottom) / 2 - (b.top + b.bottom) / 2) * 10) / 10, icRight: Math.round((b.right - c.right) * 10) / 10,
+    clear: Math.round((c.left - textRight) * 10) / 10, inView: b.top >= 0 && b.bottom <= innerHeight, padL: cs.paddingLeft,
+    fit: [...${FIT('.mk-sheet .receipt .toggle')}] }; })()`;
+const dotScene = (status, want, width) => ({ name: `DOT-receipt-${status}-${width}`, width, height: width === 390 ? 844 : 780, seed: MEMBER_SEED(), themes: ['light', 'dark'], geo: GEO,
+  fixtures: fx(status), probe: DOT_PROBE, note: `past receipt toggle at ${width} (16b: «· {tienda}» detached; v6 markup, CSS fix)`,
+  injections: 'MEMBER cash + SERVER (the real create-order-build node at status ' + status + ') + the real getOrderPrivate (404) + the empty book',
+  steps: [...toCheckout, ...placeCash, { until: `(() => { const t = document.querySelector('.mk-sheet .mk-title'); return !!t && ${want}.test(t.textContent.replace(/\\u00a0/g, ' ')) && !!document.querySelector('.mk-sheet .receipt .toggle'); })()`, ms: 20000 },
+    { run: `(() => { const tg = document.querySelector('.mk-sheet .receipt .toggle'), r = tg.getBoundingClientRect(); if (r.bottom > innerHeight - 110) { let el = tg.parentElement; while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement; if (el) el.scrollTop += r.bottom - (innerHeight - 160); } return true; })()` }, { wait: 500 }],
+  verify: (row) => { const p = row.probe;
+    if (!p.tg || !p.parts) throw new Error('premise: the past receipt toggle with its title, store span and chevron');
+    if (p.title !== 'Resumen del pedido' || !/^· \S/.test(p.store)) throw new Error(`premise: «${p.title}» «${p.store}»`);
+    if (!p.inView) throw new Error('premise: the toggle is in view');
+    if (p.titleLines !== 1 || p.storeLines !== 1) throw new Error(`16b: title ${p.titleLines} / store ${p.storeLines} lines`);
+    if (!p.sameLine || p.gap < 2 || p.gap > 8) throw new Error(`16b: «${p.store}» is detached from its title (same line ${p.sameLine}, gap ${p.gap} px)`);
+    if (Math.abs(p.icCentre) > 1.5 || Math.abs(p.icRight - 16) > 1 || p.clear < 8) throw new Error(`the chevron: centre ${p.icCentre}, right ${p.icRight}, clear ${p.clear}`);
+    fit16b({ ...row, probe: { fit: p.fit } }, []); } });
+export const DOT_SCENES = TITLES.filter(([s]) => s === 'delivered' || s === 'cancelled').flatMap(([s, w]) => [dotScene(s, w, 360), dotScene(s, w, 390)]);

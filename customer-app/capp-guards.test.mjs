@@ -111,6 +111,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 000aa0be0: the Codex #874 fold (hosted resend held; the weekend gate ends with its lines / time), a capp commit after the pin.
 // CAPP_TIP → ac70fc193: the hosted weekend_only first-send test reworded (mutation anchors unique; slot A 12-14), a capp commit after the pin.
 // asm21 (2e): CAPP_TIP kept; capp weekend_only's ac70fc193 pin recorded as history (asm20 step 9 union precedent).
+// CAPP_TIP → f26d8454e: the receipt toggle «· {tienda}» in one text flow (advisor 12-14, 16b; CSS only), a capp commit after the pin.
+// asm21 (2e): CAPP_TIP kept; capp dot's f26d8454e pin recorded as history (asm20 step 9 union precedent).
 const CAPP_TIP = 'd3ec1bc3c1b5ae839d252eb3aedc7b37cd7bfbd2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

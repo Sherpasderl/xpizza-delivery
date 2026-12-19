@@ -157,3 +157,27 @@ test('ORPHAN-CONSENT (advisor 11-23): consent text renders BYTE-IDENTICAL — ne
     assert.ok(subs.includes('Cuando cambie el\u00a0estado') && subs.includes('Siempre activo: es como te\u00a0avisamos'), '🔴 ORPHAN-CONSENT: the non-consent sub-lines are glued (the census exempts push\'s row() — its orders caller glues)');
   }
 });
+
+// DOT-360 (advisor 12-14, 16b; found in the fit360 SBS, FT-title-delivered-360): the receipt toggle «Resumen del pedido · {tienda}» was a
+// space-between flex row, so «· X Pizza» floated mid-row, detached from its title. Fixed in CSS only (capp-order.js's markup stays
+// byte-identical: the arrival lane's AW-OFF-1 golden compares orderHtml with base 1402a9a81). The title and the store name are ONE
+// text flow; «· {tienda}» moves as one unit (the dot never ends a line); the chevron sits outside the flow, in reserved room.
+// jsdom has no layout: this pins the structure; the SBS (`--set dot`) measures the pixels at 360 / 390, light + dark.
+test('DOT-360 (16b): «· {tienda}» follows «Resumen del pedido» in one text flow — never floated mid-row by a space-between flex row', () => {
+  const O = require('./capp-order.js');
+  const ord = { order_id: 'XP-1', mode: 'delivery', status: 'delivered', storeName: 'X. Pizza', lines: [{ n: 1, name: 'Carnívora', extras: '', total: 340 }],
+    fee: 45, tip: 0, total: 385, pay: 'cash', addr: 'Tu ubicación', details: 'Portón negro', notes: '', whenText: 'Lo antes posible', phoneText: '+504 9612-3344' };
+  const d = dom(O.orderHtml(ord, { entry: 'app', now: Date.UTC(2026, 9, 22), dark: false, offerHtml: '', helpOk: false, shareOk: false, past: true }));
+  const tg = d.querySelector('.receipt .toggle');
+  assert.ok(tg, 'premise: the past receipt toggle (the real writer)');
+  const kids = [...tg.childNodes].filter((n) => n.nodeType !== 3 || n.textContent.trim());
+  assert.deepEqual(kids.map((n) => (n.nodeType === 3 ? '#text' : n.nodeName.toLowerCase())), ['#text', 'span', 'svg'], 'premise: title text, the store span, the chevron');
+  assert.ok(/^\s*Resumen del pedido\s+$/.test(kids[0].textContent) && /^· X\. Pizza$/.test(kids[1].textContent), 'premise: «Resumen del pedido » + «· X. Pizza»');
+  const rule = (sel) => { const m = CSS.match(new RegExp(`(?:^|[}\\n])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`)); return m ? m[1] : null; };
+  const t = rule('.receipt .toggle'), s = rule('.receipt .toggle span'), i = rule('.receipt .toggle svg.i');
+  assert.ok(t && s && i, 'premise: the three rules');
+  assert.ok(!/justify-content:\s*space-between/.test(t) && !/display:\s*(inline-)?flex/.test(t), `🔴 DOT-360: the toggle is not a space-between flex row (title + store are one text flow): ${t}`);
+  assert.ok(/display:\s*inline-block/.test(s), `🔴 DOT-360: «· {tienda}» is one inline unit — the dot never ends a line alone: ${s}`);
+  assert.ok(/position:\s*absolute/.test(i) && /padding:\s*14px\s+44px\s+14px\s+16px/.test(t), `🔴 DOT-360: the chevron sits outside the flow, in reserved room: ${i} | ${t}`);
+  assert.ok(/position:\s*relative/.test(t), '🔴 DOT-360: the chevron is placed against the toggle');
+});
