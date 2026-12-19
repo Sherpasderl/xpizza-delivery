@@ -63764,7 +63764,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#parseReadiness#items#0",
-   "line": 281,
+   "line": 283,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63774,7 +63774,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#parseReadiness#items#1",
-   "line": 281,
+   "line": 283,
    "kind": "member",
    "facts": [
     "ITEMS"
@@ -63784,32 +63784,6 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#0",
-   "line": 342,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#1",
-   "line": 343,
-   "kind": "member",
-   "facts": [
-    "STATUS",
-    "PAYLIFE",
-    "ACCT",
-    "FACTELIG"
-   ],
-   "rule": "page-fn",
-   "exempt": true
-  },
-  {
-   "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#2",
    "line": 344,
    "kind": "member",
    "facts": [
@@ -63822,8 +63796,34 @@
    "exempt": true
   },
   {
+   "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#1",
+   "line": 345,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
+   "id": "xpizza-portal/restaurantes-logic.js#inviteNote#status#2",
+   "line": 346,
+   "kind": "member",
+   "facts": [
+    "STATUS",
+    "PAYLIFE",
+    "ACCT",
+    "FACTELIG"
+   ],
+   "rule": "page-fn",
+   "exempt": true
+  },
+  {
    "id": "xpizza-portal/restaurantes-logic.js#canResend#status#0",
-   "line": 355,
+   "line": 357,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -63836,7 +63836,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-logic.js#canResend#status#1",
-   "line": 355,
+   "line": 357,
    "kind": "member",
    "facts": [
     "STATUS",
