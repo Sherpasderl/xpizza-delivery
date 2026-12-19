@@ -57085,7 +57085,7 @@
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-AS-BEFORE"
+   "🔴 SERVE-MIRROR-BAD-MODEL"
   ]
  },
  {
@@ -57100,7 +57100,7 @@
    "catalog/pricing-pair-serving.test.js"
   ],
   "kills_with": [
-   "🔴 SERVE-MIRROR-AS-BEFORE"
+   "🔴 SERVE-MIRROR-BAD-POLICY"
   ]
  },
  {
@@ -57693,14 +57693,14 @@
   "slice": "b5-pricing-pair",
   "label": "an unknown weekend policy lets a weekday order through",
   "file": "menu-pricing.js",
-  "from": "  if (!policy || policy.known !== true || !policy.keys || typeof policy.keys.has !== 'function') return weekend ? { violation: null } : { refused: 'menu_updating' };",
-  "to": "  if (!policy || policy.known !== true || !policy.keys || typeof policy.keys.has !== 'function') return { violation: null };",
+  "from": "  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };",
+  "to": "  if (!policy) return { item: null };",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/resolve-lines-readers.test.js"
   ],
   "kills_with": [
-   "🔴 SHADOW-POLICY-OUTAGE"
+   "🔴 RLR-WEEKEND-UNKNOWN"
   ]
  },
  {
@@ -57752,9 +57752,9 @@
   "id": "b5pp-68",
   "slice": "b5-pricing-pair",
   "label": "a mirror of another version passes the flip gate",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
-  "to": "  row.gate_flip = agree && res.source === 'version' && row.equals_today;",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  return { ok: agree && sameVersion && res.source === 'version',",
+  "to": "  return { ok: agree && res.source === 'version',",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -57782,9 +57782,9 @@
   "id": "b5pp-70",
   "slice": "b5-pricing-pair",
   "label": "the flip gate ignores whether version, snapshot and mirror agree",
-  "file": "tools/pricing-pair-preflight.js",
-  "from": "  row.gate_flip = agree && sameVersion && res.source === 'version' && row.equals_today;",
-  "to": "  row.gate_flip = sameVersion && !res.missing && row.equals_today;",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  return { ok: agree && sameVersion && res.source === 'version',",
+  "to": "  return { ok: sameVersion && !res.missing,",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -57925,7 +57925,7 @@
    "catalog/pricing-pair-source.test.js"
   ],
   "kills_with": [
-   "🔴 SRC-MODEL-ALONE"
+   "🔴 SRC-MODEL-DOMAIN"
   ]
  },
  {
@@ -57947,7 +57947,7 @@
   "id": "b5pp-81",
   "slice": "b5-pricing-pair",
   "label": "the built structure drops the weekend statement",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "",
   "command": [
@@ -57962,7 +57962,7 @@
   "id": "b5pp-82",
   "slice": "b5-pricing-pair",
   "label": "the built draft drops the extras model",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "...(opts.extrasModel == null ? {} : { extras_model: opts.extrasModel }), ...(opts.frozenKeys == null",
   "to": "...(opts.frozenKeys == null",
   "command": [
@@ -58068,11 +58068,11 @@
   "slice": "b5-pricing-pair",
   "label": "a version that states no policy reads as «none»",
   "file": "catalog/menu-gates.js",
-  "from": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : (weekendStated ? { known: true, keys: new Set() } : null),",
-  "to": "weekendPolicy: weekendAuthored ? { known: true, keys: weekendOnlyKeysFrom(restaurantId, built) } : { known: true, keys: new Set() },",
+  "from": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : (weekendStated ? new Set() : null),",
+  "to": "weekend: weekendAuthored ? weekendOnlyKeysFrom(restaurantId, built) : new Set(),",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/menu-gates.test.js"
   ],
   "kills_with": [
    "🔴 GATES-POLICY-UNSTATED"
@@ -58083,11 +58083,11 @@
   "slice": "b5-pricing-pair",
   "label": "the intake gates drop the policy the healthy read knows",
   "file": "catalog/menu-gates.js",
-  "from": "      return { weekend: g.weekend, weekendPolicy: g.weekendPolicy || null,",
-  "to": "      return { weekend: g.weekend, weekendPolicy: null,",
+  "from": "      return { weekend: g.weekend instanceof Set ? g.weekend : null,",
+  "to": "      return { weekend: null,",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/menu-gates.test.js"
   ],
   "kills_with": [
    "🔴 GATES-POLICY-KNOWN"
@@ -58098,14 +58098,14 @@
   "slice": "b5-pricing-pair",
   "label": "id + count_once keeps writing the id inside the field called name",
   "file": "reorder-normalize.js",
-  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
-  "to": "return o; });",
+  "from": "    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
+  "to": "    ;",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 THIRD-ID-COUNT"
+   "🔴 THIRD-RECIPE-ID"
   ]
  },
  {
@@ -58113,14 +58113,14 @@
   "slice": "b5-pricing-pair",
   "label": "a name-keyed recipe is written in the id form",
   "file": "reorder-normalize.js",
-  "from": "return effectiveKeyMode(restaurantId, sp.key_mode) === 'id' ? { id: k, qty: num } : { name: k, count: num }; });",
-  "to": "return { id: k, qty: num }; });",
+  "from": "    if (keyMode === 'id' && !byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
+  "to": "    if (!byId) opts = opts.map((o) => ({ id: o.name, qty: o.count }));",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 THIRD-NAME-COUNT"
+   "🔴 THIRD-RECIPE-NAME"
   ]
  },
  {
@@ -58142,7 +58142,7 @@
   "id": "b5pp-93",
   "slice": "b5-pricing-pair",
   "label": "the flip gate compares the policies by how MANY keys they hold",
-  "file": "tools/pricing-pair-preflight.js",
+  "file": "catalog/pricing-carriers.js",
   "from": "${c.key_mode}/${c.extras_model}/${c.policy_digest}",
   "to": "${c.key_mode}/${c.extras_model}/${c.policy_keys}",
   "command": [
@@ -58158,8 +58158,8 @@
   "slice": "b5-pricing-pair",
   "label": "the preflight takes the pair from the profile",
   "file": "tools/pricing-pair-preflight.js",
-  "from": "  const res = PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
-  "to": "  const res = PM.validPair(p.pricing_key_mode, p.pricing_extras_model) ? { key_mode: p.pricing_key_mode, extras_model: p.pricing_extras_model, source: 'profile' } : PM.resolvePricingMeta({ record: isObj(record) ? record : {} });",
+  "from": "  const v = publishedWithPair({ record, snapshot, mirror, activeVersionId });",
+  "to": "  const v = publishedWithPair({ record: { ...(isObj(record) ? record : {}), key_mode: (isObj(record) && record.key_mode) || p.pricing_key_mode, extras_model: (isObj(record) && record.extras_model) || p.pricing_extras_model }, snapshot, mirror, activeVersionId });",
   "command": [
    "node",
    "tools/pricing-pair-preflight.test.js"
@@ -58210,7 +58210,7 @@
    "tools/pricing-pair-preflight.test.js"
   ],
   "kills_with": [
-   "🔴 PF-NAMES-ONLY: the key-set digest"
+   "🔴 PC-ONE-VERDICT"
   ]
  },
  {
@@ -58521,13 +58521,13 @@
   "label": "the ledger prices a line without the restaurant's pair (the other model)",
   "file": "ledger/alloc-lines.js",
   "from": "    const line = MP.computeServerTotal([it], restaurantId, tables);",
-  "to": "    const line = MP.computeServerTotal([it], restaurantId, tables && Object.create(Object.getPrototypeOf(tables), Object.fromEntries(Reflect.ownKeys(tables).filter((k) => k !== MP.TABLES_PAIR).map((k) => [k, Object.getOwnPropertyDescriptor(tables, k)]))));",
+  "to": "    const line = MP.computeServerTotal([it], restaurantId, tables && Object.create(Object.getPrototypeOf(tables), Object.fromEntries(Reflect.ownKeys(tables).filter((k) => k !== MP.TABLES_KEY_MODE && k !== MP.TABLES_PRICING_META).map((k) => [k, Object.getOwnPropertyDescriptor(tables, k)]))));",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
   ],
   "kills_with": [
-   "🔴 PAIR-PRICE-SUM id + qty"
+   "🔴 THIRD-LEDGER-PAIR"
   ]
  },
  {
@@ -58535,8 +58535,8 @@
   "slice": "b5-pricing-pair",
   "label": "the quantity branch chosen by the key mode instead of the extras model",
   "file": "menu-pricing.js",
-  "from": "  const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // B5 commit A: the shadow's pair, else today's literal\n  let total = 0;",
-  "to": "  const byId = shadowPairOf(tables) ? effectiveKeyMode(restaurantId, keyMode) === 'id' : extrasModelInForce(restaurantId, tables) === 'qty';\n  let total = 0;",
+  "from": "  const byId = extrasModel === 'qty';   // B5: the model the tables carry\n  let total = 0;",
+  "to": "  const byId = keyMode === 'id';\n  let total = 0;",
   "command": [
    "node",
    "catalog/pricing-pair-third.test.js"
@@ -58564,7 +58564,7 @@
   "id": "b5pp-121",
   "slice": "b5-pricing-pair",
   "label": "the weekend statement is carried inside a brand branch",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "  if (restaurantId === 'x_pizza' && fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "command": [
@@ -58572,14 +58572,14 @@
    "catalog/pricing-pair-lifecycle.test.js"
   ],
   "kills_with": [
-   "🔴 MIG-RECORD la_musa"
+   "🔴 MIG-SEED la_musa"
   ]
  },
  {
   "id": "b5pp-122",
   "slice": "b5-pricing-pair",
   "label": "the builder writes weekend_only_cats for a restaurant that had none",
-  "file": "catalog/form-menu-source.js",
+  "file": "catalog/catalog-build.js",
   "from": "  if (fd && fd.weekend_policy !== undefined) structure.weekend_policy = fd.weekend_policy;\n",
   "to": "  if (fd && fd.weekend_policy !== undefined) { structure.weekend_policy = fd.weekend_policy; if (structure.weekend_only_cats === undefined) structure.weekend_only_cats = []; }\n",
   "command": [
@@ -58587,7 +58587,7 @@
    "catalog/pricing-pair-lifecycle.test.js"
   ],
   "kills_with": [
-   "🔴 MIG-SAVE"
+   "🔴 MIG-NO-LIST-ADDED la_musa"
   ]
  },
  {
@@ -58623,46 +58623,46 @@
  {
   "id": "b5pp-125",
   "slice": "b5-pricing-pair",
-  "label": "the shadow names the in-app card route on any truthy mark (not the literal true)",
-  "file": "pricing-shadow.js",
-  "from": "res.locals && res.locals.sdkMode === true ? sdkEndpoint : named;",
-  "to": "res.locals && res.locals.sdkMode ? sdkEndpoint : named;",
+  "label": "the verdict reads only the version record (snapshot and mirror never judged)",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  const carriers = [version, snap, mir];",
+  "to": "  const carriers = [version];",
   "command": [
    "node",
-   "pricing-shadow.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "REC-SDK-ENDPOINT"
+   "🔴 PC-EVERY-CARRIER"
   ]
  },
  {
   "id": "b5pp-126",
   "slice": "b5-pricing-pair",
-  "label": "the shadow's class mark leaves the SDK finish branch (the statement is no longer one of the branch's four)",
-  "file": "index.js",
-  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n    if (!fin.respond && fin.status === 200",
-  "to": "    if (!fin.respond && fin.status === 200",
+  "label": "the verdict never checks that the mirror describes the active version",
+  "file": "catalog/pricing-carriers.js",
+  "from": " && snapshot.version === activeVersionId && mirror.version === activeVersionId;",
+  "to": " && snapshot.version === activeVersionId;",
   "command": [
    "node",
-   "sdk-intake-branch.guard.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "SIB-B4"
+   "🔴 PC-ACTIVE-VERSION"
   ]
  },
  {
   "id": "b5pp-127",
   "slice": "b5-pricing-pair",
-  "label": "the shadow's class mark in the SDK finish branch no longer reads the finish's created-order flag",
-  "file": "index.js",
-  "from": "    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
-  "to": "    if (fin) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order\n",
+  "label": "the verdict accepts carriers whose pair is valid but whose policy is unreadable",
+  "file": "catalog/pricing-carriers.js",
+  "from": "  const agree = carriers.every((c) => c.pair && c.policy) &&",
+  "to": "  const agree = carriers.every((c) => c.pair) &&",
   "command": [
    "node",
-   "sdk-intake-branch.guard.test.js"
+   "catalog/pricing-carriers.test.js"
   ],
   "kills_with": [
-   "SIB-B4"
+   "🔴 PC-ALL-CARRIERS"
   ]
  },
  {
