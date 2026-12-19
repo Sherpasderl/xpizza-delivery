@@ -113,6 +113,10 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // asm21 (2e): CAPP_TIP kept; capp weekend_only's ac70fc193 pin recorded as history (asm20 step 9 union precedent).
 // CAPP_TIP → f26d8454e: the receipt toggle «· {tienda}» in one text flow (advisor 12-14, 16b; CSS only), a capp commit after the pin.
 // asm21 (2e): CAPP_TIP kept; capp dot's f26d8454e pin recorded as history (asm20 step 9 union precedent).
+// CAPP_TIP → a9f4eaf51: the late notice is sand, not amber (LATE-SAND; owner 11-12 / 11-18), a capp commit after the pin.
+// CAPP_TIP → b57ded86d: the LATE-SAND cell walks grouped rules (Codex #893 P2, test-only), a capp commit after the pin.
+// CAPP_TIP → 9585bd176: LATE-SAND keeps the exact declarations + compound selectors (Codex #894, test-only), a capp commit after the pin.
+// asm21 (2e): CAPP_TIP kept; capp late-sand's 9585bd176 pin recorded as history (asm20 step 9 union precedent).
 const CAPP_TIP = 'd3ec1bc3c1b5ae839d252eb3aedc7b37cd7bfbd2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

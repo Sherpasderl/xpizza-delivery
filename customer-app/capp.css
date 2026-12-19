@@ -587,8 +587,8 @@ footer.rail-foot{color:var(--pg-muted);font-size:.8rem;padding:0 0 40px}
    (16b); cold (the server read in flight) renders the same two lines blank (capp-ui asapSub), so the height is identical — no pop-in, no reflow when it lands (rule 7) */
 .opt .pw b{display:block;font-weight:600;white-space:nowrap}
 .opt[aria-pressed="true"] .pw b{color:var(--ink)}
-/* frame 6: running late — one calm line under the status (the mockup's .late) */
-.late{background:var(--warn-bg);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
+/* frame 6: running late — one calm line under the status (the mockup's .late; a caution is sand, never amber: owner 11-12 / 11-18) */
+.late{background:var(--sand-bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--sand-line);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
 .late b{font-weight:600}
 .urow .act[disabled]{opacity:.45;cursor:default}   /* S4 row 10: the tender fixed (the drawn .45) */
 .optrow{display:flex;flex-direction:column;gap:10px}

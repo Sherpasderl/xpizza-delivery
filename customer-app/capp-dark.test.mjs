@@ -236,3 +236,59 @@ test('LOC-SAND: the sand trio is a theme token (light + all three dark forms, th
   assert.deepEqual([L.get('--warn'), L.get('--warn-bg')], ['#8A5A00', '#FFF1D6'], 'the --warn tokens are untouched (their sweep comes later)');
   assert.deepEqual([declsOf(dark.forced).get('--warn'), declsOf(dark.forced).get('--warn-bg')], ['#F2BE4B', '#3A2B06'], 'dark --warn untouched');
 });
+// LATE-SAND (owner 2026-11-12 / 11-18: no amber or mustard, a caution is sand): the arrival late notice «Va un poco tarde» (frame 6)
+// was drawn on --warn-bg (amber cream in light, mustard in dark). It takes the sand fill plus the sand hairline, like .locrow and
+// .sandline; the text stays --ink and the box (radius, padding, type, margin) is unchanged, so nothing moves.
+const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+// Codex #893 P2: the walk RECURSES into grouping rules (@media / @supports / @container / @layer), so an override such as
+// «@media (prefers-color-scheme: dark) { .app .late { background: var(--warn-bg) } }» is seen: every rule that names .late, at any depth.
+// Codex #894: .late is matched as a CLASS TOKEN anywhere in a compound selector (div.late, .app div.late, .x.late), never as part of
+// another name (.plate, .late-x, .slate). Attribute forms ([class~=late]) are out by ruling: capp has no [class…] selector at all.
+const LATE_RE = /\.late(?![\w-])/;
+const lateRules = (cssText) => { const out = []; const walk = (rules, anc) => { for (const r of rules) { if (r.rules) walk(r.rules, [...anc, r.at]); else if (LATE_RE.test(r.selector)) out.push({ selector: r.selector, body: r.body, where: anc.length ? anc.join(' > ') : 'the top level' }); } }; walk(rulesOf(cssText), []); return out; };
+// the whole late-notice contract over ONE stylesheet text: the real sheet passes it, every control below must die in it
+const lateCheck = (cssText) => {
+  const late = lateRules(cssText);
+  assert.deepEqual(late.map((r) => `${r.selector} @ ${r.where}`), ['.late @ the top level', '.late b @ the top level'], '🔴 LATE-SAND: ONE rule set, no screen-scoped or grouped override');
+  assert.ok(late.every((r) => !/warn/.test(r.body)), '🔴 LATE-SAND: no --warn token on the late notice (amber / mustard)');
+  assert.deepEqual(Object.fromEntries(declsOf(late[0].body)), { background: 'var(--sand-bg)', color: 'var(--ink)', 'box-shadow': 'inset 0 0 0 1px var(--sand-line)',
+    'border-radius': '12px', padding: '10px 12px', 'font-size': '14px', 'margin-top': '12px' }, '🔴 LATE-SAND: sand fill + the sand hairline; text, radius, padding, type and margin unchanged');
+  assert.deepEqual(Object.fromEntries(declsOf(late[1].body)), { 'font-weight': '600' }, '🔴 LATE-SAND: the bold lead is untouched');
+};
+test('LATE-SAND: the late notice is sand (fill + hairline), never --warn; ONE rule set at ANY depth and in any compound selector; the exact declarations; --ink on the sand fill is AA in light and in all three dark forms', () => {
+  const top = rulesOf(CSS).filter((r) => r.selector);
+  lateCheck(CSS);
+  // negative controls: each one is the real sheet with ONE planted change, and each dies in lateCheck at its own assertion
+  const ONE = /LATE-SAND: ONE rule set/, DECL = /LATE-SAND: sand fill \+ the sand hairline/;
+  for (const group of ['@media (prefers-color-scheme: dark)', '@supports (display: grid)', '@container (min-width: 300px)', '@layer theme']) {
+    const sheet = `${CSS}\n${group}{.app .late{background:var(--warn-bg)}}\n`;
+    assert.throws(() => lateCheck(sheet), ONE, `🔴 LATE-SAND control: an override inside ${group} dies`);
+    assert.deepEqual(lateRules(sheet).slice(2).map((r) => `${r.selector} @ ${r.where}`), [`.app .late @ ${group}`], `🔴 LATE-SAND control: the ${group} override is read with its ancestry`);
+  }
+  const nested = `${CSS}\n@supports (display: grid){@media (min-width: 1px){.late{background:var(--warn-bg)}}}\n`;
+  assert.throws(() => lateCheck(nested), ONE, '🔴 LATE-SAND control: a NESTED group override dies');
+  assert.equal(lateRules(nested)[2].where, '@supports (display: grid) > @media (min-width: 1px)', 'the nested ancestry');
+  // Codex #894 (2): a compound selector is still the late notice
+  for (const sel of ['div.late', '.app div.late', '.sheet.late', '.late:not(.x)', '.late>b']) {
+    assert.throws(() => lateCheck(`${CSS}\n${sel}{background:var(--warn-bg) !important}\n`), ONE, `🔴 LATE-SAND control: «${sel}» at the top level dies`);
+    assert.throws(() => lateCheck(`${CSS}\n@media (prefers-color-scheme: dark){${sel}{background:var(--warn-bg) !important}}\n`), ONE, `🔴 LATE-SAND control: «${sel}» inside @media dies`);
+  }
+  assert.equal(lateRules('.plate{x:y}.late-x{x:y}.slate .k{x:y}.late_x{x:y}.isolated{x:y}').length, 0, 'control: .plate / .late-x / .slate / .late_x are not the late notice');
+  // Codex #894 (1): the declarations are exact — another fill and another box die even with no --warn and ONE rule
+  const real = top.filter((r) => r.selector === '.late');
+  assert.equal(real.length, 1, 'premise: the top-level .late rule');
+  const src = `.late{${real[0].body}}`;
+  assert.equal(CSS.split(src).length, 2, 'premise: the .late rule text occurs once in the sheet');
+  assert.throws(() => lateCheck(CSS.replace(src, () => '.late{background:var(--acc);color:var(--ink);padding:99px}')), DECL, '🔴 LATE-SAND control: another fill with another padding dies');
+  assert.throws(() => lateCheck(CSS.replace(src, () => src.replace('box-shadow:inset 0 0 0 1px var(--sand-line);', ''))), DECL, '🔴 LATE-SAND control: the hairline dropped dies');
+  assert.throws(() => lateCheck(CSS.replace(src, () => src.replace('var(--sand-bg)', 'var(--warn-bg)'))), /LATE-SAND: no --warn token/, '🔴 LATE-SAND control: the amber fill back dies');
+  assert.throws(() => lateCheck(CSS.replace('.late b{font-weight:600}', () => '.late b{font-weight:800}')), /LATE-SAND: the bold lead/, '🔴 LATE-SAND control: a heavier lead dies');
+  const L = declsOf(top.filter((r) => r.selector === '.app')[0].body);
+  assert.ok(ratio(L.get('--ink'), L.get('--sand-bg')) >= 4.5, '🔴 LATE-SAND: light --ink on --sand-bg is AA');
+  const dark = pairsOf(CSS).pairs.get('');
+  for (const f of ['forced', 'attr', 'media']) {
+    const D = declsOf(dark[f]);
+    assert.ok(ratio(D.get('--ink'), D.get('--sand-bg')) >= 4.5, `🔴 LATE-SAND: dark --ink on --sand-bg is AA (${f} form)`);
+  }
+});
