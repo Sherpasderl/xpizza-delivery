@@ -29,7 +29,9 @@ const doc = (w) => w.rtdb.get(`merit/current/by_rid/${RID}`) ?? null;   // the p
     const w = await world(); await nightly(w, hn(2026, 12, 15, 5, 30)); const log = [];   // a fresh MTD: the non-vacuity read is not degraded
     const spy = { ref: (p) => { log.push(p); return w.rtdb.ref(p); } };
     assert.deepStrictEqual([(await read(w, undefined, { token: 'stranger', rtdb: spy })).status, log.length], [403, 0], `${L}: stranger`);
-    assert.deepStrictEqual([(await read(w, undefined, { token: 'staff', rtdb: spy })).body.error, log.length], ['not_owner', 0], `${L}: staff`);
+    // G7a A1 (OWNER 2026-12-12, P2-13 = A): kitchen staff are refused AT the catalog front door (not_authorized), no longer admitted
+    // and then refused by stats.read (not_owner) — still before any read, which is this cell's claim
+    assert.deepStrictEqual([(await read(w, undefined, { token: 'staff', rtdb: spy })).body.error, log.length], ['not_authorized', 0], `${L}: staff`);
     assert.deepStrictEqual([(await read(w, undefined, { body: { rid: 'BAD RID!' }, rtdb: spy })).body.error, log.length], ['bad_restaurant_id', 0], `${L}: bad rid`);
     assert.deepStrictEqual([(await read(w, undefined, { method: 'GET', rtdb: spy })).status, log.length], [405, 0], `${L}: GET`);
     assert.strictEqual((await read(w, undefined, { rtdb: spy })).status, 200, `${L}: non-vacuity`); assert.ok(log.length > 0, L);

@@ -265,7 +265,7 @@ const noInc = (v) => (v == null ? v : JSON.parse(JSON.stringify(v, (k, x) => (k 
   {
     const P = require('./branch-ops'); const hn = require('../lib/hn-date').hnDateISO; const DAYMS = 86_400_000;
     const off = { ...NORTE, active: false, version: 3 };
-    const readers = { teamCount: async () => 1 };
+    const readers = require('../test/_ready-readers').readyReaders();   // G6 S5a: these cells are the go-live stamp's mechanics; the readiness rule is admin/admin-activate.test.js
     // B5 commit B: activation runs after the pricing migration — the flag is set through the real writer (test/_pricing-live), as every activating world here
     const world = async (identity, state) => require('../test/_pricing-live').live(fakeRtdb({ brands: { tb_brand: { ...BRAND, activation: { state, since: 2 }, locations: { tb_norte: 'staged' } } },
       restaurants: { tb_norte: { identity: clone(identity), handhelds: { h1: { revoked: false, last_seen: 5 } } } }, menus: { tb_brand: { v: 1 } } }));
