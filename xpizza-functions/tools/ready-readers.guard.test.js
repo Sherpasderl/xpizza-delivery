@@ -12,7 +12,7 @@ const ROOT = join(__dirname, '..');
 const NAME = '_ready-readers';
 const REAL_PROOF = ['admin/admin-activate.test.js', 'test/_activation-world.js'];
 const SELF = 'tools/ready-readers.guard.test.js';
-const GENERATED = 'tools/b12b-module-inverse.js';   // the lane's generated, test-only inverse: it quotes the changed test helpers' text
+const GENERATED = 'tools/asm21-module-inverse.js';   // the generated, test-only inverse (asm21: B12b's layer folded into the assembly re-base): it may quote the changed test helpers' text
 const isTestFile = (rel) => /\.test\.(js|mjs)$/.test(rel) || rel.startsWith('test/') || /(^|\/)_[^/]+\.js$/.test(rel);
 // → the offences of one file: [rel, why]
 function judge(rel, text) {
