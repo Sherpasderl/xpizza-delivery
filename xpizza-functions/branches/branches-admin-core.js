@@ -13,7 +13,7 @@ const { ridCandidates } = require('./rid-alloc');
 
 const USAGE = 'usage: branches-admin.js --project <id> (status <brandId> | check <brandId> | create-brand <brandId> --name S --first-branch S --phone S --prep MIN --hours JSON | materialize <rid> --lat N --lng N --address S [--reference S] [--radius KM]'
   + ' | set-location <rid> --expected-version N [--lat N --lng N] [--address S] [--reference S] [--radius KM]'
-  + ' | enrich-legacy <rid> --expected-version N --location-name S --prep MIN [--address S] | resume <rid> | delete-draft <rid>'
+  + ' | enrich-legacy <rid> --expected-version N --location-name S --prep MIN [--address S] | resume <rid> | delete-draft <rid> | delete-brand <brandId>'
   + ' | activate-brand <brandId> [--open rid,rid] | deactivate-brand <brandId> | resync-projection <rid>) [--apply]';
 
 const FLAGS = { '--lat': ['lat', 'num'], '--lng': ['lng', 'num'], '--address': ['address', 'str'], '--reference': ['reference', 'str'], '--radius': ['radius', 'num'],
@@ -40,8 +40,10 @@ function parseOpts(argv) {
 // brand_busy (one lifecycle lock per brand): another op holds the brand — live (retry later) or interrupted (resume it first)
 const busyLine = (r) => `branches-admin: REFUSED — brand_busy: otra operación en curso, reintentá${r.holder ? ` (${r.holder}` : ''}${r.holder ? (r.interrupted ? `, interrumpida: branches-admin resume ${r.brand} --apply)` : ')') : ''}`;
 // what the operator does about a refusal that needs a decision first (Codex r3 #3)
-const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero' };
-const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}`);
+const HINTS = { brand_lists_draft: 'desactivá la marca o quitá la sucursal primero', brand_last_draft: 'es el único borrador de la marca: borrá la marca con delete-brand' };
+// G6 S5a: a not_ready activation — each branch's unmet items as «rid: hint, hint» (codes only)
+const unmetItems = (r) => { const rows = [...(Array.isArray(r.branches) ? r.branches : []).map((b) => [b.rid, b.items.filter((i) => !i.ok).map((i) => i.fix_hint)]), ...(Array.isArray(r.closing) ? r.closing : []).filter((c) => !c.ok).map((c) => [c.rid, [c.fix_hint]])].filter(([, h]) => h.length); return rows.length ? ` ${rows.map(([rid, h]) => `${rid}: ${h.join(', ')}`).join('; ')}` : ''; };
+const refusedLine = (r) => (r.error === 'brand_busy' ? busyLine(r) : `branches-admin: REFUSED — ${r.error}${HINTS[r.error] ? `: ${HINTS[r.error]}` : ''}${r.errors ? `: ${r.errors.join(', ')}` : ''}${r.unmet ? ` ${JSON.stringify(r.unmet)}` : ''}${r.rids ? ` ${r.rids.join(', ')}` : ''}${unmetItems(r)}`);
 const show = (title, apply, body) => `branches-admin ${title} ${apply ? 'APPLY' : 'DRY RUN'}${body === undefined ? '' : `\n${JSON.stringify(body, null, 2)}`}`;
 
 async function publishAfter(rtdb, brandId, now, log) {
@@ -60,7 +62,9 @@ function locationInput(o) {
   return input;
 }
 
-async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, callId, log }) {
+async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, callId, log, fs = null, adminAuth = null }) {
+  // B13 S5b: what a brand delete (and the resume of one) reaches outside the branch store — the catalog, the roster, the devices
+  const deleteFx = () => (fs && adminAuth ? require('./brand-delete-effects').effectsOf({ db: rtdb, fs, adminAuth }) : null);
   if (opts.error) { log(`branches-admin: ${opts.error}\n${USAGE}`); return 2; }
   if (!op || !id) { log(USAGE); return 2; }
   const read = (p) => B.readNode(rtdb, p);
@@ -160,8 +164,11 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     if (!rec) { log(`branches-admin: no unfinished op for ${id} — nothing to resume`); return 0; }
     log(show(`resume ${id}`, apply, { brand: brandId, kind: rec.kind, step: rec.step, lease: rec.lease || null }));
     if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
-    const r = await S.resumeBranchOp(rtdb, { brandId, now, callId });
+    const fx = rec.kind === 'delete_brand' ? deleteFx() : null;
+    if (rec.kind === 'delete_brand' && !fx) { log('branches-admin: resuming a brand delete needs the catalog store and the Auth admin — nothing written'); return 1; }
+    const r = await S.resumeBranchOp(rtdb, { brandId, now, callId, ...(fx ? { fx } : {}) });
     if (!r.ok) { log(refusedLine(r)); return 1; }
+    if (rec.kind === 'delete_brand') { log(`branches-admin: ${id} resumed → brand ${brandId} deleted (its ids are retired)`); return 0; }   // nothing to publish: the listing is its tombstone
     if (rec.kind === 'delete_draft') { log(`branches-admin: ${id} resumed → draft deleted (its rid reservation released)`); return 0; }   // nothing to publish
     if (rec.kind === 'create_draft') { log(`branches-admin: ${id} resumed → draft ${r.rid} created`); return 0; }   // a draft is not published
     log(`branches-admin: ${id} resumed → ${r.state || (r.opened ? `opened ${r.opened.join(', ') || '(no branch)'}` : 'done')}`);
@@ -179,15 +186,32 @@ async function runBranchesAdmin({ rtdb, op, id, opts = {}, apply, nowMs: now, ca
     return 0;
   }
 
+  // B13 S5b — delete a brand that NEVER OPENED (the same store op the admin endpoint runs; a draft delete never closes a brand)
+  if (op === 'delete-brand') {
+    const brand = await read(`brands/${id}`);
+    if (!brand) { log(refusedLine({ error: 'brand_not_found' })); return 1; }
+    const fx = deleteFx();
+    if (!fx) { log('branches-admin: delete-brand needs the catalog store and the Auth admin — nothing written'); return 1; }
+    log(show(`delete-brand ${id}`, apply, { locations: brand.locations || {}, activation: brand.activation || null, ever_activated: brand.ever_activated === true }));
+    if (!apply) { log('(dry run — nothing written; add --apply)'); return 0; }
+    const r = await S.deleteBrand(rtdb, { brandId: id, now, callId, fx });
+    if (!r.ok) { log(refusedLine(r)); return 1; }
+    log(`branches-admin: brand ${id} deleted (its ids are retired; its name is free)`);
+    return 0;
+  }
+
   if (op === 'activate-brand') {
     const open = opts.open || [];
-    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true });
+    // G6 S5a: the REAL readers of every readiness item (branches/activation-readers.js), as the admin endpoint passes them — a
+    // run with no catalog store fails closed on the items it cannot read
+    const readers = fs ? require('./activation-readers').activationReaders(rtdb, id, fs) : {};
+    const check = await S.activateBrand(rtdb, { brandId: id, open, now, checkOnly: true, readers });
     if (!check.ok) { log(refusedLine(check)); return 1; }
     log(show(`activate-brand ${id}`, apply, { state: 'on', open }));
     if (!apply) { log('(dry run — every readiness check passed; nothing written; add --apply)'); return 0; }
-    const r = await S.activateBrand(rtdb, { brandId: id, open, now });
+    const r = await S.activateBrand(rtdb, { brandId: id, open, now, readers });
     if (!r.ok) { log(refusedLine(r)); return 1; }
-    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}`);
+    log(`branches-admin: ${id} on; opened ${r.opened.join(', ') || '(none)'}${r.closed ? `; closed ${r.closed.join(', ')}` : ''}`);
     return publishAfter(rtdb, id, now, log);
   }
 

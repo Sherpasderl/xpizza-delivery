@@ -14,6 +14,8 @@ import assert from 'node:assert';
 import { loadForm, closeAll, counter, settle, BRAND } from './form-harness.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 const { cartFingerprint, normalizeCartForFingerprint, signQuoteToken } = require('./quote-token');
 const { gateInputFromRequest, gateConfirmedNet } = require('./token-gate');
 const { computeServerNet } = require('./compute-server-net');
@@ -371,12 +373,12 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
 
       // The redemption canonical, its fingerprint, and the reservation binding built on top of it.
       {
-        const t = { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] };
+        const t = B5T(rid);
         const raw = rid === 'la_musa'
           ? { type: 'points_ala_carte', items: [{ id: (b.items[0] || {}).id, qty: 1 }] }
           : { type: 'free_pizza_choice', item_id: (b.items[0] || {}).name };
-        const ra = computeRedemption({ redeem: raw, items: a.items, restaurantId: rid });
-        const rb = computeRedemption({ redeem: raw, items: b.items, restaurantId: rid });
+        const ra = computeRedemption({ redeem: raw, items: a.items, restaurantId: rid, tables: B5T(rid) });
+        const rb = computeRedemption({ redeem: raw, items: b.items, restaurantId: rid, tables: B5T(rid) });
         assert.ok(rb && rb.ok, `${dir}/${method}: premise — the reward resolves (${rb && rb.reason})`);
         assert.deepStrictEqual(ra.canonical, GOLDEN[dir].canonical,
           `${dir}/${method}: 🔴 the redemption CANONICAL does not match the frozen golden — a constant canonical fails here, where comparing it to itself could not`);
@@ -398,8 +400,8 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
 
       // The quote HMAC — the signature itself, over the same cart with and without identity.
       {
-        const na = normalizeCartForFingerprint(a.items, rid);
-        const nb = normalizeCartForFingerprint(b.items, rid);
+        const na = normalizeCartForFingerprint(a.items, rid, B5K(rid));
+        const nb = normalizeCartForFingerprint(b.items, rid, B5K(rid));
         assert.ok(na && nb, `${dir}/${method}: premise — both carts normalize`);
         const sign = (n) => signQuoteToken({ quote_id: 'fixed', rid, net_total_cents: 1000,
           cart_fingerprint: cartFingerprint(n, null), issued_at: 1700000000000, expires_at: 1700000900000 }, SECRET);
@@ -445,7 +447,7 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
          cover: the server's net, and the redemption canonical below. */
       const G = GOLDEN[dir];
       assert.strictEqual(computeServerNet({ items: a.items, reward: null, rid,
-        tables: { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] } }).net_total_cents, G.net,
+        tables: B5T(rid) }).net_total_cents, G.net,
         `${dir}/${method}: 🔴 the server net does not match the golden`);
 
       /* 🔴 AND order_id IS A REAL NONCE. It cannot be frozen — it embeds a timestamp and a random
@@ -468,13 +470,13 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
       const after = await submitted(dir, { withIds: true });
       const legacyItems = payload(before).items;
       const idItems = payload(after).items;
-      const tables = { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] };
+      const tables = B5T(rid);
 
       const netOut = computeServerNet({ items: legacyItems, reward: null, rid, tables });
       assert.ok(!netOut.error, `${dir}: premise — the pre-backfill cart prices server-side (${netOut.error})`);
       const net = netOut.net_total_cents;
       assert.ok(Number.isSafeInteger(net) && net > 0, `${dir}: premise — a real net in cents (${net})`);
-      const norm = normalizeCartForFingerprint(legacyItems, rid);
+      const norm = normalizeCartForFingerprint(legacyItems, rid, B5K(rid));
       assert.ok(norm, `${dir}: premise — the pre-backfill cart normalizes`);
       const token = signQuoteToken({
         quote_id: 'd2-rt', rid, net_total_cents: net,
@@ -529,14 +531,14 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
 
       // The fingerprint must move, or nothing downstream can tell these two carts apart.
       assert.notStrictEqual(
-        cartFingerprint(normalizeCartForFingerprint(cartA, rid), null),
-        cartFingerprint(normalizeCartForFingerprint(cartB, rid), null),
+        cartFingerprint(normalizeCartForFingerprint(cartA, rid, B5K(rid)), null),
+        cartFingerprint(normalizeCartForFingerprint(cartB, rid, B5K(rid)), null),
         `${dir}: 🔴 cartFingerprint does NOT discriminate an equal-priced option swap — it could be returning a constant and every equality asserted above would still hold`);
 
       // A token bound to cart A, presented with cart B: same money, different cart.
       const tokenA = signQuoteToken({
         quote_id: 'd2-swap', rid, net_total_cents: netA.net_total_cents,
-        cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(cartA, rid), null),
+        cart_fingerprint: cartFingerprint(normalizeCartForFingerprint(cartA, rid, B5K(rid)), null),
         issued_at: Date.now(), expires_at: Date.now() + 15 * 60 * 1000,
       }, SECRET);
       const swapped = cartB;
@@ -639,7 +641,7 @@ const payload = (s) => s.sent.createOrder || s.sent.charge;
         `${dir}/restore: 🔴 the AGREED price did not survive the resume`);
       assert.notStrictEqual(restoredItems[0].price, livePrice,
         `${dir}/restore: 🔴 the restore took TODAY's price (${livePrice}) as the agreed one — the customer would be charged a price they never accepted`);
-      const restoredNet = computeServerNet({ items: restoredItems, reward: null, rid, tables: { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] } });
+      const restoredNet = computeServerNet({ items: restoredItems, reward: null, rid, tables: B5T(rid) });
       assert.ok(!restoredNet.error, `${dir}/restore: the restored cart still prices server-side`);
 
       /* ── 2. THE RESTORED OPTION KEEPS ITS IDENTITY ─────────────────────────────────────────

@@ -29,6 +29,9 @@ const input = (brandId, name = 'Centro') => ({ brand_id: brandId, location_name:
 const newBrand = (db, brandId, opId, name = 'Centro', more = {}) => S.createBrandWithDraft(db, { brandId, brandName: `Marca ${brandId}`, input: input(brandId, name), opId, callerUid: 'tbadmin', now: ++T, clock: () => T, ...more });
 const newDraft = (db, brandId, opId, name, more = {}) => S.createDraft(db, { input: input(brandId, name), opId, callerUid: 'tbadmin', now: ++T, clock: () => T, ...more });
 const drop = (db, brandId, rid, more = {}) => S.deleteBranchDraft(db, { rid, brandId, now: ++T, clock: () => T, ...more });
+// B13 S5b: a brand goes ONLY through the brand delete (a draft delete answers brand_last_draft for a brand's only location)
+const dropBrand = (db, brandId, more = {}) => require('../test/_delete-brand').dropBrand(db, brandId, { now: ++T, clock: () => T, ...more });
+const GONE = (brandId) => ({ ok: true, brand_id: brandId });
 // a world the owner's seed has reconciled (the REAL plan + apply over whatever the world holds)
 async function seededWorld(init = {}) {
   const db = fakeRtdb(init, { strict: true });
@@ -41,6 +44,10 @@ const claim = (db, id) => db.get(`id_claims/${id}`);
 // a claim WITHOUT its incarnation: who owns the id (the incarnation — which call allocated it — has its own cells)
 const bare = (c) => (c ? { kind: c.kind, brand_id: c.brand_id, op_id: c.op_id } : c);
 const owner = (db, id) => bare(claim(db, id));
+// the retired claim of a deleted never-opened brand, asserted in shape: { kind: 'brand', brand_id, retired: true, at } — no op_id, no inc
+const retiredOf = (db, id, kind = 'brand', brand = id) => { const c = claim(db, id); assert.deepStrictEqual([c && c.kind, c && c.brand_id, c && c.retired, c && typeof c.at, c && Object.keys(c).sort()], [kind, brand, true, 'number', ['at', 'brand_id', 'kind', 'retired']], `the claim of ${id} is retired: ${JSON.stringify(c)}`); return c; };
+// every claim a deleted brand leaves: its own id and each of its rids, all retired (B13 S5b)
+const retiredAll = (db, brandId, rids) => Object.fromEntries([[brandId, retiredOf(db, brandId)], ...rids.map((r) => [r, retiredOf(db, r, 'location', brandId)])]);
 // the whole world but the brand locks (a refused op's lock record is its own business)
 const world = (db) => { const w = JSON.parse(JSON.stringify(db.get('') || {})); delete w.brand_ops; return JSON.stringify(w); };
 // THE PRE-A0 WRITER, as deployed (main e6ba1065e): its source straight from git, compiled next to today's modules. It reserves a
@@ -153,17 +160,22 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.ok((await CLAIMS.claimId(dm, m.rid, { kind: 'location', brand_id: 'tb_otra', op_id: 'opZ' }, { inc: 'r1' })).ok, 'setup — rival claim');
     assert.deepStrictEqual(await newBrand(dm, 'tb_mat', 'op1'), { ok: false, error: 'id_taken' }, `🔴 ${L}: a materialized replay without its claim is refused`);
   });
-  await cell('IC-DELETE: deleting a draft releases its rid\'s claim with its reservation; deleting a never-opened brand\'s only draft releases the brand\'s too — and both ids can be claimed again', async (L) => {
+  await cell('IC-DELETE: deleting a draft releases its rid\'s claim with its reservation; deleting a never-opened brand\'s only draft RETIRES the brand\'s id (B13 S4, Codex #903: never reused) — the rid can be claimed again, the brand id never', async (L) => {
     const db = await seededWorld();
     const a = await newBrand(db, 'tb_alfa', 'op1');
     const b = await newDraft(db, 'tb_alfa', 'op2', 'Norte');
     assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: b.rid, brandId: 'tb_alfa', now: ++T, clock: () => T }), { ok: true }, `🔴 ${L}: delete the second draft`);
     assert.deepStrictEqual([claim(db, b.rid), db.get(`rid_reservations/${b.rid}`)], [null, null], `🔴 ${L}: its claim went with its reservation`);
     assert.ok(claim(db, 'tb_alfa') && claim(db, a.rid), `🔴 ${L}: the brand's and the first branch's claims stay`);
-    assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: a.rid, brandId: 'tb_alfa', now: ++T, clock: () => T }), { ok: true }, `🔴 ${L}: delete the only draft (the brand goes too)`);
-    assert.deepStrictEqual([db.get('brands/tb_alfa'), db.get('id_claims')], [null, null], `🔴 ${L}: brand removed, no claim left`);
-    const again = await newBrand(db, 'tb_alfa', 'op9'); assert.ok(again.ok, `🔴 ${L}: the id is claimable again: ${JSON.stringify(again)}`);
-    assert.deepStrictEqual(owner(db, 'tb_alfa'), { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op9' }, `🔴 ${L}`);
+    assert.deepStrictEqual(await S.deleteBranchDraft(db, { rid: a.rid, brandId: 'tb_alfa', now: ++T, clock: () => T }), { ok: false, error: 'brand_last_draft' }, `🔴 ${L}: the brand's only draft is never deleted by the draft delete (B13 S5b)`);
+    assert.deepStrictEqual(await dropBrand(db, 'tb_alfa'), GONE('tb_alfa'), `🔴 ${L}: the brand delete`);
+    const RET = retiredOf(db, 'tb_alfa');
+    assert.deepStrictEqual([db.get('brands/tb_alfa'), db.get('id_claims')], [null, retiredAll(db, 'tb_alfa', [a.rid])], `🔴 ${L}: brand removed; its id and its rid are RETIRED (no op owns them)`);
+    for (const op of ['op9', 'op1']) assert.deepStrictEqual([await newBrand(db, 'tb_alfa', op), db.get('id_claims/tb_alfa'), db.get('brands')], [{ ok: false, error: 'id_retired' }, RET, null], `🔴 ${L}: the brand id is never claimable again — not by a new op, not by its old one (${op})`);
+    assert.deepStrictEqual([await CLAIMS.releaseClaim(db, 'tb_alfa', { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op1', inc: 'x' }), db.get('id_claims/tb_alfa')], [false, RET], `🔴 ${L}: nothing releases a retired claim`);
+    const other = await newBrand(db, 'tb_beta', 'op9'); assert.ok(other.ok, `🔴 ${L}: another brand id is created as before: ${JSON.stringify(other)}`);
+    assert.deepStrictEqual(await CLAIMS.claimId(db, b.rid, { kind: 'location', brand_id: 'tb_beta', op_id: 'opR' }, { inc: 'r1' }), { ok: true, fresh: true }, `🔴 ${L}: the RID released by a draft delete inside a living brand is claimable again (its existing rule)`);
+    assert.deepStrictEqual(await CLAIMS.claimId(db, a.rid, { kind: 'location', brand_id: 'tb_beta', op_id: 'opR' }, { inc: 'r1' }), { ok: false, error: 'id_taken' }, `🔴 ${L}: the rid of a DELETED brand is retired: never claimable again (B13 S5b)`);
   });
   await cell('IC-OWNERSHIP: a claim is released only as the exact value held — owner AND incarnation; an existing claim is never rewritten by another claimant, and re-stamped only by a takeover', async (L) => {
     const db = await seededWorld();
@@ -189,24 +201,40 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     await assert.rejects(() => CLAIMS.claimId(db, 'tb_alfa', { kind: 'x', brand_id: 'a', op_id: 'b' }, { inc: 'c1' }), /well-formed/, `🔴 ${L}: a malformed owner is a bug, not a refusal`);
     await assert.rejects(() => CLAIMS.claimId(db, 'tb_alfa', own), /well-formed/, `🔴 ${L}: a claim with no incarnation is a bug`);
   });
-  await cell('IC-STALE-DELETE: a delete that paused, lost its lease, was finished by a resume and saw its brand created AGAIN under the same op id — removes nothing of the new allocation (Codex #620 P1-1)', async (L) => {
+  await cell('IC-STALE-DELETE: a delete that paused, lost its lease, was finished by a resume and saw its draft created AGAIN under the same op id — removes nothing of the new allocation (Codex #620 P1-1); and a stale delete of a brand\'s LAST draft leaves the retired brand id exactly as the resume left it (B13 S4)', async (L) => {
+    // (a) a branch rid inside a live brand: deleted, then allocated again by the same op — the case that can still occur
     const db = await seededWorld();
-    const a = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c1' });
+    await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c0' });
+    const b = await newDraft(db, 'tb_alfa', 'op2', 'Norte', { callId: 'create_c1' });
     let again = null; let resumed = null;
     // the stale delete is stopped INSIDE its release of the rid's claim (its own renewal already passed)
-    db.hooks[`id_claims/${a.rid}`] = async () => {
+    db.hooks[`id_claims/${b.rid}`] = async () => {
       T += S.LEASE_MS + 1;
-      resumed = await drop(db, 'tb_alfa', a.rid, { callId: 'delete_d2' });                          // another call resumes the delete and finishes it
-      again = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c9' });              // …and the brand is created again, same op id
+      resumed = await drop(db, 'tb_alfa', b.rid, { callId: 'delete_d2' });                          // another call resumes the delete and finishes it
+      again = await newDraft(db, 'tb_alfa', 'op2', 'Norte', { callId: 'create_c9' });               // …and the draft is created again, same op id, same rid
     };
-    const stale = await drop(db, 'tb_alfa', a.rid, { callId: 'delete_d1' });
-    assert.deepStrictEqual([resumed, again], [{ ok: true }, { ok: true, rid: a.rid }], `🔴 ${L}: setup — resumed delete, then the same brand and rid again`);
+    const stale = await drop(db, 'tb_alfa', b.rid, { callId: 'delete_d1' });
+    assert.deepStrictEqual([resumed, again], [{ ok: true }, { ok: true, rid: b.rid }], `🔴 ${L}: setup — resumed delete, then the same draft and rid again`);
     assert.deepStrictEqual(stale, { ok: false, error: 'lease_lost' }, `🔴 ${L}: the stale delete ends lease_lost`);
-    assert.deepStrictEqual([claim(db, a.rid), claim(db, 'tb_alfa')], [{ kind: 'location', brand_id: 'tb_alfa', op_id: 'op1', inc: 'create_c9' }, { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op1', inc: 'create_c9' }], `🔴 ${L}: the new allocation still holds both ids`);
-    assert.ok(db.get(`restaurants/${a.rid}/draft`) && db.get('brands/tb_alfa') && db.get(`rid_reservations/${a.rid}`), `🔴 ${L}: …and its records`);
-    assert.deepStrictEqual(await newBrand(db, a.rid, 'opX', 'Uno'), { ok: false, error: 'id_taken' }, `🔴 ${L}: the rid cannot become another tenant's brand`);
+    assert.deepStrictEqual(claim(db, b.rid), { kind: 'location', brand_id: 'tb_alfa', op_id: 'op2', inc: 'create_c9' }, `🔴 ${L}: the new allocation still holds the rid`);
+    assert.ok(db.get(`restaurants/${b.rid}/draft`) && db.get('brands/tb_alfa') && db.get(`rid_reservations/${b.rid}`), `🔴 ${L}: …and its records`);
+    assert.deepStrictEqual(await newBrand(db, b.rid, 'opX', 'Uno'), { ok: false, error: 'id_taken' }, `🔴 ${L}: the rid cannot become another tenant's brand`);
+    // (b) the brand's last draft: the resume retires the brand id; the stale delete, woken inside its own write on that claim,
+    // changes nothing, and the id cannot be created again (so there is no «new allocation» of a brand id to protect any more)
+    const db2 = await seededWorld();
+    const a = await newBrand(db2, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c1' });
+    let resumed2 = null; let again2 = null; let ret = null;
+    db2.hooks[`id_claims/${a.rid}`] = async () => {
+      T += S.LEASE_MS + 1;
+      resumed2 = await dropBrand(db2, 'tb_alfa', { callId: 'delete_d2' });
+      ret = retiredOf(db2, 'tb_alfa');
+      again2 = await newBrand(db2, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c9' });
+    };
+    const stale2 = await dropBrand(db2, 'tb_alfa', { callId: 'delete_d1' });
+    assert.deepStrictEqual([resumed2, again2, stale2], [GONE('tb_alfa'), { ok: false, error: 'id_retired' }, { ok: false, error: 'lease_lost' }], `🔴 ${L}: the resume finishes, the same brand id is refused, the stale delete ends lease_lost`);
+    assert.deepStrictEqual([db2.get('id_claims/tb_alfa'), db2.get('id_claims'), db2.get('brands'), db2.get('rid_reservations')], [ret, retiredAll(db2, 'tb_alfa', [a.rid]), null, null], `🔴 ${L}: only the retired claims are left, exactly as the resume wrote them`);
   });
-  await cell('IC-TAKEOVER: a create that crashed and was taken over holds its claims under the NEW holder — every record of the allocation carries one stamp, and a delete then leaves nothing', async (L) => {
+  await cell('IC-TAKEOVER: a create that crashed and was taken over holds its claims under the NEW holder — every record of the allocation carries one stamp, and a delete then leaves nothing but the retired brand id', async (L) => {
     for (const [why, at] of [['at its rid reservation', (b) => [`rid_reservations/${ridCandidates(b, 'Centro', 1)[0]}`, true]], ['after the mapping took its rid', (b) => [`branch_op_ids/${b}/op1`, 3]]]) {
       const db = await seededWorld();
       const [p, k] = at('tb_alfa'); db.failAfter[p] = k;
@@ -217,8 +245,8 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
       assert.ok(r.ok, `🔴 ${L}: the takeover completes (${why}): ${JSON.stringify(r)}`);
       assert.deepStrictEqual([claim(db, 'tb_alfa').inc, claim(db, r.rid).inc, db.get(`rid_reservations/${r.rid}`).inc, db.get(`restaurants/${r.rid}/draft`).inc, db.get('branch_op_ids/tb_alfa/op1').inc],
         ['create_c2', 'create_c2', 'create_c2', 'create_c2', 'create_c2'], `🔴 ${L}: one incarnation on the claims and on every record (${why})`);
-      assert.deepStrictEqual(await drop(db, 'tb_alfa', r.rid), { ok: true }, `🔴 ${L}: delete (${why})`);
-      assert.deepStrictEqual([db.get('id_claims'), db.get('rid_reservations'), db.get('branch_op_ids'), db.get('brands')], [null, null, null, null], `🔴 ${L}: nothing left (${why})`);
+      assert.deepStrictEqual(await dropBrand(db, 'tb_alfa'), GONE('tb_alfa'), `🔴 ${L}: delete (${why})`);
+      assert.deepStrictEqual([db.get('id_claims'), db.get('rid_reservations'), db.get('branch_op_ids'), db.get('brands')], [retiredAll(db, 'tb_alfa', [r.rid]), null, { tb_alfa: { op1: { retired: true } } }, null], `🔴 ${L}: nothing left but the retired ids and the retired op-id mapping (${why})`);
     }
   });
   await cell('IC-OLD-WRITER: ids the PRE-A0 writer allocated (a reservation with no claim) are claimed by the seed for their own op — an A0 create is then refused that id, as a brand and as a branch (Codex #620 P1-2)', async (L) => {
@@ -274,7 +302,7 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.deepStrictEqual(await newBrand(db, cand, 'opX', 'Dos'), { ok: false, error: 'id_taken' }, `🔴 ${L}: an A0 brand can never be created at that id`);
     assert.deepStrictEqual(await S.createDraft(db, { input: input('tb_vieja', 'Norte'), opId: 'opOld', callerUid: 'tbadmin', now: ++T, clock: () => T }), { ok: true, rid: cand }, `🔴 ${L}: the old op replays under A0 as the owner of its rid`);
   });
-  await cell('IC-TAKEOVER-SUPERSEDED: a takeover paused inside its claim transaction, superseded by a later takeover, never puts its own incarnation back — it ends lease_lost with nothing written, and the delete that follows releases the claim (Codex #633 P2)', async (L) => {
+  await cell('IC-TAKEOVER-SUPERSEDED: a takeover paused inside its claim transaction, superseded by a later takeover, never puts its own incarnation back — it ends lease_lost with nothing written, and the delete that follows retires exactly that claim (Codex #633 P2; B13 S4)', async (L) => {
     const db = await seededWorld();
     db.failAfter[`rid_reservations/${ridCandidates('tb_alfa', 'Centro', 1)[0]}`] = true;
     await assert.rejects(newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c1' }), 'setup — c1 crashes');
@@ -288,14 +316,14 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     const c3 = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c3' });
     assert.deepStrictEqual([c3.ok, claim(db, 'tb_alfa').inc, claim(db, c3.rid).inc], [true, 'create_c3', 'create_c3'], `setup — c3 takes the op over and completes: ${JSON.stringify(c3)}`);
     let stale; let seen = null;
-    db.hooks['id_claims/tb_alfa'] = async () => { go(); stale = await c2; seen = claim(db, 'tb_alfa'); };   // the delete is about to release the brand claim: c2 wakes up first
-    const del = await drop(db, 'tb_alfa', c3.rid);
+    db.hooks['id_claims/tb_alfa'] = async () => { go(); stale = await c2; seen = claim(db, 'tb_alfa'); };   // the delete is about to retire the brand claim: c2 wakes up first
+    const del = await dropBrand(db, 'tb_alfa');
     assert.deepStrictEqual(stale, { ok: false, error: 'lease_lost' }, `🔴 ${L}: the superseded takeover ends lease_lost`);
     assert.deepStrictEqual(seen, { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op1', inc: 'create_c3' }, `🔴 ${L}: …having written nothing: the claim still carries c3's incarnation`);
-    assert.deepStrictEqual([del, db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [{ ok: true }, null, null, null, null], `🔴 ${L}: the delete releases the claim — nothing is stranded`);
-    assert.ok((await newBrand(db, 'tb_alfa', 'op2', 'Centro')).ok, `🔴 ${L}: the id can be created again with a new op`);
+    assert.deepStrictEqual([del, db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [GONE('tb_alfa'), retiredAll(db, 'tb_alfa', [c3.rid]), null, null, null], `🔴 ${L}: the delete retires the claims it observed (c3's) — nothing else is left, nothing is stranded`);
+    assert.deepStrictEqual([await newBrand(db, 'tb_alfa', 'op2', 'Centro'), (await newBrand(db, 'tb_beta', 'op2', 'Centro')).ok], [{ ok: false, error: 'id_retired' }, true], `🔴 ${L}: the retired id is refused to a new op; another id is created as before`);
   });
-  await cell('IC-TAKEOVER-SUPERSEDED-AFTER-DELETE: the same superseded takeover resumed AFTER the later holder finished and the delete completed finds no claim where it had read one — it allocates nothing, ends lease_lost, and the id is free for a new op (Codex #642 P2)', async (L) => {
+  await cell('IC-TAKEOVER-SUPERSEDED-AFTER-DELETE: the same superseded takeover resumed AFTER the later holder finished and the delete completed finds the RETIRED claim where it had read c1\'s — it allocates nothing and is refused; the fence on a claim that is truly gone still answers lease_lost (Codex #642 P2; B13 S4)', async (L) => {
     const db = await seededWorld();
     db.failAfter[`rid_reservations/${ridCandidates('tb_alfa', 'Centro', 1)[0]}`] = true;
     await assert.rejects(newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c1' }), 'setup — c1 crashes');
@@ -308,21 +336,27 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     T += S.LEASE_MS + 1;
     const c3 = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c3' });
     assert.strictEqual(c3.ok, true, `setup — c3 completes: ${JSON.stringify(c3)}`);
-    assert.deepStrictEqual([await drop(db, 'tb_alfa', c3.rid), db.get('id_claims')], [{ ok: true }, null], 'setup — the delete completed: no claim left');
+    assert.deepStrictEqual(await dropBrand(db, 'tb_alfa'), GONE('tb_alfa'), 'setup — the delete completed');
+    const RET = retiredAll(db, 'tb_alfa', [c3.rid]);
+    assert.deepStrictEqual(db.get('id_claims'), RET, 'setup — only the retired ids are left');
     go();
-    assert.deepStrictEqual(await c2, { ok: false, error: 'lease_lost' }, `🔴 ${L}: the superseded takeover ends lease_lost`);
-    assert.deepStrictEqual([db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [null, null, null, null], `🔴 ${L}: …and recreated nothing`);
+    const late = await c2;
+    assert.ok(late.ok === false && ['lease_lost', 'id_taken'].includes(late.error), `🔴 ${L}: the superseded takeover is refused (${JSON.stringify(late)})`);
+    assert.deepStrictEqual([db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [RET, null, null, null], `🔴 ${L}: …and recreated nothing: the retired claims are exactly as the delete left them`);
     // the fence itself: a re-stamp that read incarnation X and finds NO claim says lease_lost (not id_taken) and writes nothing;
     // a holder that read none (prev null) still allocates
     const own = { kind: 'brand', brand_id: 'tb_zeta', op_id: 'opz' };
     assert.deepStrictEqual([await CLAIMS.claimId(db, 'tb_zeta', own, { inc: 'z2', seeded: true, restamp: true, prev: 'z1' }), db.get('id_claims/tb_zeta')], [{ ok: false, error: 'lease_lost' }, null], `🔴 ${L}: the writer's own answer`);
     assert.deepStrictEqual([await CLAIMS.claimId(db, 'tb_zeta', own, { inc: 'z2', seeded: true, restamp: true, prev: null }), db.get('id_claims/tb_zeta').inc], [{ ok: true, fresh: true }, 'z2'], `🔴 ${L}: nothing observed ⇒ a fresh claim`);
-    assert.ok((await newBrand(db, 'tb_alfa', 'op2', 'Centro')).ok, `🔴 ${L}: the id can be created again with a new op (never id_taken)`);
+    assert.deepStrictEqual(await newBrand(db, 'tb_alfa', 'op2', 'Centro'), { ok: false, error: 'id_retired' }, `🔴 ${L}: the retired id is never created again`);
   });
-  await cell('IC-STRAND-LISTED: a holder that never read a claim and allocates after it lost its lease (a later holder finished, the delete released the id) leaves a STRAND — fail closed: no call adopts it, not even the same op id; the owner\'s listing names it and writes nothing — there is no automated removal (owner 2026-12-06, Codex #658 / #680)', async (L) => {
+  await cell('IC-STRAND-LISTED: a holder that never read a claim and allocates after it lost its lease (a later holder was refused and its rollback released the id) leaves a STRAND; after a DELETE it cannot — the id is retired (B13 S4) — fail closed: no call adopts it, not even the same op id; the owner\'s listing names it and writes nothing — there is no automated removal (owner 2026-12-06, Codex #658 / #680)', async (L) => {
     for (const first of [true, false]) {
       const who = first ? 'first holder' : 'takeover';
       const db = await seededWorld();
+      // another brand already carries the NAME this create asks for: the later holder below is refused in the brand's own
+      // transaction and rolls its claim back (branch-store undoCreate) — the one way a brand id is still released
+      assert.ok((await S.createBrandWithDraft(db, { brandId: 'tb_rival', brandName: 'Marca tb_alfa', input: input('tb_rival', 'Centro'), opId: 'opR', callerUid: 'tbadmin', now: ++T, clock: () => T })).ok, 'setup — the rival brand of that name');
       if (!first) {
         db.failAfter['brand_ops/tb_alfa'] = true;   // c1 dies right after taking the lock: no claim was ever written
         await assert.rejects(newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c1' }), 'setup — c1 crashes before claiming');
@@ -335,11 +369,10 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
       await paused;
       T += S.LEASE_MS + 1;
       const c3 = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c3' });
-      assert.strictEqual(c3.ok, true, `setup — c3 takes the op over and completes: ${JSON.stringify(c3)}`);
-      assert.deepStrictEqual([await drop(db, 'tb_alfa', c3.rid), db.get('id_claims')], [{ ok: true }, null], 'setup — the delete completed');
+      assert.deepStrictEqual([c3, claim(db, 'tb_alfa')], [{ ok: false, error: 'brand_name_taken' }, null], `setup — c3 takes the op over, is refused the name and rolls its claim back: ${JSON.stringify(c3)}`);
       go();
       const strand = { kind: 'brand', brand_id: 'tb_alfa', op_id: 'op1', inc: 'create_c2' };
-      assert.deepStrictEqual([await stalled, db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [{ ok: false, error: 'lease_lost' }, { tb_alfa: strand }, null, null, null], `🔴 ${L} ${who}: the stale holder ends lease_lost; what it leaves is ONE claim nothing owns — no brand, no reservation, no lock`);
+      assert.deepStrictEqual([await stalled, claim(db, 'tb_alfa'), Object.keys(db.get('brands')), db.get('rid_reservations/tb_alfa_centro'), db.get('brand_ops')], [{ ok: false, error: 'lease_lost' }, strand, ['tb_rival'], null, null], `🔴 ${L} ${who}: the stale holder ends lease_lost; what it leaves is ONE claim nothing owns — no brand, no reservation, no lock`);
       // fail closed: nobody adopts another incarnation's claim
       const world0 = JSON.stringify([db.get('id_claims'), db.get('brands'), db.get('restaurants'), db.get('rid_reservations'), db.get('branch_op_ids')]);
       for (const [op, call] of [['op2', 'create_c4'], ['op1', 'create_c5']]) {
@@ -354,6 +387,25 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
       await db.ref('brand_ops/tb_otra').remove();
       const w0 = whole();
       assert.deepStrictEqual([await SEED.listStrands(io, { now: () => T }), whole()], [{ strands: [{ id: 'tb_alfa', ...strand }], kept_fs: [], in_progress: [], changed: [], malformed: 0, writes_on: false }, w0], `🔴 ${L} ${who}: the listing names the strand (ids only) and writes NOTHING`);
+    }
+    // after a DELETE the same stale holder leaves NO strand (B13 S4): the id is retired, so its late claim is refused and writes nothing
+    {
+      const db = await seededWorld();
+      let go; const gate = new Promise((res) => { go = res; });
+      let reached; const paused = new Promise((res) => { reached = res; });
+      db.hooks['id_claims/tb_alfa'] = async () => { reached(); await gate; };
+      const stalled = newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c2' });   // read NO claim, pauses inside its brand-claim transaction
+      await paused;
+      T += S.LEASE_MS + 1;
+      const c3 = await newBrand(db, 'tb_alfa', 'op1', 'Centro', { callId: 'create_c3' });
+      assert.strictEqual(c3.ok, true, `setup — c3 takes the op over and completes: ${JSON.stringify(c3)}`);
+      assert.deepStrictEqual(await dropBrand(db, 'tb_alfa'), GONE('tb_alfa'), 'setup — the delete completed');
+      const RET = retiredAll(db, 'tb_alfa', [c3.rid]);
+      go();
+      const late = await stalled;
+      assert.ok(late.ok === false && ['lease_lost', 'id_taken'].includes(late.error), `🔴 ${L}: the stale holder is refused (${JSON.stringify(late)})`);
+      assert.deepStrictEqual([db.get('id_claims'), db.get('brands'), db.get('rid_reservations'), db.get('brand_ops')], [RET, null, null, null], `🔴 ${L}: after a delete there is no strand: only the retired claims, untouched`);
+      assert.deepStrictEqual((await SEED.listStrands({ db, fsPage: async () => ({ ids: [], next: null }), keys: keysOf(db) }, { now: () => T })).strands, [], `🔴 ${L}: a retired id is never listed as a strand`);
     }
     // what is never listed as a strand: a claim a live brand / draft / reservation owns, one whose id has a Firestore subtree
     const db = await seededWorld();
@@ -429,7 +481,7 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.deepStrictEqual([nb, claim(d2, sb[0]), d2.get(`rid_reservations/${sb[0]}`).brand_id, owner(d2, sb[1])], [{ ok: true, rid: sb[1] }, null, A, { kind: 'location', brand_id: B, op_id: 'same_op' }],
       `🔴 ${L}: the same op id of ANOTHER brand walks past it too`);
   });
-  await cell('IC-SEED-OWNED-BRAND: a never-opened brand the SEED claimed (two drafts: its creating op is not recoverable) releases its id when its last draft is deleted (Codex #620 P2-3)', async (L) => {
+  await cell('IC-SEED-OWNED-BRAND: a never-opened brand the SEED claimed (two drafts: its creating op is not recoverable) has its id RETIRED when its last draft is deleted — the seed\'s claim included (Codex #620 P2-3; B13 S4)', async (L) => {
     const src = await seededWorld();
     const a = await newBrand(src, 'tb_alfa', 'op1'); const b = await newDraft(src, 'tb_alfa', 'op2', 'Norte');
     assert.ok(a.ok && b.ok, 'setup — a brand with two drafts');
@@ -438,9 +490,9 @@ const FOUNDER = { name: 'Fundadora', location_name: 'Casa', phone: '+50499990009
     assert.deepStrictEqual(claim(db, 'tb_alfa'), { kind: 'brand', brand_id: 'tb_alfa', op_id: 'seed', inc: 'seed' }, 'setup — the brand is claimed under the seed op');
     assert.deepStrictEqual(await drop(db, 'tb_alfa', b.rid), { ok: true }, `🔴 ${L}: the second draft`);
     assert.deepStrictEqual([claim(db, b.rid), bare(claim(db, 'tb_alfa'))], [null, { kind: 'brand', brand_id: 'tb_alfa', op_id: 'seed' }], `🔴 ${L}: its rid is free; the brand keeps its id while it exists`);
-    assert.deepStrictEqual(await drop(db, 'tb_alfa', a.rid), { ok: true }, `🔴 ${L}: the last draft (the brand goes too)`);
-    assert.deepStrictEqual([db.get('brands/tb_alfa'), db.get('id_claims')], [null, null], `🔴 ${L}: the brand is gone and so is every claim — the seed's included`);
-    assert.ok((await newBrand(db, 'tb_alfa', 'op9')).ok, `🔴 ${L}: the id can be used again`);
+    assert.deepStrictEqual(await dropBrand(db, 'tb_alfa'), GONE('tb_alfa'), `🔴 ${L}: the brand delete (its last draft goes with it)`);
+    assert.deepStrictEqual([db.get('brands/tb_alfa'), db.get('id_claims')], [null, retiredAll(db, 'tb_alfa', [a.rid])], `🔴 ${L}: the brand is gone; the seed's claims on its id and on its rid became retired claims, every other claim is gone`);
+    assert.deepStrictEqual([await newBrand(db, 'tb_alfa', 'op9'), (await newBrand(db, 'tb_beta', 'op9')).ok], [{ ok: false, error: 'id_retired' }, true], `🔴 ${L}: the id is never used again; another id is created as before`);
   });
   await cell('IC-DELETE-FOLLOWS: the rid\'s claim goes with the DRAFT that was deleted — also when its reservation is already missing; it stays only while another writer\'s reservation occupies the rid (Codex #620 P2-4)', async (L) => {
     const db = await seededWorld();

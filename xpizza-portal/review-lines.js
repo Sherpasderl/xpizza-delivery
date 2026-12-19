@@ -271,6 +271,20 @@ function sectionRowsOf(d, names = {}) {
       else if (k === 'promote') promotedIds.push(x.id);
     }
   }
+  // B12b (mockup frame 6; 5f B12b server r3 §2.1): a category's availability — the approved item-edit sentence, its reach «en N productos»
+  // (the server's item_keys) on its own line; a STAGED category's intent (its add line's flags, or a flip) has no products yet, so no reach
+  const gateText = (field, on) => { const g = GATES.find((x) => x[0] === field && field !== 'redeem_eligible'); return g ? (on ? g[1] : g[2]) : null; };
+  for (const a of Array.isArray(S.availability) ? S.availability : []) {
+    const t = a ? gateText(a.field, a.new === true) : null;
+    if (!t) continue;
+    rows.push({ name: catName(a.cat), sub: 'Categoría', kind: 'Cambio', chip: S2_CHIP.Cambio, parts: [t], src: a, reach: `en ${nProd(Array.isArray(a.item_keys) ? a.item_keys.length : 0)}` });
+  }
+  for (const x of staged) {
+    if (!x) continue;
+    const flips = x.change === 'add' ? ['pickup_only', 'weekend_only'].filter((f) => x[f] === true).map((f) => [f, true])
+      : (x.change === 'availability' ? [[x.field, x.new === true]] : []);
+    for (const [f, on] of flips) { const t = gateText(f, on); if (t) row(x.name || catName(x.id), s4Copy('rowCatEmpty'), 'Cambio', [t], x, false); }
+  }
   // a section new to the menu: promoted from staged, or declared in this draft — «se muestra con N productos · pasa después de {anterior}»
   const order = ord && Array.isArray(ord.new) ? ord.new : [];
   const declared = [...promotedIds, ...(Array.isArray(S.added) ? S.added.map((a) => a && a.id).filter((id) => id != null && !promotedIds.includes(id)) : [])];
@@ -304,7 +318,10 @@ function sectionFacts(d, ctx = {}) {
     if (cat == null) return false;
     return added.has(K(cat, c.new)) || renamed.get(K(cat, c.old)) === c.new;
   };
-  return (c) => !!c && c.surface === 'item' && ((c.field === 'subcat' && subFolds(c)) || (c.field === 'cat' && fresh.has(c.new)));
+  // B12b: a dish's own pickup_only / weekend_only line is its category's availability row when the server counts it there (item_keys)
+  const avail = new Set((Array.isArray(S.availability) ? S.availability : []).flatMap((a) => (a && Array.isArray(a.item_keys) ? a.item_keys.map((k) => `${a.field}\u0000${k}`) : [])));
+  return (c) => !!c && c.surface === 'item' && ((c.field === 'subcat' && subFolds(c)) || (c.field === 'cat' && fresh.has(c.new))
+    || ((c.field === 'pickup_only' || c.field === 'weekend_only') && avail.has(`${c.field}\u0000${c.key}`)));
 }
 
 // the facts a choice row already says — never ALSO a generic line (every server fact shown once): the option rows added / removed,

@@ -59,8 +59,10 @@ const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 // Q-B (advisor 11-13): «Solo en la app Sherpa» on the S3 facets a form without generic choice rendering cannot draw — a NEW option under an
 // existing dish (members.added) and a dish gaining or losing its group (became). app_only = !choicesGeneric (renderer contract, generated
 // from the shipped forms); null when the caller names no restaurant. A label- / «Recomendada»-only row carries none. A label only.
-const contractOf = (rid) => { if (typeof rid !== 'string' || !rid) return null; try { const t = require('./renderer-contract.generated'); return Object.prototype.hasOwnProperty.call(t, rid) ? t[rid] : null; } catch (_) { return null; } };
-const choiceAppOnlyOf = (rid) => { const e = contractOf(rid); return e && typeof e.choicesGeneric === 'boolean' ? !e.choicesGeneric : null; };
+// B12 (r1 §6): read through the renderer vocabulary — a form's entry for a restaurant that ships one; a form-less catalog's renderer
+// (the customer app) draws whatever the catalog declares, so nothing there is «Solo en la app».
+const genericOf = (rid) => { if (typeof rid !== 'string' || !rid) return null; try { return require('./renderer-vocabulary').genericOf(rid); } catch (_) { return null; } };
+const choiceAppOnlyOf = (rid) => { const e = genericOf(rid); return e && typeof e.choicesGeneric === 'boolean' ? !e.choicesGeneric : null; };
 function withChoiceAppOnly(out, rid) {
   if (!out || !Array.isArray(out.choices) || !out.choices.length) return out;
   const appOnly = choiceAppOnlyOf(rid);
@@ -68,7 +70,7 @@ function withChoiceAppOnly(out, rid) {
 }
 // §1.6 / Q4: «Solo en la app Sherpa» — the form does NOT draw any served category (renderer contract categoriesGeneric, generated from the
 // shipped forms); null when the caller names no restaurant (never guessed). A label only.
-const appOnlyOf = (rid) => { if (typeof rid !== 'string' || !rid) return null; try { const t = require('./renderer-contract.generated'); const e = Object.prototype.hasOwnProperty.call(t, rid) ? t[rid] : null; return e && typeof e.categoriesGeneric === 'boolean' ? !e.categoriesGeneric : null; } catch (_) { return null; } };
+const appOnlyOf = (rid) => { const e = genericOf(rid); return e && typeof e.categoriesGeneric === 'boolean' ? !e.categoriesGeneric : null; };
 const catsOf = (b) => ((b && b.structure && Array.isArray(b.structure.categories)) ? b.structure.categories : []);
 const stagedOf = (b) => ((b && b.structure && Array.isArray(b.structure.staged_categories)) ? b.structure.staged_categories : []);
 const orderOf = (b) => ((b && b.structure && Array.isArray(b.structure.item_order)) ? b.structure.item_order : []);
@@ -77,11 +79,35 @@ function commonOrder(live, draft) {
   const dk = new Set(orderOf(draft)); const lk = new Set(orderOf(live));
   return [orderOf(live).filter((k) => dk.has(k)), orderOf(draft).filter((k) => lk.has(k))];
 }
+/* B12b server r3 §2.1 — one row per category whose membership in an availability list changed: { cat, field, old, new, item_keys }.
+   item_keys = the dishes whose own gate flips BECAUSE of it, read from the same per-dish flags the diff's item rows use
+   (catalog-edit gateFlagsOf — what the serving gates derive), so the reach shown is the reach enforced. A dish MOVED into or out of a
+   flagged category is not a membership change: it keeps its own item row and makes no row here. */
+const AVAILABILITY = [['pickup_only_cats', 'pickup_only'], ['weekend_only_cats', 'weekend_only']];
+function availabilityRows(live, draft) {
+  const listOf = (b, f) => new Set((b && b.structure && Array.isArray(b.structure[f])) ? b.structure[f] : []);
+  const { gateFlagsOf } = require('./catalog-edit');
+  let lg = null; let dg = null; const rows = [];
+  const catOf = (b) => new Map(((b && b.items) || []).map((i) => [i.key, i.display && i.display.cat]));
+  for (const [f, field] of AVAILABILITY) {
+    const l = listOf(live, f); const d = listOf(draft, f);
+    const ids = [...catsOf(draft).map((c) => c.id), ...catsOf(live).map((c) => c.id)].filter((id, i, a) => a.indexOf(id) === i).filter((id) => l.has(id) !== d.has(id));
+    if (!ids.length) continue;
+    lg = lg || gateFlagsOf(live); dg = dg || gateFlagsOf(draft); const lc = catOf(live); const dc = catOf(draft);
+    for (const cat of ids) {
+      const on = d.has(cat);
+      const keys = [...(on ? dc : lc)].filter(([k, c]) => c === cat && ((lg.get(k) || {})[field] === true) !== ((dg.get(k) || {})[field] === true)).map(([k]) => k);
+      rows.push({ cat, field, old: !on, new: on, item_keys: keys });
+    }
+  }
+  return rows;
+}
 function s4OpPresent(live, draft) {
   const lc = catsOf(live); const dc = catsOf(draft);
   if (!same(lc.map((c) => c.id), dc.map((c) => c.id))) return true;
   if (dc.some((c, i) => !same(subsOf(c), subsOf(lc[i])))) return true;
   if (!same(stagedOf(live), stagedOf(draft))) return true;
+  if (availabilityRows(live, draft).length) return true;   // B12b: a category entered or left an availability list
   const [a, b] = commonOrder(live, draft);
   return !same(a, b);
 }
@@ -118,7 +144,9 @@ function sectionLines(live, draft, appOnly) {
   const dIds = dc.map((c) => c.id); const staged = [];
   for (const e of ds) {
     const w = lsById.get(e.id);
-    if (!w) { staged.push({ change: 'add', id: e.id, name: e.name, after: e.after }); continue; }
+    const intent = (x) => ({ pickup_only: x.pickup_only === true, weekend_only: x.weekend_only === true });
+    if (!w) { staged.push({ change: 'add', id: e.id, name: e.name, after: e.after, ...(e.pickup_only === true ? { pickup_only: true } : {}), ...(e.weekend_only === true ? { weekend_only: true } : {}) }); continue; }
+    for (const k of ['pickup_only', 'weekend_only']) if (intent(w)[k] !== intent(e)[k]) staged.push({ change: 'availability', id: e.id, field: k, old: intent(w)[k], new: intent(e)[k] });
     if (w.name !== e.name) staged.push({ change: 'rename', id: e.id, old: w.name, new: e.name });
     if (w.after !== e.after || rankIn(ls, w) !== rankIn(ds, e)) staged.push({ change: 'move', id: e.id, old_after: w.after, new_after: e.after, old_rank: rankIn(ls, w), new_rank: rankIn(ds, e) });
   }
@@ -128,6 +156,7 @@ function sectionLines(live, draft, appOnly) {
     else staged.push({ change: 'drop', id: w.id });
   }
   out.staged = staged; out.staged_sha256 = sha256(ds);
+  out.availability = availabilityRows(live, draft);
   return out;
 }
 
@@ -200,4 +229,4 @@ function fiscalOf(diff, draftBuilt, dx) {
   return { added, repriced };
 }
 
-module.exports = { reviewDiff, s2OpPresent, s4OpPresent, choiceAppOnlyOf };
+module.exports = { reviewDiff, s2OpPresent, s4OpPresent, choiceAppOnlyOf, availabilityRows };

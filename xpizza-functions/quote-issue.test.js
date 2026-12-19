@@ -7,14 +7,17 @@
 // hand-built token proves the verifier works and says nothing about what the endpoints actually issue.
 const assert = require('node:assert');
 const { issueQuote, EXPIRY_MS } = require('./quote-issue');
-const { verifyQuoteToken, cartFingerprint, normalizeCartForFingerprint } = require('./quote-token');
+const { verifyQuoteToken, cartFingerprint } = require('./quote-token');
+// B5: the cart is normalized by the key mode of the tables that price it — here the code seed's mode for the restaurant
+const normalizeCartForFingerprint = (items, rid, keyMode = require('./catalog/form-menu-source').codeSeedPairOf(rid).key_mode) => require('./quote-token').normalizeCartForFingerprint(items, rid, keyMode);
 const { computeServerNet } = require('./compute-server-net');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { applyRedemptionToPricing } = require('./rewards-redeem-pricing');
 const { CARTS } = require('./parity-carts.fixture');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
+const { seedPair } = require('./test/_code-tables');   // B5: tables state their pair
+const T = (rid) => seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
 const SEC = 'test-quote-secret';
 const withSecret = (fn) => {
   const prev = process.env.QUOTE_TOKEN_SECRET;
@@ -44,7 +47,7 @@ const withSecret = (fn) => {
           `${rid}: 🔴 …and the SIGNED net is the same number`);
         assert.deepStrictEqual(v.payload.components, expected.components, `${rid}: components are carried`);
         assert.strictEqual(v.payload.rid, rid, `${rid}: the token names its restaurant`);
-        assert.strictEqual(v.payload.cart_fingerprint, cartFingerprint(normalizeCartForFingerprint(items, rid), null),
+        assert.strictEqual(v.payload.cart_fingerprint, cartFingerprint(normalizeCartForFingerprint(items, rid, require('./menu-pricing').keyModeOfTables(T(rid))), null),
           `${rid}: 🔴 the fingerprint is over the SHARED normalization`);
         assert.strictEqual(v.payload.expires_at, 1_000_000 + EXPIRY_MS, `${rid}: expiry is issued_at + EXPIRY_MS`);
         assert.ok(v.payload.quote_id && v.payload.quote_id.length >= 16, `${rid}: a nonce is present`);

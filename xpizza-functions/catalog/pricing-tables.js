@@ -52,6 +52,7 @@ function diffSummary(cat, code) {
 // the handler's await until the 30s function timeout and DROP the order — a pricing-cutover-caused
 // intake outage. 1500ms is far below the function timeout; warm reads are cache-instant and a cold read
 // is sub-second, so a healthy read never approaches this.
+const { resolvePricingMeta } = require('./pricing-meta');   // B5: pure, requires nothing (already in this module's load graph through menu-pricing)
 const { attachTablesKeyMode, attachTablesLabels, attachTablesPricingMeta } = require('../menu-pricing');   // the served mode rides the tables as a hidden symbol
 const CATALOG_READ_DEADLINE_MS = 1500;
 function withDeadline(promise, deadlineMs) {
@@ -176,10 +177,24 @@ function finalize(contextSource, restaurantId, served, tables) {
 const envelopeOf = (tables) => (tables && typeof tables === 'object' ? _envelopes.get(tables) : undefined);
 const contextOf = (tables) => { const e = envelopeOf(tables); return e ? e.context : undefined; };
 
+// the version read's own refusal of a malformed key mode (see getPricingTables' catch)
+const activePairInvalid = (e) => /^key_mode_invalid: /.test(String(e && e.message));
+
 function createPricingResolver({ reader, alarm, deadlineMs = CATALOG_READ_DEADLINE_MS, now = Date.now, ladder = null, context = null }) {
   const fire = (kind, detail) => {                       // an alarm must never break pricing
     try { const r = alarm && alarm(kind, detail); if (r && typeof r.catch === 'function') r.catch(() => {}); }
     catch (_) { /* swallowed: alarming is best-effort, pricing is not */ }
+  };
+  /* B5: tables are SERVED ONLY WITH THEIR PAIR — the key mode and the extras model of the version that published the prices
+     (catalog/pricing-meta.js: the one resolution; never a default, never another document). Missing or invalid ⇒ FAIL CLOSED:
+     a code-only alert and a throw, which every caller turns into its own typed refusal (the order endpoints' retryable 503
+     pricing_unavailable; a quote's soft ok:false). Checked on every rung — the live version, last-good and the mirror — and
+     BEFORE last-good is recorded, so an instance never remembers tables it could not have served. */
+  const requirePair = (restaurantId, src) => {
+    const r = resolvePricingMeta({ record: { key_mode: src.keyMode, extras_model: src.meta ? src.meta.extras_model : undefined } });
+    if (!r.missing) return;
+    fire('pricing_mode_missing', { restaurantId, why: r.why, source: String(src.source || 'live') });
+    throw new Error(`pricing_unavailable: ${restaurantId} — pricing_mode_missing (${r.why})`);
   };
   async function getPricingTables(restaurantId) {
     let cat;
@@ -191,6 +206,14 @@ function createPricingResolver({ reader, alarm, deadlineMs = CATALOG_READ_DEADLI
       cat = await withDeadline(read, deadlineMs);
       try { if (ladder && cat) ladder.recordActive(restaurantId, cat.versionId, cat.seq); } catch (_) {}
     } catch (e) {
+      /* B5 (Codex #744 P1): a VALIDATION error is not a reader failure. The version read refuses a malformed key mode
+         (catalog-firestore.js keyModeField ⇒ `key_mode_invalid: …`): the ACTIVE version is wrong, it was read perfectly well.
+         That is TERMINAL — the pair's own refusal — and the ladder is never asked: a valid mirror or last-good beside a broken
+         active version must not price an order the live version refuses. Decided HERE, the one point that chooses to fall back. */
+      if (activePairInvalid(e)) {
+        fire('pricing_mode_missing', { restaurantId, why: 'key_mode_invalid', source: 'live' });
+        throw new Error(`pricing_unavailable: ${restaurantId} — pricing_mode_missing (key_mode_invalid)`);
+      }
       // Distinguish a HANG from an ERROR so the prod window can tell them apart.
       const kind = (e && e.message === 'catalog_read_timeout') ? 'catalog_read_timeout' : 'catalog_read_failed';
       fire(kind, { restaurantId, error: (e && e.message) ? String(e.message).slice(0, 200) : 'unknown' });
@@ -198,10 +221,12 @@ function createPricingResolver({ reader, alarm, deadlineMs = CATALOG_READ_DEADLI
       // that propagates on purpose and the caller turns it into a clean order reject.
       if (!ladder) throw new Error(`pricing_unavailable: ${restaurantId} — no catalog and no fallback ladder`);
       const snap = await ladder.snapshotFor(restaurantId);
+      requirePair(restaurantId, snap);
       return finalize(context, restaurantId, { versionId: snap.versionId === undefined ? null : snap.versionId, seq: snap.seq === undefined ? null : snap.seq, source: snap.source, keyMode: snap.keyMode },
         attachTablesPricingMeta(attachTablesLabels(attachTablesKeyMode({ restaurantId, menu: snap.menu, extras: snap.extras }, snap.keyMode), snap.labels), snap.meta));   // B5: + the bundle the rung holds
     }
     // 2c: the catalog serves UNCONDITIONALLY. No parity gate — a portal edit MUST take effect.
+    requirePair(restaurantId, cat);
     heartbeat(restaurantId, now());
     serveFingerprint(restaurantId, cat, now(), fire);     // replaces catalog_parity_mismatch's visibility
     try { if (ladder) ladder.recordGood(restaurantId, { versionId: cat.versionId, seq: cat.seq, menu: cat.menu, extras: cat.extras, keyMode: cat.keyMode, labels: cat.labels, meta: cat.meta }); } catch (_) {}

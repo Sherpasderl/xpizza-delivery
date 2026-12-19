@@ -1,11 +1,11 @@
 'use strict';
-// PLAN-portal-team-invites r1 §2 G3 — «Enviar al dueño para publicar». On a platform-factura brand a manager with the
-// per-manager «Puede editar el menú y los precios» permission edits and saves a draft, but every publish needs the OWNER's
-// fiscal acknowledgement. This module records the manager's REQUEST that the owner review that exact draft. It is a note,
-// never an authorization: the owner then uses the unchanged publish path (diff, large-change ack, owner fiscal ack).
+// PLAN-portal-team-invites r1 §2 G3 — «Enviar al dueño para publicar». A manager with the per-manager «Puede editar el menú y
+// los precios» permission edits and saves a draft; the OWNER publishes (G7a A1, owner 2026-12-12: ONE rule for every
+// restaurant). This module records the manager's REQUEST that the owner review that exact draft. It is a note, never an
+// authorization: the owner then uses the unchanged publish path (diff, large-change ack, and the owner fiscal ack where the
+// brand issues platform facturas).
 //
-// WHO (codex plan r1 P1-1): the resolved FACTS at the rid — a manager grant AND manager_menu, not the brand's owner, on a
-// usesPlatformFactura rid. catalog.publish alone is never enough (dispatchers / kitchen staff hold it).
+// WHO: whoever holds catalog.request_publish and not catalog.publish (canRequestPublish, below) — the capability table's answer.
 // STORAGE + SERIALIZATION (P1-2): ONE Firestore doc restaurants/{rid}/meta/publish_request beside meta/source and
 // meta/active_version (firestore.rules deny every unenumerated meta/* doc). The edit token is verified exactly as
 // publishEditedCore verifies it, then ONE transaction re-reads the draft + the pointer and writes the slot only if both
@@ -17,38 +17,40 @@ const { validateSource, sourceRefOf, encodeUpdateTime, canonicalize } = require(
 const { buildSourceCandidate } = require('./candidate-validate');
 const { verifyEditToken, sha256 } = require('./catalog-edit');
 const { activePointerRef, readPointerSnap, getActivePointer } = require('./catalog-firestore');
-const { usesPlatformFactura } = require('../factura/eligibility');
-const { resolveAccess, refuseContext } = require('../access/membership');
+const { resolveAccess, refuseContext, can } = require('../access/membership');
+const { catalogOf } = require('./catalog-binding');
 
 const MAX_AGE_MS = 14 * 24 * 3600 * 1000;   // an older request is ignored (never shown)
 const requestRefOf = (fs, rid) => fs.collection('restaurants').doc(rid).collection('meta').doc('publish_request');
 const reply = (status, body) => ({ status, body });
 const STALE = 'publish_request_stale';
 
-// THE ONE PREDICATE (PLAN-portal-team-invites T-d): may this resolved caller SEND the draft to the owner instead of publishing?
-// A manager (the grant) with the per-manager menu permission, at a member location of a platform-factura brand, who is not the
-// brand's owner. requestPublishCore refuses everyone else; getEditableCatalog's publish_via_request offers the «Enviar al dueño»
-// CTA from this same function, so the button exists exactly when the endpoint accepts.
-function canRequestPublish(a, rid) {
-  const f = (a && a.facts) || {};
-  return !!(a && a.ok === true) && f.owner !== true && usesPlatformFactura(rid) && f.manager === true && f.manager_menu === true && a.state === 'member';
+// THE ONE PREDICATE (PLAN-portal-team-invites T-d; G7a A1, owner 2026-12-12 P2-13 = A): may this resolved caller SEND the draft
+// to the owner instead of publishing? Whoever holds catalog.request_publish (the ONE catalog rule, access/membership.js
+// CATALOG_RULE: a manager with the per-manager menu permission) and cannot publish himself — at EVERY restaurant; there is no
+// platform-factura condition any more. requestPublishCore refuses everyone else; getEditableCatalog's publish_via_request
+// offers the «Enviar al dueño» CTA from this same function, so the button exists exactly when the endpoint accepts.
+function canRequestPublish(a, _rid) {
+  return !!(a && a.ok === true) && can(a, 'catalog.request_publish') && !can(a, 'catalog.publish');
 }
 
 // → { status, body }. deps: { fs, db, now, readActiveBuilt(rid), readDraft(rid), photos? {readActive} }; ctx = the VERIFIED caller { uid, token }.
 async function requestPublishCore(deps, ctx, body) {
   const { fs, db, now = () => Date.now(), readActiveBuilt, readDraft, photos = null } = deps;
   const refused = refuseContext(ctx); if (refused) return reply(403, { error: 'forbidden' });
-  const rid = body && body.restaurantId;
+  const loc = body && body.restaurantId;
   const token = body && body.token;
-  if (typeof rid !== 'string' || !rid) return reply(400, { error: 'bad_request' });
+  if (typeof loc !== 'string' || !loc) return reply(400, { error: 'bad_request' });
   if (typeof token !== 'string' || !token) return reply(400, { error: 'bad_request', detail: 'token is required' });
   let a;
-  try { a = await resolveAccess({ db }, ctx, rid); } catch (_) { return reply(503, { error: 'unavailable' }); }
+  try { a = await resolveAccess({ db }, ctx, loc); } catch (_) { return reply(503, { error: 'unavailable' }); }
   if (!a || !a.ok) return a && a.code === 'unavailable' ? reply(503, { error: 'unavailable' }) : reply(403, { error: 'forbidden' });
-  const f = a.facts || {};
-  if (f.owner === true) return reply(409, { error: 'not_applicable', detail: 'the owner publishes directly' });
-  if (!usesPlatformFactura(rid)) return reply(409, { error: 'not_applicable', detail: 'this brand publishes without the owner' });
-  if (!canRequestPublish(a, rid)) return reply(403, { error: 'forbidden' });
+  if (can(a, 'catalog.publish')) return reply(409, { error: 'not_applicable', detail: 'the owner publishes directly' });
+  if (!canRequestPublish(a, loc)) return reply(403, { error: 'forbidden' });
+  // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; the draft, the live version, the token's identity and the request
+  // slot are at the CATALOG id from that same result — so a request sent through one branch is the request the owner reads
+  // through any other (a founder: the same string).
+  let rid; try { rid = catalogOf(a, loc).id; } catch (_) { return reply(503, { error: 'unavailable' }); }
 
   // the SAME freshness check publishEditedCore runs (token bound to base active version + draft revision + hash + diff)
   let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords;
@@ -130,13 +132,24 @@ function requestState(slot, { sourceUpdateTime, sourceHash, activeVersionId, gen
   return 'fresh';
 }
 
-// What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.
-async function readRequestForOwner(fs, rid, current) {
+// The stored slot + its state against the CURRENT draft and pointer: the ONE read both sides of the request share.
+async function readSlotState(fs, rid, current) {
   const snap = await requestRefOf(fs, rid).get();
   const slot = snap && snap.exists ? snap.data() : null;
-  if (!slot) return null;
+  if (!slot) return { slot: null, state: null };
   const { version, generation } = await getActivePointer(fs, rid);   // the CURRENT pointer + its monotonic generation
-  const state = requestState(slot, { ...current, activeVersionId: version, generation });
+  return { slot, state: requestState(slot, { ...current, activeVersionId: version, generation }) };
+}
+// What the SENDER's editor receives (getEditableCatalog, `publish_request_sent`): is a request for exactly THIS draft with the
+// owner right now? true only while the state is fresh — false once the draft changed, the owner published, or it aged out.
+async function isRequestSent(fs, rid, current) {
+  return (await readSlotState(fs, rid, current)).state === 'fresh';
+}
+
+// What the OWNER's editor receives (getEditableCatalog): only fresh / draft_changed; never for anyone else.
+async function readRequestForOwner(fs, rid, current) {
+  const { slot, state } = await readSlotState(fs, rid, current);
+  if (!slot) return null;
   if (state !== 'fresh' && state !== 'draft_changed') return null;
   const c = slot.counts || {};
   return { state, by_name: typeof slot.name === 'string' ? slot.name : null, at: slot.at,
@@ -161,4 +174,4 @@ async function readDraftFrom(fs, rid) {
   return { source: snap.data(), updateTime: snap.updateTime ? encodeUpdateTime(snap.updateTime) : null };
 }
 
-module.exports = { requestPublishCore, canRequestPublish, requestState, readRequestForOwner, requestRefOf, readActiveBuiltFrom, readDraftFrom, MAX_AGE_MS };
+module.exports = { requestPublishCore, canRequestPublish, requestState, readRequestForOwner, isRequestSent, requestRefOf, readActiveBuiltFrom, readDraftFrom, MAX_AGE_MS };

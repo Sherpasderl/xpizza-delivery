@@ -11,6 +11,7 @@ process.env.OTP_SALT = process.env.OTP_SALT || 'my-favorites-test-salt-'.padEnd(
 const assert = require('assert');
 const { makeMyFavorites, FAV_MAX, RECENT_ROWS } = require('./my-favorites');
 const { attachCustomerAttribution } = require('./create-order-build');
+const { publishedTables } = require('./test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const SE = require('./signup-endpoints');
 const ACCOUNT = require('./account-lib');
 
@@ -100,9 +101,9 @@ function harness(db, { limited = () => false } = {}) {
   };
 }
 // a history row through the REAL intake writer (the attribution builder), at a chosen ts / restaurant / status
-function order(db, uid, id, { rid = 'x_pizza', ts, status = 'new' } = {}) {
+async function order(db, uid, id, { rid = 'x_pizza', ts, status = 'new' } = {}) {
   const updates = { [`orders/${id}`]: { order_id: id, restaurant_id: rid, status } };
-  attachCustomerAttribution(updates, id, uid, { now: ts, total: 100, orderType: 'pickup', items_text: '1x X', restaurantId: rid, status, items: [] });
+  attachCustomerAttribution(updates, id, uid, { now: ts, total: 100, orderType: 'pickup', items_text: '1x X', restaurantId: rid, status, items: [], tables: await publishedTables(rid) });
   for (const [k, v] of Object.entries(updates)) db.set(k, v);
 }
 const quietly = async (f) => { const e = console.error, w = console.warn, l = console.log; console.error = () => {}; console.warn = () => {}; try { return await f(); } finally { console.error = e; console.warn = w; console.log = l; } };
@@ -305,15 +306,15 @@ const deleteA = (db, at) => quietly(() => SE.deleteAccountCore(db, ACCOUNT, { ui
   // ── 9. recent (R4.2): ≤ RECENT_ROWS stored rows read, distinct rids newest-first, cancelled skipped, ≤ 10; a tiny response ──
   {
     const db = fakeDb(); seedRestaurants(db); const h = harness(db);
-    order(db, A, 'o1', { rid: 'x_pizza', ts: 100 }); order(db, A, 'o2', { rid: 'la_musa', ts: 200, status: 'cancelled' });
-    order(db, A, 'o3', { rid: 'merch_a', ts: 300, status: 'delivered' }); order(db, A, 'o4', { rid: 'x_pizza', ts: 400, status: 'completed' });
-    order(db, B, 'o5', { rid: 'merch_b', ts: 500 });
+    await order(db, A, 'o1', { rid: 'x_pizza', ts: 100 }); await order(db, A, 'o2', { rid: 'la_musa', ts: 200, status: 'cancelled' });
+    await order(db, A, 'o3', { rid: 'merch_a', ts: 300, status: 'delivered' }); await order(db, A, 'o4', { rid: 'x_pizza', ts: 400, status: 'completed' });
+    await order(db, B, 'o5', { rid: 'merch_b', ts: 500 });
     db.reads.length = 0;
     const r = await h.read(`tok-${A}`);
     assert.deepStrictEqual(r.body.recent, [{ rid: 'x_pizza', last_at: 400 }, { rid: 'merch_a', last_at: 300 }], 'distinct, newest first, the cancelled one skipped, only A\'s');
     const q = db.reads.filter((x) => x.kind === 'query' && x.path === `user_orders/${A}`);
     assert.ok(q.length === 1 && q[0].child === 'ts' && q[0].last === RECENT_ROWS, `🔴 ONE orderByChild(ts).limitToLast(${RECENT_ROWS}) — the row-count budget`);
-    const d2 = fakeDb(); seedRestaurants(d2); for (let i = 0; i < 30; i++) order(d2, A, `p${i}`, { rid: `rest_${String(i).padStart(2, '0')}`, ts: 1000 + i });
+    const d2 = fakeDb(); seedRestaurants(d2); for (let i = 0; i < 30; i++) await order(d2, A, `p${i}`, { rid: `rest_${String(i).padStart(2, '0')}`, ts: 1000 + i });
     const r2 = await harness(d2).read(`tok-${A}`);
     assert.strictEqual(r2.body.recent.length, RECENT_ROWS, 'never more than the rows read'); assert.strictEqual(r2.body.recent[0].rid, 'rest_29');
     assert.ok(Buffer.byteLength(JSON.stringify(r2.body)) <= 1024, '🔴 the response stays ≤ 1 KB');

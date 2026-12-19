@@ -8,14 +8,18 @@
 const assert = require('node:assert');
 const { gateConfirmedNet, applyConfirmedNetGate, tokenEnforceEnabled } = require('./token-gate');
 const { issueQuote } = require('./quote-issue');
-const { signQuoteToken, cartFingerprint, normalizeCartForFingerprint } = require('./quote-token');
+const { signQuoteToken, cartFingerprint } = require('./quote-token');
 const { computeServerNet } = require('./compute-server-net');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { CARTS } = require('./parity-carts.fixture');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('./catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const normalizeCartForFingerprint = (items, rid, km = __KM(rid)) => require('./quote-token').normalizeCartForFingerprint(items, rid, km);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const SEC = 'test-gate-secret';
-const T = (rid, over = {}) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) },
+const T = (rid, over = {}) => require('./test/_code-tables').seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) },
                                  extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
 const withSecret = (fn) => {
   const prev = process.env.QUOTE_TOKEN_SECRET;
@@ -145,7 +149,7 @@ const gate = (o) => gateConfirmedNet({ secret: SEC, nowMs: 1_000_100, ...o });
   {
     const both = [{ id: 'Margherita', name: 'Margherita', qty: 1 }];
     const xt = T('x_pizza');
-    const lt = { restaurantId: 'la_musa', menu: { Margherita: MENU_BY_RESTAURANT.x_pizza.Margherita }, extras: {} };
+    const lt = require('./test/_code-tables').seedPair({ restaurantId: 'la_musa', menu: { Margherita: MENU_BY_RESTAURANT.x_pizza.Margherita }, extras: {} });
     const xTok = mint(both, 'x_pizza', xt);
     assert.strictEqual(gate({ token: xTok, submittedCart: both, rid: 'x_pizza', tables: xt }).action, 'charge',
       'premise: this cart gates cleanly under its OWN brand');

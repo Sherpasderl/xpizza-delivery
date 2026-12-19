@@ -28,13 +28,13 @@ const MON = Date.parse('2026-11-09T18:00:00Z'); const SAT = Date.parse('2026-11-
   const LM_TABLES = attachTablesKeyMode({ restaurantId: 'la_musa', menu: { dimsum_01: 249 }, extras: {} }, 'id');
   const b = { items: [{ id: 'dimsum_01', name: 'Sichuan Spicy Wonton', qty: 1 }] };
   assert.deepStrictEqual(resolveLines('la_musa', b, LM_TABLES), { ok: true }, 'premise: the line resolves');
-  assert.strictEqual(weekendOnlyViolation(b.items, 'la_musa', MON, new Set(['dimsum_01'])), 'Sichuan Spicy Wonton', 'RLR-WEEKEND-ID an id-keyed weekend-only dish is gated on a weekday (the latent fix — the base answers null)');
-  assert.strictEqual(weekendOnlyViolation(b.items, 'la_musa', SAT, new Set(['dimsum_01'])), null, 'RLR-WEEKEND-ID allowed on a Saturday');
+  assert.deepStrictEqual(weekendOnlyViolation(b.items, 'la_musa', MON, new Set(['dimsum_01']), LM_TABLES), { violation: 'Sichuan Spicy Wonton' }, 'RLR-WEEKEND-ID an id-keyed weekend-only dish is gated on a weekday (the latent fix — the base answers null)');
+  assert.deepStrictEqual(weekendOnlyViolation(b.items, 'la_musa', SAT, new Set(['dimsum_01']), LM_TABLES), { violation: null }, 'RLR-WEEKEND-ID allowed on a Saturday');
   // codex S1b r1 P2-2: an id-keyed line needs no name — the gate's verdict may never rest on the label being truthy
   for (const [line, label] of [[{ id: 'dimsum_01', qty: 1 }, 'RLR-WEEKEND-IDONLY an id-only line'], [{ id: 'dimsum_01', name: '', qty: 1 }, 'RLR-WEEKEND-EMPTYNAME an empty name'], [{ id: 'dimsum_01', name: null, qty: 1 }, 'RLR-WEEKEND-NULLNAME a null name']]) {
     assert.deepStrictEqual(resolveLines('la_musa', { items: [line] }, LM_TABLES), { ok: true }, `premise: ${label} resolves`);
-    assert.strictEqual(weekendOnlyViolation([line], 'la_musa', MON, new Set(['dimsum_01'])), 'dimsum_01', `${label} is gated on a weekday, named by its key`);
-    assert.strictEqual(weekendOnlyViolation([line], 'la_musa', SAT, new Set(['dimsum_01'])), null, `${label} is allowed on a Saturday`);
+    assert.deepStrictEqual(weekendOnlyViolation([line], 'la_musa', MON, new Set(['dimsum_01']), LM_TABLES), { violation: 'dimsum_01' }, `${label} is gated on a weekday, named by its key`);
+    assert.deepStrictEqual(weekendOnlyViolation([line], 'la_musa', SAT, new Set(['dimsum_01']), LM_TABLES), { violation: null }, `${label} is allowed on a Saturday`);
   }
   // name-keyed (x_pizza): the resolved key IS the name — every verdict equals today's name rule, stamped or not
   const XP_KEYS = new Set(['Margherita NY', 'Jamon NY']);
@@ -43,13 +43,13 @@ const MON = Date.parse('2026-11-09T18:00:00Z'); const SAT = Date.parse('2026-11-
       const today = (XP_KEYS.has(name) && ms === MON) ? name : null;   // the base rule: keys.has(it.name)
       const t = attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { [name]: 100 }, extras: {} }, 'name');
       const line = { name, qty: 1 };
-      assert.strictEqual(weekendOnlyViolation([line], 'x_pizza', ms, XP_KEYS), today, `RLR-WEEKEND-NAME ${name} unstamped`);
+      assert.deepStrictEqual(weekendOnlyViolation([line], 'x_pizza', ms, XP_KEYS, t), { violation: today }, `RLR-WEEKEND-NAME ${name} unstamped`);
       resolveLines('x_pizza', { items: [line] }, t);
       assert.strictEqual(line[PRICING_KEY_STAMP], name, 'premise: stamped');
-      assert.strictEqual(weekendOnlyViolation([line], 'x_pizza', ms, XP_KEYS), today, `RLR-WEEKEND-NAME ${name} stamped`);
+      assert.deepStrictEqual(weekendOnlyViolation([line], 'x_pizza', ms, XP_KEYS, t), { violation: today }, `RLR-WEEKEND-NAME ${name} stamped`);
     }
   }
-  assert.strictEqual(weekendOnlyViolation([{ name: 'Margherita NY', qty: 1 }], 'x_pizza', MON), 'Margherita NY', 'RLR-WEEKEND-STATIC the static fallback is unchanged');
+  assert.deepStrictEqual(weekendOnlyViolation([{ name: 'Margherita NY', qty: 1 }], 'x_pizza', MON), { refused: 'menu_updating' }, '🔴 RLR-WEEKEND-UNKNOWN (B5): no known policy ⇒ a weekday order is refused — there is no list in code');
   ok('the weekend gate reads the resolved key: an id-keyed dish is now gated; a name-keyed verdict is today\'s, stamped or not');
 }
 

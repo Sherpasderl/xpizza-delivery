@@ -2596,7 +2596,7 @@ test('store-update r2 (round trip): «Abrir App Store» records the store; the N
 const { attachCustomerAttribution } = FN_REQ('./create-order-build');
 function userOrderEntry(uid, orderId, { ts, total, orderType = 'delivery', items_text = '1x Margherita (L250)', items = [{ name: 'Margherita', qty: 1 }], restaurantId = 'x_pizza', status = 'new' }) {
   const u = { [`orders/${orderId}`]: { status } };
-  attachCustomerAttribution(u, orderId, uid, { now: ts, total, orderType, items_text, restaurantId, items, tables: null });   // the REAL writer
+  attachCustomerAttribution(u, orderId, uid, { now: ts, total, orderType, items_text, restaurantId, items, tables: FN_REQ('./test/_code-tables').codeTables(restaurantId) });   // the REAL writer, handed the tables that price the order (B5: they state the pair), as createOrder does
   return u[`user_orders/${uid}/${orderId}`];
 }
 // the RECEIPT detail mode = 3a's REAL projector (advisor 11-14): my-orders.js projectReceipt, loaded from the PINNED 3a ref with every
@@ -2611,9 +2611,9 @@ const MOL = MO3A.require('xpizza-functions/my-orders.js'), { projectReceipt } = 
 // by the real itemPricingKey → its served dish_id); no context ⇒ null on every line (the server's own rule)
 const MPRC = FN_REQ('./menu-pricing');
 function servedCtx(rid, { drop = [] } = {}) {
-  const m = PROV[rid].envelope.menu;
+  const m = PROV[rid].envelope.menu; const km = MPRC.keyModeOfTables(PROV[rid].tables);   // B5: the key mode the PUBLISHED version states (no restaurant default)
   return { availability: 'available', attached: true, usableAsIdentity: true,
-    objects: m.dishes.filter((d) => d.dish_id && !drop.includes(MPRC.itemPricingKey(d, rid))).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid), canonicalId: String(d.dish_id) })) };
+    objects: m.dishes.filter((d) => d.dish_id && !drop.includes(MPRC.itemPricingKey(d, rid, km))).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid, km), canonicalId: String(d.dish_id) })) };
 }
 function myOrdersServer(db, { deleted = new Set(), gate = null, orders = {}, rgate = null, rdelay = 0, contextFor = () => null, claimless = false, receipts = {}, down = null } = {}) {
   const calls = [], rx = { inflight: 0, max: 0 };
@@ -3016,7 +3016,7 @@ test('Pedidos r3 P2 (Codex r3): the deferred /r/{rid}/pago is a held intent — 
 // ── the RECEIPT (NOTE-getMyOrders-receipt, 3a 75eed212 APPROVED): a past row opens v6's order screen in its past state. The orders come
 // from the REAL intake chain, as 3a's own cells build them: storedCtx (a minted envío ctx) → DW.withDelivery → pricedLineItems (x_pizza's
 // factura lines) → buildCreateOrderUpdates → attachCustomerAttribution
-const RC = { P: FN_REQ('./delivery/delivery-pricing'), DW: FN_REQ('./delivery/delivery-wire'), FP: FN_REQ('./factura/pricing'), MP: FN_REQ('./menu-pricing'), CB: FN_REQ('./create-order-build'), MZ: FN_REQ('./materialize') };
+const RC = { P: FN_REQ('./delivery/delivery-pricing'), DW: FN_REQ('./delivery/delivery-wire'), FP: FN_REQ('./factura/pricing'), MP: FN_REQ('./menu-pricing'), CB: FN_REQ('./create-order-build'), MZ: FN_REQ('./materialize'), tablesOf: (rid) => FN_REQ('./test/_code-tables').codeTables(rid) };
 // the real placement — test/place-real.mjs (one source with the C-3r v2 fixture generator); this file's functions tree
 function placeReal(db, orders, uid, id, o) { return placeRealWith(o && o.rc ? o.rc : RC, T0, db, orders, uid, id, o); }
 // the v1 WRITER (3a's my-orders-3a landing, 11-28: this tree's writer stores price_snapshot v2): the SAME real pieces at asm14 dceaa384c —

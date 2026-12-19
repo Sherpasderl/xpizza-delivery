@@ -25,7 +25,7 @@ const quiet = async (fn) => { const l = console.log, w = console.warn; console.l
 async function publish(rid, source, expected) {
   const { inputs, built } = buildSourceCandidate(rid, source);
   return (await quiet(() => publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's4e',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
 }
 const served = async (rid) => clone((await quiet(() => buildPublicMenu(db, rid, { known: KNOWN, isActive: async () => true }))).body);
 

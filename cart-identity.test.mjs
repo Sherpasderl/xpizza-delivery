@@ -339,7 +339,8 @@ const sigsOf = (w) => ({
       const rid = BRAND[dir].rid;
       const withIds = both.w.redeemCartItems();
       const without = none.w.redeemCartItems();
-      const tables = { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] };
+      const tables = require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pair
+      const km = require('./menu-pricing').keyModeOfTables(tables);
 
       assert.ok(JSON.stringify(withIds).includes('dish_id') && JSON.stringify(withIds).includes('extra_id'),
         `${dir}: premise — the identity-bearing cart really carries both ids`);
@@ -347,13 +348,13 @@ const sigsOf = (w) => ({
 
       // THE QUOTE FINGERPRINT — what a signed token binds to. A shift here is a token that cannot verify.
       assert.strictEqual(
-        cartFingerprint(normalizeCartForFingerprint(withIds, rid), null),
-        cartFingerprint(normalizeCartForFingerprint(without, rid), null),
+        cartFingerprint(normalizeCartForFingerprint(withIds, rid, km), null),
+        cartFingerprint(normalizeCartForFingerprint(without, rid, km), null),
         `${dir}: 🔴 identity moved the server's cart fingerprint — every issued token would fail`);
       // SENSITIVITY: the same cart at a different quantity must fingerprint differently.
       assert.notStrictEqual(
-        cartFingerprint(normalizeCartForFingerprint(JSON.parse(JSON.stringify(without)).map((l, i) => (i ? l : { ...l, qty: l.qty + 1 })), rid), null),
-        cartFingerprint(normalizeCartForFingerprint(without, rid), null),
+        cartFingerprint(normalizeCartForFingerprint(JSON.parse(JSON.stringify(without)).map((l, i) => (i ? l : { ...l, qty: l.qty + 1 })), rid, km), null),
+        cartFingerprint(normalizeCartForFingerprint(without, rid, km), null),
         `${dir}: 🔴 the cart FINGERPRINT is not sensitive to a quantity change — it could be a constant`);
 
       // THE CHARGED TOTAL.
@@ -376,15 +377,15 @@ const sigsOf = (w) => ({
       const raw = rid === 'la_musa'
         ? { type: 'points_ala_carte', items: [{ id: without[0].id, qty: 1 }] }
         : { type: 'free_pizza_choice', item_id: without[0].name };
-      const ra = computeRedemption({ redeem: raw, items: withIds, restaurantId: rid });
-      const rb = computeRedemption({ redeem: raw, items: without, restaurantId: rid });
+      const ra = computeRedemption({ redeem: raw, items: withIds, restaurantId: rid, tables });
+      const rb = computeRedemption({ redeem: raw, items: without, restaurantId: rid, tables });
       assert.ok(rb && rb.ok, `${dir}: premise — the reward resolves without identity (${rb && rb.reason})`);
       assert.deepStrictEqual(ra, rb, `${dir}: 🔴 identity moved the REWARD resolution`);
       // SENSITIVITY: a different reward request must resolve differently.
       const otherRaw = rid === 'la_musa'
         ? { type: 'points_ala_carte', items: [{ id: without[0].id, qty: 2 }] }
         : { type: 'free_pizza_choice', item_id: 'Not A Real Dish' };
-      const rOther = computeRedemption({ redeem: otherRaw, items: without, restaurantId: rid });
+      const rOther = computeRedemption({ redeem: otherRaw, items: without, restaurantId: rid, tables });
       assert.notDeepStrictEqual(rOther, rb,
         `${dir}: 🔴 the REWARD resolution is not sensitive to the reward asked for — it could be a constant`);
       assert.ok(!JSON.stringify(ra.canonical).includes('ID_'), `${dir}: 🔴 …and no id value reached its canonical`);

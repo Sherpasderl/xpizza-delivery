@@ -40,7 +40,9 @@ const managerDb = (rid) => createFakeDb({
   brand_members: { [rid]: { owners: { ownerA: { granted_at: 1 } }, managers: { [rid]: { mgrOn01: { granted_at: 1 } } },
     manager_perms: { mgrOn01: { can_edit_menu: true } }, profiles: { mgrOn01: { name: 'Dania Reyes', email: 'dania@m.hn' } } } },
 });
-const addProductOf = (rid, reserved) => ({ readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: () => ({ path: null, get: async () => ({ exists: false, data: () => undefined }) }),
+// hwmRef is production's own ref (add-product-io hwmRefOf) on this world's store: the save commits it in one batch with the draft, and the
+// SDK refuses a ref with no path (B12, Codex #860: the double validates set / create as the SDK does), so a hand-built one is laxer than production.
+const addProductOf = (rid, reserved, fs) => ({ readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: (r) => require('../catalog/add-product-io').hwmRefOf(fs, r),
   registryKeysTaken: async () => new Set(), syncKds: async () => ({ pending: false, written: false, reason: 'superseded' }), readReservedKeys: async () => reserved() });
 
 function world(rid, { live: liveSource = null, reserved = () => require('../catalog/reserved-keys').reservedKeySet(undefined) } = {}) {
@@ -50,7 +52,7 @@ function world(rid, { live: liveSource = null, reserved = () => require('../cata
   const L = buildSourceCandidate(rid, live);
   const readActiveBuilt = async () => ({ built: { ...L.built, extras: L.inputs.extras }, versionId: 'v1', extraRecords: L.built.extras });
   const ready = Promise.all([meta('source').set(clone(live)), meta('active_version').set({ version: 'v1', generation: 3 })]);
-  const addProduct = addProductOf(rid, reserved);
+  const addProduct = addProductOf(rid, reserved, fs);
   const publishes = [];
   const draft = async () => { await ready; return PR.readDraftFrom(fs, rid); };
   const save = async (srcOrMutate) => {

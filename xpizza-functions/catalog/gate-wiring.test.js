@@ -58,11 +58,16 @@ const CODE = SRC.split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n')
 // ── (3) BOTH intake sites pass the catalog set. A site left on the 3-arg form silently keeps the
 //        static authority — the exact drift this task removes, invisible to every unit test.
 {
-  const calls = [...CODE.matchAll(/weekendOnlyViolation\(([^)]*)\)/g)].map((m) => m[1]);
+  // B12b server r3 §2.4: the order handlers' verdict is weekendRefusal — the same five arguments, plus the redeemed dish's keys (the 6th)
+  assert.strictEqual([...CODE.matchAll(/weekendOnlyViolation\(/g)].length, 0, 'no intake site keeps the cart-only verdict (a site left on it would not judge the redeemed dish)');
+  const calls = [...CODE.matchAll(/weekendRefusal\((.*)\);/g)].map((m) => m[1]);
   assert.strictEqual(calls.length, 2, `index.js must have exactly the 2 known intake sites (found ${calls.length}) — a new one would need wiring too`);
   for (const args of calls) {
-    assert.strictEqual(args.split(',').length, 4, `every call site must pass the catalog key set — found: weekendOnlyViolation(${args})`);
-    assert.ok(/weekendKeys\s*$/.test(args.trim()), `the 4th argument must be the resolved catalog set — found: weekendOnlyViolation(${args})`);
+    const parts = args.split(/,(?![^(]*\))/).map((x) => x.trim());
+    assert.strictEqual(parts.length, 6, `every call site must pass the catalog key set, the tables that priced the request AND the redeemed keys — found: weekendRefusal(${args})`);
+    assert.strictEqual(parts[3], 'weekendKeys', `the 4th argument must be the resolved catalog set — found: weekendRefusal(${args})`);
+    assert.strictEqual(parts[4], 'pricingTables', `the 5th argument must be the handler's ONE resolved table set (B5: the policy when the gate read knows nothing) — found: weekendRefusal(${args})`);
+    assert.strictEqual(parts[5], 'RL.redeemedKeys(body, restaurantId)', `the 6th argument must be the dish the reward calculator consumes (B12b) — found: weekendRefusal(${args})`);
   }
   // 1D add-product A §0b.1: both sites now resolve ONE intake snapshot (the weekend set + the known-key membership)
   // from the gate reader, per request, and take the weekend set from THAT snapshot. intakeGatesFor's weekend answer is
@@ -81,7 +86,7 @@ const CODE = SRC.split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n')
   let searchFrom = 0;
   for (let i = 0; i < 2; i++) {
     const resolve = CODE.indexOf('const weekendKeys = intakeGates.weekend;', searchFrom);   // 1D add-product A: taken from the intake snapshot (resolved just above it)
-    const verdict = CODE.indexOf('weekendOnlyViolation(body.items', searchFrom);
+    const verdict = CODE.indexOf('weekendRefusal(body.items', searchFrom);
     assert.ok(resolve > -1 && verdict > -1, `site ${i + 1} must have both halves`);
     assert.ok(resolve < verdict, `site ${i + 1}: the gate set must be resolved BEFORE the verdict — otherwise weekendKeys is undefined and the static fallback silently wins`);
     assert.ok(verdict - resolve < 500, `site ${i + 1}: the resolve must be adjacent to the verdict it feeds`);
@@ -99,7 +104,7 @@ const CODE = SRC.split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n')
   // assertion above passes just as happily against a regex that can never match anything.
   assert.ok(reads.test(code.replace('const weekendBad =', 'const x = X_PIZZA_WEEKEND_ONLY; const weekendBad =')),
     'non-vacuity: the detector must catch a planted static read');
-  assert.ok(code.includes('weekendOnlyViolation'), 'sanity: the pure verdict function is still called (the assertion is about the SET, not the function)');
+  assert.ok(code.includes('weekendRefusal('), 'sanity: the pure verdict function is still called (the assertion is about the SET, not the function)');
   ok('index.js never reads X_PIZZA_WEEKEND_ONLY in code — the static set survives only as menu-gates\' internal fallback');
 }
 // ── (6) TASK 6 — the redemption seams. Same class of failure: an unwired seam silently keeps the

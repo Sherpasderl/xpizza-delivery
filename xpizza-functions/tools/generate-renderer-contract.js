@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 const { writeFileSync } = require('fs');
 const { join } = require('path');
-const { formSource, formSiblingSource, readLiteral } = require('../catalog/form-menu-source');
+const { formSource, formSiblingSource, readLiteral, readSetLiteral } = require('../catalog/form-menu-source');
 
 const BRANDS = ['x_pizza', 'la_musa'];
 
@@ -44,7 +44,19 @@ function deriveContract(restaurantId, root) {
   // the badges the shared group PICKER can draw on a CHOICE row — derived from the same strict marker as render, never a
   // per-restaurant flag. A card cannot show them, so they live apart from `badges`.
   const choiceBadges = formShipsPicker(restaurantId, root) ? CHOICE_BADGES.slice() : [];
-  return { categoriesNamed, badges, renderedCategories: renderedCategoriesOf(src), choiceBadges, categoriesGeneric: categoriesGenericOf(src), choicesGeneric: choicesGenericOf(src, formShipsPicker(restaurantId, root)) };
+  return { categoriesNamed, badges, renderedCategories: renderedCategoriesOf(src), choiceBadges, categoriesGeneric: categoriesGenericOf(src), choicesGeneric: choicesGenericOf(src, formShipsPicker(restaurantId, root)), carry: carryOfForm(src) };
+}
+
+// B12 (PLAN-5f-B12 r1 §1) — WHICH OPTIONAL FIELDS THIS FORM'S CATALOG CARRIES, as data: a field is carried exactly when the
+// shipped form DECLARES the literal it is read from. The build and the served projection emit these fields and no others;
+// neither compares a restaurant's name. A literal that is absent reads false; any other read failure is not swallowed.
+function carryOfForm(src) {
+  const declares = (read) => { try { read(); return true; } catch (e) { if (/^form_literal_not_found:/.test(String(e && e.message))) return false; throw e; } };
+  return {
+    has_photo: declares(() => readSetLiteral(src, 'HAS_PHOTO')),
+    pickup_only_cats: declares(() => readLiteral(src, 'PICKUP_ONLY_CATS')),
+    weekend_only_cats: declares(() => readLiteral(src, 'WEEKEND_ONLY_CATS')),
+  };
 }
 
 // 1D add-product A §1 — WHICH CATEGORIES DOES THE RENDERER ACTUALLY DRAW? A category the catalog accepts but
@@ -138,6 +150,9 @@ const RENDER = (contracts) => `'use strict';
 //                     false ⇒ a new category's dishes are «Solo en la app Sherpa». A review label only, never an authorization.
 //   choicesGeneric  — Q-B: the form draws ANY served required-choice group (the shared picker shipped, VARIANT_ITEMS booted from the bundle,
 //                     live-applied); false ⇒ a new option / a dish gaining or losing its group is «Solo en la app Sherpa». A review label only.
+//   carry           — B12: the optional fields this form's catalog carries (has_photo per item; the pickup-only / weekend-only
+//                     category lists), true exactly when the form declares the literal. The build and the served projection
+//                     emit these and no others.
 //   choiceBadges    — the badges the shared group picker draws on a CHOICE row (a variant), present only when the form
 //                     ships the picker. A variant's tags may come from badges ∪ choiceBadges; any other item's from badges.
 module.exports = ${JSON.stringify(contracts, null, 2)};
@@ -262,5 +277,5 @@ function writePlatformRender(target) {
 }
 
 if (require.main === module) { console.log(`wrote ${writeContract()}`); console.log(`wrote ${writeFallbackGroups()}`); console.log(`wrote ${writePlatformRender()}`); }
-module.exports = { deriveContract, deriveContracts, writeContract, RENDER, BRANDS, renderedCategoriesOf, categoriesGenericOf, choicesGenericOf,
+module.exports = { deriveContract, deriveContracts, writeContract, carryOfForm, RENDER, BRANDS, renderedCategoriesOf, categoriesGenericOf, choicesGenericOf,
   deriveFallbackGroups, RENDER_FALLBACK_GROUPS, writeFallbackGroups, deriveRender, formShipsPicker, activeScripts, codeOnly, CHOICE_BADGES, RENDER_PLATFORM, writePlatformRender };

@@ -401,6 +401,11 @@ async function until(fact, ms = 4000) { const t0 = Date.now(); while (!fact() &&
 // `photo`: a dish key whose ACTIVE version carries a photo (T22 / T22b) — the version's meta/photos doc from 5f's own writer
 // (photo-state.versionPhotosDoc), the pid published in the registry, the stored draft carrying the same entry; the editor read and the
 // save then get 5f's REAL photo cores (makeEditableIo / makePhotoEditIo) over the same store, uploads OFF
+// B12b: the shipped sections switch is ON. A cell that pins the switch-OFF behaviour STATES it off here (the handlers read the
+// capability live, through this module record); everything else runs on the shipped switch.
+const SECTIONS = { off: false };
+{ const p = freq.resolve('./catalog/platform-structure'); const real = freq('./catalog/platform-structure');
+  freq.cache[p].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), ...(SECTIONS.off ? { sections: false } : {}) }) }; }
 async function rpBackend(rid, { photo = null } = {}) {
   const { makeDb } = freq('./catalog/firestore-fake');
   const { createFakeDb } = freq('./merchant/_fake-db');
@@ -759,8 +764,10 @@ test('T21 chain (REAL stamps): dimsum_01 then dimsum_02, a save after EVERY step
   }
 });
 
-test('T12 / T12b chain: the last dishes of a SECTION (Crudo) and of a SUBSECTION (Bebidas · Sodas) — the REAL refusal, the existing line verbatim, the rows stay pending', async () => {
+test('T12 / T12b chain, sections switch STATED OFF: the last dishes of a SECTION (Crudo) and of a SUBSECTION (Bebidas · Sodas) — the REAL refusal, the existing line verbatim, the rows stay pending', async (t) => {
   const IE = await import('./item-edit-logic.js');
+  SECTIONS.off = true; t.after(() => { SECTIONS.off = false; });
+  assert.equal(freq('./catalog/platform-structure').structureCapabilities().sections, false, 'premise: the switch the handlers read is OFF in this cell');
   for (const [sec, keys, code, line] of [['Crudo', ['crudo_01', 'crudo_02', 'crudo_03'], 'section_emptied', IE.COPY.cat.section_empty],
     ['Bebidas', ['soft_01', 'soft_02', 'soft_03', 'soft_04'], 'subsection_emptied', IE.COPY.cat.subsection_empty]]) {
     const B = await rpBackend('la_musa');
@@ -780,6 +787,19 @@ test('T12 / T12b chain: the last dishes of a SECTION (Crudo) and of a SUBSECTION
     await p.review();
     assert.equal(B.saves[B.saves.length - 1].status, 200, '«Deshacer» then saves 200');
   }
+});
+
+test('T12 chain, the SHIPPED switch (sections ON): the last dish of a LIVE section is never sent — no «Quitar» confirm opens, no save is made (S4 3(b))', async () => {
+  assert.equal(freq('./catalog/platform-structure').structureCapabilities().sections, true, 'premise: the shipped switch is ON');
+  const B = await rpBackend('la_musa');
+  const p = await rpPage(B); await p.signIn();
+  await p.section('Crudo');
+  for (const k of ['crudo_01', 'crudo_02']) await p.remove(k);
+  const saves = B.saves.length;
+  await p.open('crudo_03'); const btn = p.rmAct() && p.rmAct().querySelector('button'); if (btn) btn.click(); await settle(5);
+  assert.equal(p.xbtn('Quitar'), undefined, '🔴 T12-ON: the last dish of a live section opens no removal confirm');
+  assert.equal(B.saves.length, saves, '🔴 T12-ON: nothing is sent');
+  assert.ok(p.src().items.some((i) => i.key === 'crudo_03'), '🔴 T12-ON: the dish is still in the draft');
 });
 
 test('T20 chain: removing the only extras_by_item dish (rice_03) keeps the authored {} — save 200, publish 200', async () => {

@@ -164,8 +164,9 @@ const onStatus = async (db, orderId, after, now) => {
       const { applyRedemptionToPricing } = require('../rewards-redeem-pricing');
       const { buildCreateOrderUpdates } = require('../create-order-build');
       const paidCart = [{ name: 'Margherita', qty: 1 }, { name: 'Anchovies', qty: 1 }];   // 2 PAID pizzas
-      const redemption = computeRedemption({ redeem: { type: 'free_pizza_choice', item_id: 'Pepperoni' }, items: paidCart, restaurantId: 'x_pizza' });   // free Pepperoni — NOT in the paid cart
-      const priced = applyRedemptionToPricing({ items: paidCart, restaurantId: 'x_pizza', redemption, totalLempiras: 717 });
+      const tables = await require('./_published-tables').publishedTables('x_pizza');   // B5: the seams take tables that state their pair — the real source → builder → publisher → resolver
+      const redemption = computeRedemption({ redeem: { type: 'free_pizza_choice', item_id: 'Pepperoni' }, items: paidCart, restaurantId: 'x_pizza', tables });   // free Pepperoni — NOT in the paid cart
+      const priced = applyRedemptionToPricing({ items: paidCart, restaurantId: 'x_pizza', redemption, totalLempiras: 717, tables });
       assert.strictEqual(priced.ok, true); assert.ok(priced.desc_rebaja_cents > 0);
       const built = buildCreateOrderUpdates({
         orderId: 'OB', orderType: 'delivery', now: 2000, trackingToken: 'tkB', total: priced.total_lempiras, lat: 15, lng: -88,

@@ -42,12 +42,13 @@ test('capability table: the owner decisions live in ONE place; columns compose b
   assert.deepStrictEqual(M.capsFor({ owner: true }, 'retired'), ['stats.read', 'team.revoke', 'marketing.read'], 'retired owner: history read only (stats + marketing, PLAN-3a-marketing-server §3.1) + team cleanup (codex build r2 P2-2)');
   assert.deepStrictEqual(M.capsFor({ manager: true }, 'retired'), [], 'a manager of a retired location has nothing');
   assert.ok(!M.capsFor({ manager: true }, 'member').includes('catalog.publish'), 'a manager WITHOUT the menu permission does not publish');
-  assert.ok(M.capsFor({ manager: true, manager_menu: true }, 'member').includes('catalog.publish'), '«Puede editar el menú y los precios» → publish');
+  // G7a A1 (owner 2026-12-12, P2-13 = A): ONE rule for every restaurant — the owner publishes; a permitted manager edits and sends to the owner
+  assert.deepStrictEqual(M.capsFor({ manager: true, manager_menu: true }, 'member').filter((c) => c.startsWith('catalog.')), ['catalog.read_editor', 'catalog.edit', 'catalog.add_product', 'catalog.reset_draft', 'catalog.request_publish'], '«Puede editar el menú y los precios» → edit + «Enviar al dueño», never publish');
+  assert.ok(M.capsFor({ owner: true }, 'member').includes('catalog.publish') && !M.capsFor({ owner: true }, 'member').includes('catalog.request_publish'), 'the owner publishes (and has nothing to request)');
   assert.ok(!M.capsFor({ manager: true, manager_menu: true }, 'member').includes('catalog.fiscal_ack'), 'never the fiscal ack');
   assert.deepStrictEqual(M.capsFor({ manager: true, manager_menu: true }, 'retired'), [], 'nothing at a retired branch');
   assert.ok(M.capsFor({ manager: true }, 'member').includes('device.pair'));
-  assert.deepStrictEqual(M.capsFor({ dispatcher: true }, 'unknown'), ['catalog.edit', 'catalog.publish'], 'dispatcher = today, brand-independent');
-  assert.deepStrictEqual(M.capsFor({ staff: true }, 'unknown'), ['catalog.edit', 'catalog.publish'], 'staff = today, brand-independent');
+  for (const st of ['member', 'staged', 'retired', 'unknown']) assert.deepStrictEqual([M.capsFor({ dispatcher: true }, st), M.capsFor({ staff: true }, st)], [[], []], `🔴 a dispatcher and kitchen staff hold NO capability from this table (${st}) — the catalog rows were their only ones`);
   // role-only results (legacy stubs) resolve through the same table
   assert.strictEqual(M.can({ ok: true, role: 'owner' }, 'catalog.fiscal_ack'), true);
   assert.strictEqual(M.can({ ok: true, role: 'staff' }, 'catalog.fiscal_ack'), false);
@@ -79,12 +80,13 @@ test('resolveAccess: facts are independent; caps follow the location state', asy
   // dispatcher + manager: the UNION, not a single winner
   const dm = await M.resolveAccess({ db }, ctx('dispMgr'), 'tb_centro');
   assert.deepStrictEqual(dm.facts, { owner: false, manager: true, manager_menu: false, dispatcher: true, staff: false });
-  assert.ok(dm.caps.includes('device.pair') && dm.caps.includes('catalog.edit'), 'manager caps AND dispatcher caps');
+  assert.ok(dm.caps.includes('device.pair') && !dm.caps.includes('catalog.edit'), 'the manager caps; the dispatcher fact adds no catalog capability (G7a A1 (owner 2026-12-12, P2-13 = A))');
   assert.strictEqual(dm.tier, 'manager', 'tier is presentation only');
   // the owner of brand X is nobody at brand TB
   assert.deepStrictEqual((await M.resolveAccess({ db }, ctx('ownerX'), 'tb_centro')).caps, []);
-  // kitchen staff: today's catalog column, brand-independent
-  assert.deepStrictEqual((await M.resolveAccess({ db }, ctx('kit1'), 'x_pizza')).caps, ['catalog.edit', 'catalog.publish']);
+  // kitchen staff: the fact resolves, and it grants no capability (G7a A1 (owner 2026-12-12, P2-13 = A))
+  const kit = await M.resolveAccess({ db }, ctx('kit1'), 'x_pizza');
+  assert.deepStrictEqual([kit.facts.staff, kit.caps], [true, []]);
 });
 
 test('resolveAccess: unknown brand → no merchant facts; a rogue identity naming a brand that does not list it is unknown', async () => {
@@ -92,7 +94,7 @@ test('resolveAccess: unknown brand → no merchant facts; a rogue identity namin
   const r = await M.resolveAccess({ db }, ctx('ownerTB'), 'tb_rogue');
   assert.deepStrictEqual([r.state, r.brandId, r.facts.owner, r.caps], ['unknown', 'unknown', false, []]);
   const z = await M.resolveAccess({ db }, ctx('disp1'), 'zz_lost');
-  assert.deepStrictEqual([z.state, z.caps], ['unknown', ['catalog.edit', 'catalog.publish']], 'a dispatcher keeps today\'s reach');
+  assert.deepStrictEqual([z.state, z.facts.dispatcher, z.caps], ['unknown', true, []], 'the dispatcher fact resolves anywhere and grants no catalog capability (G7a A1, owner 2026-12-12 P2-13 = A)');
   const bad = await M.resolveAccess({ db }, ctx('ownerX'), '12345');
   assert.deepStrictEqual([bad.state, bad.caps], ['unknown', []], 'an all-digit id is never a member location');
 });
@@ -154,16 +156,22 @@ test('cores gate on CAPABILITIES with today\'s error bodies: a manager-only call
   // stats: the manager's capability passes the gate (it then fails later on the stubbed keyer — never as not_owner)
   const s = await getSalesStatsCore({ authorize: manager, getKeyer: () => { throw new Error('no keyer'); } }, { method: 'GET', query: { restaurantId: 'tb_centro' } });
   assert.notStrictEqual(s.body && s.body.error, 'not_owner', 'getSalesStats: stats.read admits a manager of the location (O1)');
-  // «Puede editar el menú y los precios»: past the edit / publish gates; for a PLATFORM-FACTURA brand (x_pizza) the publish
-  // still needs the OWNER's fiscal acknowledgement → today's not_owner; for la_musa it passes the gate (fails later on the stubs)
+  // «Puede editar el menú y los precios»: past the EDIT gate
   const menuMgr = async () => ({ ok: true, uid: 'mgrM', role: 'manager', caps: M.capsFor({ manager: true, manager_menu: true }, 'member') });
   const ex = await editCatalogCore({ db: { collection: boom }, authorize: menuMgr, readActiveBuilt: boom }, { restaurantId: 'tb_centro', source: 'x' }, {});
   assert.notStrictEqual(ex.body.error, 'not_authorized', 'a permitted manager passes the editCatalog gate');
   const { usesPlatformFactura } = require('../factura/eligibility');
   assert.ok(usesPlatformFactura('x_pizza') && !usesPlatformFactura('la_musa'), 'premise');
-  const fx = await publishEditedCore({ db: { collection: boom }, authorize: menuMgr, readActiveBuilt: boom, readDraft: boom }, { restaurantId: 'x_pizza', token: 't' }, {});
-  assert.notStrictEqual(fx.body.error, 'not_authorized', 'the publish gate admits the permitted manager (the fiscal gate decides later)');
-  const disp = async () => ({ ok: true, uid: 'd', role: 'dispatcher' });   // a legacy role-only stub → today's column
+  // (G7a A1, owner 2026-12-12 P2-13 = A) ONE rule for every restaurant: the permitted manager never publishes — refused at the publish gate itself, the
+  // same at a platform-factura restaurant as at any other, before any read
+  for (const rid of ['x_pizza', 'la_musa', 'tb_centro']) {
+    const fx = await publishEditedCore({ db: { collection: boom }, authorize: menuMgr, readActiveBuilt: boom, readDraft: boom }, { restaurantId: rid, token: 't' }, {});
+    assert.deepStrictEqual([fx.status, fx.body.error], [403, 'not_authorized'], `🔴 ${rid}: the permitted manager is refused at the publish gate (the owner publishes)`);
+  }
+  const ownerAuth = async () => ({ ok: true, uid: 'own', role: 'owner', caps: M.capsFor({ owner: true }, 'member') });
+  const po = await publishEditedCore({ db: { collection: boom }, authorize: ownerAuth, readActiveBuilt: boom, readDraft: boom }, { restaurantId: 'la_musa', token: 't' }, {});
+  assert.notStrictEqual(po.body.error, 'not_authorized', 'the owner passes the publish gate (it then fails later on the stubs)');
+  const disp = async () => ({ ok: true, uid: 'd', role: 'dispatcher' });   // a legacy role-only stub → the dispatcher column (no row)
   const sd = await getSalesStatsCore({ authorize: disp, getKeyer: boom }, { method: 'GET', query: { restaurantId: 'tb_centro' } });
   assert.deepStrictEqual([sd.status, sd.body.error], [403, 'not_owner'], 'a dispatcher is still refused stats as today');
 });

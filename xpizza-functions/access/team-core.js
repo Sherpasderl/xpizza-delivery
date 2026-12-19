@@ -82,13 +82,13 @@ async function teamList(deps, ctx, body) {
   if (!F1.isBrandId(brandId)) return fail('bad_brand');
   try {
     const roster = (await val(db, `brand_members/${brandId}`)) || {};
-    if (!isObj(roster.owners) || !isObj(roster.owners[ctx.uid])) return fail('forbidden');
+    if (!isObj(roster.owners) || !Object.prototype.hasOwnProperty.call(roster.owners, ctx.uid) || !isObj(roster.owners[ctx.uid])) return fail('forbidden');   // the caller's OWN stored grant (never an inherited name: Codex #824 P2)
     const brandRec = await val(db, `brands/${brandId}`);
     const locs = isObj(brandRec) && isObj(brandRec.locations) ? brandRec.locations : {};
     const usesFactura = Object.keys(locs).some((rid) => (locs[rid] === 'member' || locs[rid] === 'retired') && usesPlatformFactura(rid));
     const tok = (ctx && ctx.token) || {};
     // the owner row: the SERVER profile (owner ruling 2026-10-20: the name is required, set by the CLI); the token only as a fallback
-    const op = isObj(roster.profiles) && isObj(roster.profiles[ctx.uid]) ? roster.profiles[ctx.uid] : {};
+    const op = isObj(roster.profiles) && Object.prototype.hasOwnProperty.call(roster.profiles, ctx.uid) && isObj(roster.profiles[ctx.uid]) ? roster.profiles[ctx.uid] : {};
     const owner = { uid: ctx.uid, name: typeof op.name === 'string' ? op.name : (typeof tok.name === 'string' && tok.name ? tok.name : null),
       email: typeof op.email === 'string' ? op.email : (typeof tok.email === 'string' && tok.email ? tok.email : null) };
     const m = isObj(roster.managers) ? roster.managers : {};

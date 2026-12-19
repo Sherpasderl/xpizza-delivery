@@ -133,27 +133,61 @@ const POLICY = { authored: true, keys: ['tb_slug'] };
     const lg = await createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder }).getPricingTables('tb_r');
     assert.deepStrictEqual(MP.pricingMetaOfTables(lg), META, '🔴 SERVE-LAST-GOOD: the last-good rung serves it');
     {
-      const bare = await mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4 }, null).getPricingTables('tb_r');
-      assert.strictEqual(Object.getOwnPropertySymbols(bare).includes(MP.TABLES_PRICING_META), false, '🔴 SERVE-LEGACY: no bundle ⇒ no symbol at all');
-      assert.strictEqual(MP.pricingMetaOfTables(bare), undefined);
+      // commit B: a version with no pair is never served — fail closed (catalog/pricing-tables.js), on the live read…
+      await assert.rejects(mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4 }, null).getPricingTables('tb_r'), /pricing_unavailable: tb_r — pricing_mode_missing/, '🔴 SERVE-NO-PAIR: no bundle ⇒ refused');
+      await assert.rejects(mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4, keyMode: 'id' }, null).getPricingTables('tb_r'), /pricing_mode_missing/, '🔴 SERVE-NO-PAIR: a key mode alone ⇒ refused');
+      await assert.rejects(mk({ menu: { tb_slug: 120 }, extras: {}, versionId: 'v1', seq: 4, keyMode: 'name', meta: { extras_model: 'qty' } }, null).getPricingTables('tb_r'), /pricing_mode_missing/, '🔴 SERVE-NO-PAIR: an invalid pair (name + qty) ⇒ refused');
     }
     const down = (mirror, warm) => { const l = createSnapshotFallback({ mirrorReader: async () => mirror }); if (warm) l.recordActive('tb_r', 'v1', 4); return createPricingResolver({ reader: { getTables: async () => { throw new Error('boom'); } }, ladder: l }).getPricingTables('tb_r'); };
     const M = { version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'id' };
+    const servedOr = (p, L) => p.catch((e) => assert.fail(`${L} — refused: ${String(e && e.message).slice(0, 120)}`));
     for (const warm of [false, true]) {
-      assert.deepStrictEqual(MP.pricingMetaOfTables(await down({ ...M, extras_model: 'qty', weekend_policy: POLICY }, warm)), { extras_model: 'qty', weekend_policy: POLICY }, `🔴 SERVE-MIRROR (${warm ? 'warm' : 'cold'}): the mirror's model and policy are served`);
+      assert.deepStrictEqual(MP.pricingMetaOfTables(await servedOr(down({ ...M, extras_model: 'qty', weekend_policy: POLICY }, warm), `🔴 SERVE-MIRROR (${warm ? 'warm' : 'cold'}): a mirror with its pair and policy is served`)), { extras_model: 'qty', weekend_policy: POLICY }, `🔴 SERVE-MIRROR (${warm ? 'warm' : 'cold'}): the mirror's model and policy are served`);
       // the database DROPS an empty list: the wrapper alone is the authored-empty policy
-      assert.deepStrictEqual(MP.pricingMetaOfTables(await down({ ...M, extras_model: 'count_once', weekend_policy: { authored: true } }, warm)), { extras_model: 'count_once', weekend_policy: { authored: true } }, `🔴 SERVE-MIRROR-EMPTY (${warm ? 'warm' : 'cold'})`);
-      assert.strictEqual(MP.pricingMetaOfTables(await down(M, warm)), undefined, 'a mirror with neither ⇒ no bundle (today\'s mirror)');
-      // commit A: a mirror is usable exactly when it was before — a bad new value is served AS STORED with the same prices; only the
-      // shadow's reading of it is «unknown» (catalog/weekend-policy.js) / «invalid» (catalog/pricing-meta.js)
-      const plain = await down({ ...M }, warm);
-      for (const patch of [{ extras_model: 'each' }, { extras_model: 3 }, { weekend_policy: { authored: false } }, { weekend_policy: { keys: ['a'] } }, { weekend_policy: 'x' }, { weekend_policy: { authored: true, keys: [''] } }]) {
-        const got = await down({ ...M, ...patch }, warm).catch((e) => ({ threw: String(e && e.message) }));
-        assert.deepStrictEqual([got.threw, got.menu, got.extras, MP.keyModeOfTables(got)], [undefined, plain.menu, plain.extras, MP.keyModeOfTables(plain)], `🔴 SERVE-MIRROR-AS-BEFORE (${warm ? 'warm' : 'cold'}): ${JSON.stringify(patch)} never makes the mirror unusable or changes a price`);
-        if (patch.weekend_policy !== undefined) assert.strictEqual(require('./weekend-policy').readPublished((MP.pricingMetaOfTables(got) || {}).weekend_policy), null, '…and the policy reads as UNKNOWN, never «no restriction»');
+      assert.deepStrictEqual(MP.pricingMetaOfTables(await servedOr(down({ ...M, extras_model: 'count_once', weekend_policy: { authored: true } }, warm), `🔴 SERVE-MIRROR-EMPTY (${warm ? 'warm' : 'cold'}): served`)), { extras_model: 'count_once', weekend_policy: { authored: true } }, `🔴 SERVE-MIRROR-EMPTY (${warm ? 'warm' : 'cold'})`);
+      // …and on the mirror: one with no model, or a model outside the domain, is refused — never priced by a guess
+      await assert.rejects(down(M, warm), /pricing_mode_missing/, `🔴 SERVE-MIRROR-NO-PAIR (${warm ? 'warm' : 'cold'}): a mirror with neither is refused`);
+      for (const patch of [{ extras_model: 'each' }, { extras_model: 3 }]) await assert.rejects(down({ ...M, ...patch }, warm), /pricing_mode_missing/, `🔴 SERVE-MIRROR-BAD-MODEL (${warm ? 'warm' : 'cold'}): ${JSON.stringify(patch)} is refused`);
+      // a bad weekend policy beside a valid pair: the mirror stays usable with the same prices; the policy reads as UNKNOWN
+      // (catalog/weekend-policy.js), so the weekend verdict refuses a weekday order rather than open the gate
+      const plain = await down({ ...M, extras_model: 'qty' }, warm);
+      for (const patch of [{ weekend_policy: { authored: false } }, { weekend_policy: { keys: ['a'] } }, { weekend_policy: 'x' }, { weekend_policy: { authored: true, keys: [''] } }]) {
+        const got = await down({ ...M, extras_model: 'qty', ...patch }, warm).catch((e) => ({ threw: String(e && e.message) }));
+        assert.strictEqual(got.threw, undefined, `🔴 SERVE-MIRROR-BAD-POLICY (${warm ? 'warm' : 'cold'}): ${JSON.stringify(patch)} — the mirror stays usable (a bad policy is UNKNOWN, never «no mirror»)`);
+        assert.deepStrictEqual([got.threw, got.menu, got.extras, MP.pairOfTables(got)], [undefined, plain.menu, plain.extras, MP.pairOfTables(plain)], `🔴 SERVE-MIRROR-BAD-POLICY (${warm ? 'warm' : 'cold'}): ${JSON.stringify(patch)} changes no price and no pair`);
+        assert.strictEqual(require('./weekend-policy').readPublished((MP.pricingMetaOfTables(got) || {}).weekend_policy), null, '…and the policy reads as UNKNOWN, never «no restriction»');
+        assert.deepStrictEqual(MP.weekendOnlyViolation([{ id: 'tb_slug', qty: 1 }], 'tb_r', Date.UTC(2026, 8, 7, 18), null, got), { refused: 'menu_updating' }, '…so a weekday order is refused');
       }
     }
-    ok('C+D: callers get the legacy object byte-for-byte; the bundle rides as a hidden frozen symbol on live, last-good, mirror and cold mirror; a bad mirror value changes no availability and no price, and reads as unknown');
+    ok('C+D: callers get the legacy object byte-for-byte; the bundle rides as a hidden frozen symbol on live, last-good, mirror and cold mirror; no pair or a bad model ⇒ refused; a bad policy changes no price and reads as unknown');
+  }
+
+  // ── D2 (Codex #744 P1): an INVALID key mode on the ACTIVE version is a TERMINAL refusal — never a reader failure ──
+  // The REAL reader (the version read that refuses a malformed key mode) under the PRODUCTION ladder, with a perfectly valid
+  // mirror and a remembered last-good beside it: nothing may be served from either. A validation error says the restaurant's
+  // live version is wrong; an outage says we could not read it. Only the second may fall back.
+  {
+    const dbOf = (record) => fakeDb({ ...versionTree('tb_r', 'v1', record), 'restaurants/tb_r/meta/active_version': { version: 'v1', generation: 1 } });
+    const MIRROR = { version: 'v1', seq: 4, rid: 'tb_r', menu: { tb_slug: 120 }, extras: {}, key_mode: 'id', extras_model: 'qty', weekend_policy: POLICY };
+    const resolverOf = (db, { warm = false, lastGood = false } = {}) => {
+      const alarms = []; const ladder = createSnapshotFallback({ mirrorReader: async () => MIRROR });
+      if (warm) ladder.recordActive('tb_r', 'v1', 4);
+      if (lastGood) ladder.recordGood('tb_r', { versionId: 'v1', seq: 4, menu: { tb_slug: 120 }, extras: {}, keyMode: 'id', meta: { extras_model: 'qty', weekend_policy: POLICY } });
+      return { alarms, run: () => createPricingResolver({ reader: createCatalogReader({ getRestaurantDocs: (r) => getRestaurantDocs(db, r) }), alarm: (kind) => { alarms.push(kind); }, ladder }).getPricingTables('tb_r') };
+    };
+    // the control: the same ladder DOES serve its mirror when the read genuinely fails (so the refusal below is not a dead ladder)
+    const outage = resolverOf({ collection: () => { throw new Error('firestore down'); } });
+    assert.deepStrictEqual(MP.pairOfTables(await outage.run()), { key_mode: 'id', extras_model: 'qty' }, '🔴 SERVE-ACTIVE-INVALID control: a real read failure is served from the mirror');
+    assert.deepStrictEqual(outage.alarms, ['catalog_read_failed']);
+    for (const bad of ['slug', 7, '', true]) for (const shape of [{}, { warm: true }, { warm: true, lastGood: true }]) {
+      const L = `${JSON.stringify(bad)} ${JSON.stringify(shape)}`;
+      const r = resolverOf(dbOf({ key_mode: bad, extras_model: 'qty', weekend_policy: POLICY }), shape);
+      const got = await r.run().then((t) => ({ served: MP.pairOfTables(t) }), (e) => ({ refused: String(e && e.message) }));
+      assert.strictEqual(got.served, undefined, `🔴 SERVE-ACTIVE-INVALID ${L}: an invalid key mode on the active version is never priced from the mirror or last-good`);
+      assert.match(got.refused, /^pricing_unavailable: tb_r — pricing_mode_missing \(key_mode_invalid\)/, `🔴 SERVE-ACTIVE-INVALID-CODE ${L}: the refusal is the pair's own (terminal)`);
+      assert.deepStrictEqual(r.alarms, ['pricing_mode_missing'], `🔴 SERVE-ACTIVE-INVALID-ALARM ${L}: one alert, the pair's — not «the catalog could not be read»`);
+    }
+    ok('D2: an invalid key mode on the ACTIVE version is refused (pricing_mode_missing) on a cold, a warm and a last-good instance — the ladder is never asked');
   }
 
   // ── E ──

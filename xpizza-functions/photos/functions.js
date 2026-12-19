@@ -19,7 +19,7 @@ const { photoUploadStartCore } = require('./upload-start');
 const { photoProcessCore } = require('./process');
 const { makeGcsSigner } = require('./signer');
 const { makeGcsStore } = require('./gcs-store');
-const { errorBody, ERRORS } = require('./errors');
+const { errorBody, ERRORS, callerOf } = require('./errors');
 const { photoBuckets } = require('./buckets');   // codex r1 P1-1: every bucket is NAMED (lib/admin has no default bucket); resolved per request (a refusal → unavailable)
 
 const sendPhotoReply = (res, out) => res.status(out.status).json(out.body);
@@ -28,10 +28,7 @@ const randomId = () => crypto.randomBytes(15).toString('base64url');
 
 // authorize THIS request (verified ID token → resolveAccess → the catalog.edit capability), mapped onto the photo error table
 async function authorize(req, rid) {
-  const a = await authorizeCatalogEdit({ db: getDatabase(), verifyIdToken: (t) => getAuth().verifyIdToken(t) }, req, rid);
-  if (!a.ok) return { fail: a.status === 400 ? 'bad_request' : a.status === 503 ? 'unavailable' : 'not_authorized' };
-  if (!Array.isArray(a.caps) || !a.caps.includes('catalog.edit')) return { fail: 'not_authorized' };
-  return { uid: a.uid };
+  return callerOf(await authorizeCatalogEdit({ db: getDatabase(), verifyIdToken: (t) => getAuth().verifyIdToken(t) }, req, rid), rid);   // G7a A1: { uid, cid } — the CATALOG id the upload is stored under
 }
 
 async function handle(req, res, run) {
@@ -42,7 +39,7 @@ async function handle(req, res, run) {
     if (!enabled) return sendPhotoReply(res, fail('photos_disabled'));
     const a = await authorize(req, body.rid);
     if (a.fail) return sendPhotoReply(res, fail(a.fail));
-    return sendPhotoReply(res, await run(body, a.uid, () => enabled));
+    return sendPhotoReply(res, await run(body, a.uid, () => enabled, a.cid));
   } catch (e) {
     console.error('photos_handler', e && e.message);
     return sendPhotoReply(res, fail('unavailable'));
@@ -51,24 +48,24 @@ async function handle(req, res, run) {
 
 exports.photoUploadStart = onRequest(
   { region: 'us-central1', cors: PORTAL_ORIGINS, timeoutSeconds: 30, memory: '256MiB', maxInstances: 4 },
-  (req, res) => handle(req, res, (body, uid, photosEnabled) => photoUploadStartCore({
+  (req, res) => handle(req, res, (body, uid, photosEnabled, cid) => photoUploadStartCore({
     db: getFirestore(), bucket: photoBuckets().private, now: Date.now, newUploadId: randomId, photosEnabled,
     authorize: async () => ({ ok: true }),   // authorized above, on THIS request
     signer: makeGcsSigner({ bucket: (name) => getStorage().bucket(name) }),
-  }, { uid, rid: body.rid, op_id: body.op_id, contentType: body.contentType, bytes: body.bytes })),
+  }, { uid, rid: cid, op_id: body.op_id, contentType: body.contentType, bytes: body.bytes })),   // G7a A1: stored under the catalog id of the authorized request (a founder: body.rid itself)
 );
 
 exports.photoProcess = onRequest(
   // PLAN §2.2 (P2-9): concurrency 1, 1 GiB, 60 s, capped instances — tuned later from measured peak memory only
   { region: 'us-central1', cors: PORTAL_ORIGINS, concurrency: 1, memory: '1GiB', timeoutSeconds: 60, maxInstances: 4 },
-  (req, res) => handle(req, res, (body, uid, photosEnabled) => {
+  (req, res) => handle(req, res, (body, uid, photosEnabled, cid) => {
     const store = makeGcsStore(getStorage().bucket(photoBuckets().private));
     return photoProcessCore({
       db: getFirestore(), storage: store, now: Date.now, newClaimId: randomId, photosEnabled,
       authorize: async () => ({ ok: true }),
       signRead: (path, exp) => store.signRead(path, exp),
       processImage: (buf, crops) => require('./pipeline').processImage(buf, crops),   // lazy: sharp loads only here
-    }, { uid, rid: body.rid, uploadId: body.uploadId, crops: body.crops });
+    }, { uid, rid: cid, uploadId: body.uploadId, crops: body.crops });
   }),
 );
 

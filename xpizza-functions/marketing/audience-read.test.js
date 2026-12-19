@@ -14,6 +14,7 @@ const OTP = require('../otp-lib');
 const { createFakeDb } = require('../merchant/_fake-db');
 const SC = require('../signup-core');
 const { attachCustomerAttribution } = require('../create-order-build');
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const { decideStatusMirror } = require('../status-mirror');
 const BO = require('./brand-of');
 const AC = require('./audience-core');
@@ -72,7 +73,7 @@ let seq = 0;
 async function order(w, uid, rid, status, ts) {
   const oid = `o${++seq}`;
   const updates = { [`orders/${oid}`]: { status: 'new' } };
-  attachCustomerAttribution(updates, oid, uid, { now: ts, total: 100, orderType: 'delivery', items_text: 'x', restaurantId: rid, status: 'new', items: [], tables: null });
+  attachCustomerAttribution(updates, oid, uid, { now: ts, total: 100, orderType: 'delivery', items_text: 'x', restaurantId: rid, status: 'new', items: [], tables: await publishedTables(rid) });
   await w.db.ref().update(updates);
   const d = decideStatusMirror(oid, uid, true, status);
   if (d) await w.db.ref(d.path).set(d.value);

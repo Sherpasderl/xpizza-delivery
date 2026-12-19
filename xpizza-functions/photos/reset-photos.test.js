@@ -16,7 +16,7 @@ const P1 = '1'.repeat(32);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const src = clone(buildSourceFromCode(RID));
 const [KEY, KEY2] = src.items.map((it) => it.key);
-const preview = (() => { const i = sourceToBuildInputs(src); return buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable }); })();
+const preview = (() => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), record: { key_mode: src.key_mode, extras_model: src.extras_model } }; })();   // B5: a live version's record states its pair (previewVersion returns it)
 const owner = async () => ({ ok: true, uid: 'tb_owner', role: 'owner', actor: 'tb@x.hn' });
 function stubDb(stored) {
   const state = { data: stored, updateTime: T0 };

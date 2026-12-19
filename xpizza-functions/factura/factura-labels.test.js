@@ -16,7 +16,7 @@ const { buildSourceFromCode } = require('../tools/seed-source-store');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const stamped = (line, key) => { Object.defineProperty(line, MP.PRICING_KEY_STAMP, { value: key, enumerable: false, writable: true, configurable: true }); return line; };
 const XM = MP.MENU_BY_RESTAURANT.x_pizza; const XE = MP.EXTRAS_BY_RESTAURANT.x_pizza;
-const tables = (labels, over = {}) => MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: 'x_pizza', menu: { ...XM, ...(over.menu || {}) }, extras: { ...XE } }, 'name'), labels);
+const tables = (labels, over = {}) => MP.attachTablesLabels(MP.withPair({ restaurantId: 'x_pizza', menu: { ...XM, ...(over.menu || {}) }, extras: { ...XE } }, { key_mode: 'name', extras_model: 'count_once' }), labels);
 const anExtra = Object.keys(XE)[0];
 
 // ── no-op today: every x_pizza dish's label is its key, so every line is byte-identical ──

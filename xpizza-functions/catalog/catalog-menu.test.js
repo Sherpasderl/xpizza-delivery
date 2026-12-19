@@ -64,6 +64,7 @@ const inputsFor = (rid, over = {}) => {
     extras: EXTRAS_BY_RESTAURANT[rid] || {},
     extraRecords: over.extraRecords || v2.extras,
     source_sha: over.source_sha || 'task5-test',
+    ...require('../test/_code-tables').pairOf(rid),   // B5: a version is published with its pricing pair (here the code seed's)
   };
 };
 
@@ -74,7 +75,7 @@ const inputsFor = (rid, over = {}) => {
   for (const rid of BRANDS) {
     published[rid] = (await publishAt(db, rid, inputsFor(rid))).versionId;
     const menu = await getRestaurantMenu(db, rid);
-    assert.deepStrictEqual(Object.keys(menu).sort(), ['extras', 'identity', 'items', 'structure', 'variants'],
+    assert.deepStrictEqual(Object.keys(menu).sort(), ['extras', 'extrasModel', 'identity', 'items', 'keyMode', 'structure', 'variants'],   // B5: the version's pricing pair rides the read
       `${rid}: the reader must return the complete set`);
     assert.strictEqual(menu.items.length, Object.keys(MENU_BY_RESTAURANT[rid]).length, `${rid}: every priced item`);
     assert.strictEqual(menu.extras.length, Object.keys(EXTRAS_BY_RESTAURANT[rid]).length, `${rid}: every priced extra`);
@@ -243,19 +244,20 @@ const inputsFor = (rid, over = {}) => {
       await d.ref.set({ ...d.data(), display: { ...d.data().display, price: d.data().price + 1 } });
     }, 'catalog_price_disagreement');
 
-    // PRESENT-BUT-UNDEFINED, on both. The key is THERE, so requiredness is satisfied and the value
-    // has to answer to the equality rule — `undefined !== 39` — rather than being read as "no
+    // PRESENT-BUT-VALUELESS, on both. The key is THERE, so requiredness is satisfied and the value
+    // has to answer to the equality rule — `null !== 39` — rather than being read as "no
     // opinion". This is the presence-by-value trap that has cost this slice three rounds already.
-    // (Firestore itself refuses to store undefined; the rule under test is the READER's, which must
-    // not depend on the store having refused it first.)
-    await plant('an ITEM display price present but undefined', async (rid, vid) => {
+    // B12 (Codex #860): the plant is `null`, the valueless value the store CAN hold. It used to be `undefined`, which
+    // Firestore refuses at the write (the double now validates set / create through the SDK, as production does), so that
+    // plant described a document no reader can ever be handed.
+    await plant('an ITEM display price present but null', async (rid, vid) => {
       const d = await firstItem(rid, vid);
-      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: undefined } });
+      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: null } });
     }, 'catalog_price_disagreement');
 
-    await plant('an EXTRA display price present but undefined', async (rid, vid) => {
+    await plant('an EXTRA display price present but null', async (rid, vid) => {
       const d = await firstExtra(rid, vid);
-      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: undefined } });
+      await d.ref.set({ ...d.data(), display: { ...d.data().display, price: null } });
     }, 'catalog_price_disagreement');
 
     await plant('an extra stripped of its display record', async (rid, vid) => {
@@ -442,11 +444,11 @@ const inputsFor = (rid, over = {}) => {
     // for a rule like that runs both ways: it can skip a check it should have made, or refuse a
     // restaurant that legitimately sells no add-ons.
     const items = [{ key: 'Solo', price: 100, display: { id: 1, name: 'Solo', cat: 'individual', price: 100, desc: 'one', emoji: '🍕', color: '#fff' } }];
-    const bare = { items, extras: {}, extraRecords: [], source_sha: 'no-extras' };
+    const bare = { items, extras: {}, extraRecords: [], source_sha: 'no-extras', key_mode: 'name', extras_model: 'count_once' };   // B5: published with its pair
     const cats = [{ id: 'individual' }];
     for (const [label, structure] of [
-      ['an empty extra_order', { schema_version: 2, item_order: ['Solo'], extra_order: [], categories: cats }],
-      ['no extra_order at all', { schema_version: 2, item_order: ['Solo'], categories: cats }],
+      ['an empty extra_order', { schema_version: 2, item_order: ['Solo'], extra_order: [], categories: cats, weekend_policy: { authored: true } }],
+      ['no extra_order at all', { schema_version: 2, item_order: ['Solo'], categories: cats, weekend_policy: { authored: true } }],
     ]) {
       const noExtrasDb = makeDb();
       const rid = 'x_pizza';
@@ -495,7 +497,7 @@ const inputsFor = (rid, over = {}) => {
     // PLAN 4 GATED (G1): the form's EXTRAS plus the post-migration rows of the ONE reviewed data file (la_musa's reward icons)
     const litExtras = readLiteral(formSource(rid), 'EXTRAS');
     const FMS = require('./form-menu-source');
-    require('./menu-structure-rows').applyBootstrapRows(rid, { items: readLiteral(formSource(rid), 'MENU').map((d) => ({ key: FMS.pricingKeyOf(rid, d), display: d })), extras: litExtras.map((e) => ({ key: FMS.extrasKeyOf(rid, e), display: e })) });
+    require('./menu-structure-rows').applyBootstrapRows(rid, { items: readLiteral(formSource(rid), 'MENU').map((d) => ({ key: FMS.pricingKeyOf(rid, d, FMS.codeSeedPairOf(rid).key_mode), display: d })), extras: litExtras.map((e) => ({ key: FMS.extrasKeyOf(rid, e, FMS.codeSeedPairOf(rid).key_mode), display: e })) });
     assert.deepStrictEqual(bundle.extras, litExtras,
       `${rid}: the generated extras equal the form's own EXTRAS (+ the reviewed rows), field for field AND in order`);
     assert.strictEqual(`${JSON.stringify(generateKdsManifest(rid, fromStore), null, 2)}\n`,

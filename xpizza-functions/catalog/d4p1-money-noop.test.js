@@ -46,7 +46,7 @@ const money = (v) => JSON.parse(JSON.stringify(v, (k, x) => (k === 'item_key' ||
 
 for (const rid of ['x_pizza', 'la_musa']) {
   const g = GOLDEN.brands[rid];
-  const { cart, reward, tables } = g.input;
+  const { cart, reward } = g.input; const tables = require('../test/_code-tables').seedPair(g.input.tables);   // B5: tables state their pair (the code seed's)
 
   /* Priced from the golden's OWN inputs, so the comparison cannot drift onto a different cart. */
   {

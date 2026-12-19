@@ -101,7 +101,7 @@ async function publishMinted(rid) {
   await sourceRefOf(fs, rid).set(src);
   const { inputs, built } = buildSourceCandidate(rid, src);
   const active = (await getActivePointer(fs, rid)).version;
-  await publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: `kds-minted-${rid}`, key_mode: built.key_mode, frozen_keys: built.frozen_keys },
+  await publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: `kds-minted-${rid}`, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys },
     { expected: { activeVersionId: active }, mirror: makeRtdbMirror(rtdb) });
   return { minted, oldKey };
 }

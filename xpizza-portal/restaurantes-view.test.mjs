@@ -1,6 +1,6 @@
 // «Restaurantes» (G6-a; mockup QQRBFoS9 v5) — the PAGE over the shipped index.html with the REAL app.js, ventas.js, shell.js and
-// restaurantes.js. ⚠ [PROVISIONAL]: the server is restaurantes-contract-fake.mjs (5f's admin cores are not built yet). Every cell here is
-// RE-PINNED to 5f's REAL handlers (S1 / S4 / S5) before any slot, final 31b proof or Codex (advisor 12-02). The invite mailer is a stub
+// restaurantes.js. [… REAL] cells run on 5f's real endpoints (S1–S4 and, since 00072dea1, S5a activation). ⚠ [PROVISIONAL]
+// cells run on restaurantes-contract-fake.mjs. «Eliminar borrador» runs on 5f's real S5b endpoint (2093a2fa0) since 12-18. The invite mailer is a stub
 // (invite-mail.js calls Firebase); it records what the page asked it to send.
 // Run: node --test xpizza-portal/restaurantes-view.test.mjs
 import { test } from 'node:test';
@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { DIR, installFetch, okJson, settle } from './ventas-harness.mjs';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
-import { realWorld } from './restaurantes-s1-world.mjs';
+import { realWorld, activationWorld } from './restaurantes-s1-world.mjs';
+import { hoursSummary, dateText } from './restaurantes-logic.js';
 
 const { JSDOM } = createRequire(join(DIR, '..', 'xpizza-functions', 'package.json'))('jsdom');
 const HTML = readFileSync(join(DIR, 'index.html'), 'utf8');
@@ -62,11 +63,12 @@ async function loadAll({ live = true } = {}) {
   } finally { for (const x of files) { try { unlinkSync(x); } catch (_) { /* best effort */ } } }
 }
 let lastPage = null;
-async function page({ srv = server(), e1 = E1, live = true, uid = 'uAdmin' } = {}) {
+async function page({ srv = server(), e1 = E1, live = true, uid = 'uAdmin', storage = null } = {}) {   // storage: the tab's sessionStorage carried over (a reload)
   if (lastPage) { try { lastPage.d.dispatchEvent(new lastPage.w.CustomEvent('portal:auth', { detail: { uid: null } })); } catch (_) { /* gone */ } lastPage = null; }
   globalThis.__mail = []; globalThis.__mailFail = false;
   const dom = new JSDOM(HTML, { url: 'https://portal.sherpa.test/', pretendToBeVisual: true });
   const w = dom.window; w.scrollTo = () => {};
+  if (storage) for (const [k, v] of Object.entries(storage)) w.sessionStorage.setItem(k, v);
   for (const k of ['window', 'document', 'CustomEvent', 'Event', 'HTMLElement', 'Node', 'MutationObserver', 'sessionStorage', 'localStorage']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
   globalThis.__branchesDirect = true;
   const calls = installFetch(async (fn, params) => {
@@ -151,135 +153,120 @@ test('[PROVISIONAL] frame 2: the empty state — the card\'s button is the scree
   assert.ok(P.host().querySelector('.rs-empty button'));
 });
 
-test('[PROVISIONAL] frames 3–7: the four steps, ONE write; the invite link is sent with the create\'s invite id and reported; the email never reaches the page', async () => {
-  const P = await page();
-  await P.signIn(); await P.open();
-  await fillCreate(P);
-  assert.ok(P.text().includes('Vas a crear Pizzería Nueva'));
-  assert.equal(P.n('adminCreateBrand').length, 0, '«Continuar» writes nothing');
-  P.btns('Crear restaurante').at(-1).click(); await settle(60);
-  assert.equal(P.n('adminCreateBrand').length, 1);
-  const body = P.n('adminCreateBrand')[0].body;
-  assert.deepEqual(Object.keys(body).sort(), ['first_branch', 'name', 'op_id', 'owner']);
-  assert.equal(body.first_branch.phone, '+50495000100');
-  assert.deepEqual(globalThis.__mail, [{ email: OWNER_EMAIL, inviteId: 'inv_1' }]);
-  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body), [{ brand_id: 'pizzeria_nueva', invite_rev: 1, ok: true }], 'the send is reported with the create\'s invite_rev');
-  assert.ok(P.text().includes('Restaurante creado'));
-  assert.ok(P.host().querySelector('h1 .rs-chip').textContent === 'Borrador');
-  assert.equal(P.host().textContent.includes(OWNER_EMAIL), false, 'the page shows email_masked only');
-  for (let i = 0; i < P.w.sessionStorage.length; i++) assert.equal(P.w.sessionStorage.getItem(P.w.sessionStorage.key(i)).includes(OWNER_EMAIL), false, 'never in the session cache');
-});
+// ── activation on S5a's REAL endpoints (5f 00072dea1), every fact from its real writer (restaurantes-s1-world activationWorld) ──────
+async function openBrand(P, name) { [...P.host().querySelectorAll('.rs-q')].find((q) => q.textContent.includes(name)).click(); await settle(80); }
+const backIn = async (P, name) => { P.host().querySelector('.rs-back').click(); await settle(40); await openBrand(P, name); };
+const tickOf = (P, name) => P.host().querySelector(`.rs-cb[aria-label="${name}"]`);
+const bodies = (P, fn) => P.n(fn).map((c) => c.body);
 
-test('[PROVISIONAL] frame 6 crop D: a lost create answer re-sends the SAME op_id; one brand exists; «Listo: … ya estaba creado»', async () => {
-  const srv = server(); srv.fault.adminCreateBrand = ['afterDrop'];
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  await fillCreate(P);
-  P.btns('Crear restaurante').at(-1).click(); await settle(80);
-  const ops = P.n('adminCreateBrand').map((c) => c.body.op_id);
-  assert.equal(ops.length, 2);
-  assert.equal(new Set(ops).size, 1, 'the retry reuses the op_id');
-  assert.equal(srv.f.state.brands.size, 1, 'never a second restaurant');
-  assert.ok(P.text().includes('Listo: Pizzería Nueva ya estaba creado'));
-});
-
-test('[PROVISIONAL] frame 6 crop D, offline: «Seguimos sin conexión» → «Reintentar» re-sends the SAME op_id (never a second restaurant)', async () => {
-  const srv = server(); srv.fault.adminCreateBrand = ['afterDrop', 'drop', 'drop'];
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  await fillCreate(P);
-  P.btns('Crear restaurante').at(-1).click(); await settle(80);
-  assert.ok(P.text().includes('Seguimos sin conexión'));
-  P.btn('Reintentar').click(); await settle(80);
-  const ops = P.n('adminCreateBrand').map((c) => c.body.op_id);
-  assert.ok(ops.length >= 4);
-  assert.equal(new Set(ops).size, 1, 'Reintentar reuses the builder\'s op_id');
-  assert.equal(srv.f.state.brands.size, 1);
-  assert.ok(P.text().includes('Listo: Pizzería Nueva ya estaba creado'));
-});
-
-test('[PROVISIONAL] audit_voided: the SAME request again, no new op_id', async () => {
-  const srv = server(); srv.fault.adminCreateBrand = ['void'];
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  await fillCreate(P);
-  P.btns('Crear restaurante').at(-1).click(); await settle(80);
-  assert.equal(new Set(P.n('adminCreateBrand').map((c) => c.body.op_id)).size, 1);
-  assert.equal(srv.f.state.brands.size, 1);
-});
-
-test('[PROVISIONAL] frame 6 crop A: name_taken sends the flow back to «Marca» with the drawn sentence; nothing is created', async () => {
-  const P = await page({ srv: server(seedThree) });
-  await P.signIn(); await P.open();
-  await fillCreate(P, { name: 'Casa Mía' });
-  P.btns('Crear restaurante').at(-1).click(); await settle(40);
-  assert.ok(P.text().includes('Ya existe un restaurante con ese nombre en la plataforma. Elegí otro.'));
-  assert.ok(P.host().querySelector('#rs-name'), 'back on step 1');
-  assert.equal(P.srv.f.state.brands.size, 3);
-  assert.equal(globalThis.__mail.length, 0, 'no invite for a refused create');
-});
-
-test('[PROVISIONAL] frame 6 crop C: the link could not be sent ⇒ the brand exists, the invite reads «failed», «Reenviar invitación» is offered', async () => {
-  const P = await page();
-  await P.signIn(); await P.open();
-  await fillCreate(P);
-  globalThis.__mailFail = true;
-  P.btns('Crear restaurante').at(-1).click(); await settle(60);
-  assert.ok(P.text().includes('Restaurante creado, pero la invitación no salió'));
-  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body.ok), [false]);
-  assert.ok(P.host().querySelector('.rs-chip.rs-rose'), 'the owner row: «No se pudo enviar»');
-});
-
-test('[PROVISIONAL] frames 9 → 12: per-branch checklist; «Activar» stays off while anything fails; not_ready marks the item that turned', async () => {
-  const srv = server(seedThree);
-  srv.f.seed.unmet('pdv', 'pdv_c', { identity: 'identity_hours', team: 'no_owner_or_manager' });
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  P.host().querySelector('.rs-q').click(); await settle(60);
-  assert.ok(P.text().includes('Faltan 2 puntos'));
+test('[S5a REAL] frames 9 → 12: the seven real items; «Activar» stays off while one fails; not_ready (no generation) draws the list it carries and marks the item that turned; then it activates', async () => {
+  const w = await activationWorld(); const c = await w.a.create('Pizzería Del Valle'); await w.a.materialize(c.rid, c.draftToken);
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const bad = () => [...P.host().querySelectorAll('.rs-ci:not(.rs-ok) .rs-l')].map((e) => e.firstChild.textContent);
+  assert.deepEqual(bad(), ['Menú publicado y certificado', 'Integridad del menú', 'Configuración de plataforma al día', 'Equipo: dueño o gerente', 'Handheld emparejado']);
+  assert.ok(P.text().includes('Faltan 5 puntos en Centro. Cuando estén, volvé acá'));
   assert.equal(P.btn('Activar restaurante').disabled, true);
-  assert.ok(!P.text().includes('Primera sucursal'), 'no founding branch is inferred (codex #635-5)');
-  assert.equal(P.host().querySelector('.rs .rs-tick .rs-cb').getAttribute('aria-pressed'), 'true', 'the ONE openable branch is pre-ticked');
-  srv.f.seed.unmet('pdv', 'pdv_c', {});
-  P.host().querySelector('.rs-back').click(); await settle(30); P.host().querySelector('.rs-q').click(); await settle(60);
-  assert.equal(P.btn('Activar restaurante').disabled, false, 'every item passes');
+  assert.equal(tickOf(P, 'Centro').getAttribute('aria-pressed'), 'true', 'the first branch is always included');
+  await w.a.acceptOwner(c.inviteId); await w.a.publishMenu(c.brandId, c.rid); await w.a.certify(c.brandId); await w.a.config(c.rid); const dev = await w.a.handheld(c.rid); await w.a.observe(c.brandId);
+  await backIn(P, 'Pizzería Del Valle');
+  assert.deepEqual(bad(), []); assert.equal(P.btn('Activar restaurante').disabled, false, 'every item passes');
   P.btn('Activar restaurante').click(); await settle(5);
   assert.ok(P.text().includes('Vas a activar Pizzería Del Valle:'));
-  srv.f.seed.unmet('pdv', 'pdv_c', { handheld: 'no_handheld_online' });   // between the review and the write
-  P.btn('Activar').click(); await settle(60);
+  await w.a.revokeHandheld(c.rid, dev);   // between the review and the write
+  const reads = [P.n('adminGetBrand').length, P.n('adminGetReadiness').length];
+  P.btn('Activar').click(); await settle(80);
   assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
-  assert.ok(P.host().querySelector('.rs-ci.rs-bad.rs-chg'), 'the turned item is marked');
+  assert.deepEqual([bad(), P.host().querySelectorAll('.rs-ci.rs-chg').length], [['Handheld emparejado'], 1], 'the turned item, marked');
+  assert.deepEqual([P.n('adminGetBrand').length, P.n('adminGetReadiness').length], reads, 'the refusal\'s own list is drawn: nothing is read again');
   assert.equal(P.btn('Activar restaurante').disabled, true);
-  assert.equal(srv.f.seed.brandOf('pdv').activation, 'off', 'nothing written');
+  assert.equal(w.state(c.brandId), 'off', 'nothing written');
+  await w.a.handheld(c.rid); await backIn(P, 'Pizzería Del Valle');
+  P.btn('Activar restaurante').click(); await settle(5); P.btn('Activar').click(); await settle(80);
+  assert.deepEqual([w.state(c.brandId), w.active(c.rid)], ['on', true]);
+  assert.ok(P.text().includes('Activo: recibe pedidos en Centro.') && /Activado por Sherpa/.test(P.text()), P.text().slice(0, 400));
+  for (const b of bodies(P, 'adminActivateBrand')) assert.deepEqual(Object.keys(b).sort(), ['brand_id', 'expected_generation', 'open']);
 });
 
-test('[PROVISIONAL] resend: the response\'s email is used ONCE for the link — never rendered, never stored; the toast shows the masked address', async () => {
-  const P = await page({ srv: server(seedThree) });
-  await P.signIn(); await P.open();
-  P.host().querySelector('.rs-q').click(); await settle(60);
-  P.btn('Reenviar invitación').click(); await settle(60);
-  assert.deepEqual(P.n('adminResendOwnerInvite').map((c) => c.body), [{ brand_id: 'pdv', invite_rev: 1 }]);
-  assert.deepEqual(globalThis.__mail.map((m) => m.email), [OWNER_EMAIL]);
-  assert.ok(P.text().includes('Invitación reenviada a d•••@ejemplo.test'));
-  assert.equal(P.host().textContent.includes(OWNER_EMAIL), false);
-  assert.equal(JSON.stringify(P.state()).includes(OWNER_EMAIL), false, 'not kept in the view state either');
+test('[S5a REAL] «Desactivar» sends the brand and its generation, nothing else; the brand goes off and its branches keep their state', async () => {
+  const w = await activationWorld(); const c = await w.a.readyBrand('Pizzería Del Valle'); await w.on(c.brandId, [c.rid]);
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const centro = () => { const r = [...P.host().querySelectorAll('.rs-row')].find((x) => x.querySelector('b').textContent === 'Centro'); return [r.querySelector('s').textContent, r.querySelector('.rs-chip').textContent]; };
+  assert.deepEqual(centro(), ['Abierta · recibe pedidos', 'Activo'], 'on: the open branch says so');
+  const gen = w.a.gen(c.brandId);
+  P.btn('Desactivar').click(); await settle(5); P.btn('Desactivar').click(); await settle(80);
+  assert.deepEqual(bodies(P, 'adminDeactivateBrand'), [{ brand_id: c.brandId, expected_generation: gen }]);
+  assert.deepEqual([w.state(c.brandId), w.active(c.rid)], ['off', true]);
+  assert.ok(P.text().includes('Desactivado: no recibe pedidos en ninguna sucursal.') && /Desactivado por Sherpa/.test(P.text()), P.text().slice(0, 400));
+  assert.deepEqual(centro(), ['No recibe pedidos', 'Desactivado'], 'an open branch of a brand that is off never reads «recibe pedidos»');
 });
 
-test('[PROVISIONAL] frame 13: «Eliminar borrador» only on a never-activated Borrador; one op_id across a lost answer; back to the list with the toast', async () => {
-  const srv = server(seedThree); srv.fault.adminDeleteDraftBrand = ['afterDrop'];
-  const P = await page({ srv });
-  await P.signIn(); await P.open();
-  [...P.host().querySelectorAll('.rs-q')][1].click(); await settle(60);
-  assert.equal(P.btn('Eliminar borrador'), undefined, 'an active brand never shows it');
-  P.host().querySelector('.rs-back').click(); await settle(30);
-  [...P.host().querySelectorAll('.rs-q')][2].click(); await settle(60);
-  P.btn('Eliminar borrador').click(); await settle(5);
-  assert.ok(P.text().includes('Vas a eliminar Brasas del Valle:'));
-  P.btn('Eliminar').click(); await settle(80);
-  const ops = P.n('adminDeleteDraftBrand').map((c) => c.body.op_id);
-  assert.equal(new Set(ops).size, 1);
-  assert.ok(P.text().includes('Borrador eliminado'));
-  assert.equal(srv.f.state.brands.has('bv'), false);
+const NORTE = 'Norte tiene pedidos activos o programados. Resolvelos desde Central antes de activar.';
+const reasons = (P) => [...P.host().querySelectorAll('.rs-ck s')].map((e) => e.textContent);
+test('[S5a REAL] G6-e E2: an unfinished order on the branch that would close is the ONLY blocker — its reason shows in the preview and in not_ready, and «Activar» is off', async () => {
+  const w = await activationWorld(); const { b, A, B } = await w.twoOff('Pizzería Del Valle'); await w.order('o1', B, 'scheduled');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  const help = () => P.host().querySelector('.rs-afoot .rs-help').textContent;
+  assert.deepEqual([P.n('adminGetReadiness').length, help(), P.btn('Activar restaurante').disabled], [0, '', true], 'nothing chosen: nothing is being checked, and the card does not say it is');
+  tickOf(P, 'Centro').click(); await settle(60);
+  assert.deepEqual(reasons(P), [NORTE], 'the preview names the branch and why');
+  assert.equal(help(), 'Falta 1 punto en Norte. Cuando esté, volvé acá: la lista se revisa de nuevo.');
+  assert.equal(P.btn('Activar restaurante').disabled, true, 'never offered as ready');
+  assert.ok(P.text().includes('Norte queda cerrada.') && !P.text().includes('Todo listo en Centro'), P.text());
+  await w.order('o1', B, 'delivered'); await backIn(P, 'Pizzería Del Valle'); tickOf(P, 'Centro').click(); await settle(60);
+  assert.deepEqual(reasons(P), [], 'a closing branch with nothing pending adds no row'); assert.equal(P.btn('Activar restaurante').disabled, false);
+  P.btn('Activar restaurante').click(); await settle(5);
+  await w.order('o2', B, 'pending');   // between the review and the write
+  P.btn('Activar').click(); await settle(80);
+  assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
+  assert.deepEqual([reasons(P), P.host().querySelectorAll('.rs-ci.rs-chg').length, P.btn('Activar restaurante').disabled], [[NORTE], 1, true]);
+  assert.deepEqual([w.state(b), w.active(A), w.active(B)], ['off', true, true], 'nothing written');
+});
+
+test('[S5a REAL] not_ready that carries ONLY the closing branch (an order landed after the server\'s plan): the page reads the brand and the list again, once each, and shows the reason', async () => {
+  const w = await activationWorld(); const { b, B } = await w.twoOff('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  tickOf(P, 'Centro').click(); await settle(60); P.btn('Activar restaurante').click(); await settle(5);
+  const reads = [P.n('adminGetBrand').length, P.n('adminGetReadiness').length];
+  const restore = w.orderAfterPlan(b, B); P.btn('Activar').click(); await settle(100);
+  assert.equal(restore(), true, 'premise: the order landed after the plan');
+  assert.deepEqual([P.n('adminGetBrand').length, P.n('adminGetReadiness').length], reads.map((n) => n + 1), 'one re-read of each');
+  assert.ok(P.text().includes('No se activó: algo cambió desde que revisaste'));
+  assert.deepEqual([reasons(P), P.host().querySelectorAll('.rs-ci.rs-chg').length, P.btn('Activar restaurante').disabled], [[NORTE], 1, true]);
+  assert.equal(w.state(b), 'off');
+});
+
+test('[S5a REAL] another admin activated it meanwhile: the preview\'s brand_already_on re-reads the page, which shows it active', async () => {
+  const w = await activationWorld(); const { b, A } = await w.twoOff('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  await w.on(b, [A]); tickOf(P, 'Centro').click(); await settle(80);
+  assert.ok(P.text().includes('Activo: recibe pedidos en Centro.'), P.text().slice(0, 400));
+});
+
+test('[S5a REAL] as deployed today (no address router yet): a complete brand still shows «Ruteo de pedidos por dirección» as the one thing missing', async () => {
+  const w = await activationWorld({ routing: false }); await w.a.readyBrand('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  assert.deepEqual([reasons(P), P.btn('Activar restaurante').disabled], [['El ruteo por dirección todavía no está listo.'], true]);
+});
+
+test('[S5a REAL] last_change: the detail\'s line comes from what the admin endpoints recorded — none before any, then «Creado» (an invite-sent mark moves nothing), «Renombrado», and «Cambiado»', async () => {
+  const w = realWorld(); await w.brand('cli', 'Hecha por CLI', 'Centro'); const srv = server(null, { real: w });
+  const lineOf = async (brandId) => {
+    const real = (await w.call('adminGetBrand', { brand_id: brandId })).body; const P = await page({ srv }); await P.signIn(); await P.open();
+    [...P.host().querySelectorAll('.rs-q')].find((q) => q.textContent.includes(real.brand.name)).click(); await settle(60);
+    return [real.last_change ? real.last_change.kind : null, [...P.host().querySelectorAll('.rs-aud')].map((e) => e.textContent.replace(/\u00A0/g, ' '))];
+  };
+  const when = `por Sherpa · ${dateText(w.now()).replace(/\u00A0/g, ' ')}`;
+  assert.deepEqual(await lineOf('cli'), [null, []], 'no admin change on record ⇒ no line');
+  const c = await w.call('adminCreateBrand', { op_id: 'op_lc_create', name: 'Pizzería Nueva', first_branch: w.firstBranch('Centro'), owner: { name: 'Ana Reyes', email: OWNER_EMAIL } });
+  assert.equal(c.status, 200, JSON.stringify(c.body)); const id = c.body.brand_id;
+  assert.deepEqual(await lineOf(id), ['adminCreateBrand', [`Creado ${when}`]]);
+  const m = await w.call('adminMarkOwnerInviteSent', { brand_id: id, invite_rev: c.body.invite.invite_rev, ok: true }); assert.equal(m.status, 200);
+  assert.deepEqual(await lineOf(id), ['adminCreateBrand', [`Creado ${when}`]], 'a sent mark is not a change');
+  const gen = (await w.call('adminGetBrand', { brand_id: id })).body.brand.generation;
+  const r = await w.call('adminRename', { op_id: 'op_lc_rename', kind: 'brand', id, name: 'Pizzería Nueva SPS', expected: gen }); assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(await lineOf(id), ['adminRename', [`Renombrado ${when}`]]);
+  const loc = await w.call('adminMaterialize', { rid: c.body.rid, draft_token: (await w.call('adminGetBrand', { brand_id: id })).body.branches[0].draft_token, location: w.LOC }); assert.equal(loc.status, 200, JSON.stringify(loc.body));
+  assert.deepEqual(await lineOf(id), ['adminMaterialize', [`Cambiado ${when}`]], 'a change without its own verb');
 });
 
 test('[PROVISIONAL] a 403 from the server ⇒ «No tenés acceso», no data, the cache cleared', async () => {
@@ -491,12 +478,12 @@ test('defect (advisor 12-04 ruling 2): the «Identificador» lock icon is sized 
   const rule = (css.match(/\.rs \.rs-inp\.rs-ro svg\{([^}]*)\}/) || [])[1] || '';
   for (const d of ['width:14px', 'height:14px', 'stroke:var(--mute)', 'fill:none', 'flex:none']) assert.ok(rule.includes(d), `.rs .rs-inp.rs-ro svg sets ${d}`);
 });
-test('16b (advisor 12-04 ruling 3): at 390 px the owner name never wraps beside its chip — the name keeps its line, the chip and the action drop below', async () => {
+test('16b (advisor 12-04 ruling 3): at 390 px the owner name never wraps beside its chip — a name too long for both keeps its line and the chip drops below (frame 1 of «Corregir correo», 12-17)', async () => {
   const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
   const blocks = []; const re = /@media\(max-width:920px\)\{/g; let m;
   while ((m = re.exec(css))) { let dd = 1, j = re.lastIndex; for (; j < css.length && dd; j++) { if (css[j] === '{') dd++; else if (css[j] === '}') dd--; } blocks.push(css.slice(m.index, j)); }
   const ph = blocks.join('\n');
-  assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t\{[^}]*flex-basis:100%/, 'phone: the owner line takes the full row');
+  assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t\{flex:1 1 auto\}/, 'phone: the owner line is as wide as its text, so the chip sits beside it only when both fit');
   assert.match(ph, /\.rs \.rs-row\.rs-own \.rs-t b\{[^}]*white-space:nowrap/, 'phone: the name never breaks');
   const P = await page({ srv: server(seedThree) }); await P.signIn(); await P.open();
   [...P.host().querySelectorAll('.rs-q')][0].click(); await settle(60);
@@ -709,14 +696,20 @@ function contrastSweep(P, where, theme) {
   }
   return bad;
 }
-test('#635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
+test('[S4 + S5a REAL] #635-8: the rendered contrast sweep — every G6 text on the ground it sits on passes AA, light and dark (the audit line in the mint banner was 4.42)', async () => {
   const P = await page(); await P.signIn(); await P.open();
   const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
   const bad = [];
   bad.push(...contrastSweep(P, 'list', 'light'), ...contrastSweep(P, 'list', 'dark'));
-  await fillCreate(P); P.btn('Crear restaurante').click(); await settle(60);
-  assert.ok(P.text().includes('Restaurante creado'), 'premise: the mint creation banner');
-  bad.push(...contrastSweep(P, 'created', 'light'), ...contrastSweep(P, 'created', 'dark'));
+  // the create and the detail's last_change are the REAL cores' (5f S4 + S5a)
+  const w = realWorld(); await w.seed(); const srv = server(null, { real: w });
+  const C = await page({ srv }); await C.signIn(); await C.open(); await settle(30);
+  const cs = C.d.createElement('style'); cs.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); C.d.head.append(cs);
+  await fillCreate(C); C.btns('Crear restaurante').at(-1).click();
+  const aud = () => [...C.host().querySelectorAll('.rs-aud')].find((e) => e.textContent.includes('Creado por Sherpa') && e.parentElement.textContent.includes('Restaurante creado'));
+  for (let i = 0; i < 500 && !aud(); i++) await settle(1);   // waits on the banner itself, bounded
+  assert.ok(aud(), `premise: the mint creation banner with its audit line: ${C.text().slice(0, 200)}`);
+  bad.push(...contrastSweep(C, 'created', 'light'), ...contrastSweep(C, 'created', 'dark'));
   assert.deepEqual(bad, []);
 });
 
@@ -1127,6 +1120,453 @@ test('16b: at 390 px the branch segment fills the width and a config row stacks 
   assert.match(css, /\.rs \.rs-crow\{grid-template-columns:minmax\(0,1fr\) auto;grid-template-areas:"t go" "v v"/);
 });
 
+// ── S4 RE-PIN (advisor 12-15): create, the invite-sent report and the resend, on 5f's REAL cores (cc6926cbe) ─────────────────────
+async function s4(setup) {
+  const w = realWorld(); await w.seed(); if (setup) await setup(w);
+  const srv = server(null, { real: w }); const P = await page({ srv });
+  await P.signIn(); await P.open(); await settle(30);
+  return { w, srv, P };
+}
+const sendCreate = async (P) => { P.btns('Crear restaurante').at(-1).click(); await settle(140); };
+const ops = (P) => P.n('adminCreateBrand').map((c) => c.body.op_id);
+const brandsIn = (w) => Object.keys(w.db.get('brands') || {}).sort();
+const HELD = ['No se pudo completar.', 'Tus datos siguen acá. Volvé a intentar en un momento; no se va a crear dos veces.'];
+test('[S4 REAL] frames 3–7: the four steps, ONE write the real core accepts; the link goes out with its invite id and is reported; no email on the page', async () => {
+  const { w, P } = await s4();
+  await fillCreate(P); assert.equal(P.btns('Editar').length, 3);
+  assert.ok(P.text().includes('Vas a crear Pizzería Nueva'));
+  assert.ok(P.text().includes(`20${NB}min`) && P.text().includes('Centro'), 'the review reads the body it will send');
+  assert.equal(P.n('adminCreateBrand').length, 0, '«Continuar» writes nothing');
+  await sendCreate(P);
+  assert.ok(P.text().includes('Restaurante creado'), `the create landed: ${P.text().slice(0, 300)}`);
+  const body = P.n('adminCreateBrand')[0].body;
+  assert.deepEqual([P.n('adminCreateBrand').length, Object.keys(body).sort(), Object.keys(body.first_branch).sort()], [1, ['first_branch', 'name', 'op_id', 'owner'], ['hours', 'location_name', 'phone', 'prep_default_min']]);
+  assert.deepEqual([brandsIn(w), w.db.get('brands/pizzeria_nueva/activation/state')], [['pizzeria_nueva'], 'off'], 'born OFF');
+  assert.deepEqual(globalThis.__mail, [{ email: OWNER_EMAIL, inviteId: w.db.get('brand_members/pizzeria_nueva/owner_invite/current') }]);
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body), [{ brand_id: 'pizzeria_nueva', invite_rev: 1, ok: true }]);
+  assert.equal(w.db.get('brand_members/pizzeria_nueva/owner_invite/sent/ok'), true, 'the server recorded the send');
+  assert.equal(P.host().querySelector('h1 .rs-chip').textContent, 'Borrador');
+  assert.ok(P.text().includes('Invitación enviada') && P.text().includes('Enviada el '), 'the owner row reads the real invite state');
+  assert.equal(P.host().textContent.includes(OWNER_EMAIL), false, 'the page shows email_masked only');
+  for (let i = 0; i < P.w.sessionStorage.length; i++) assert.equal(P.w.sessionStorage.getItem(P.w.sessionStorage.key(i)).includes(OWNER_EMAIL), false, 'never in the session cache');
+});
+test('[S4 REAL] frame 6 crop D: a lost answer re-sends the SAME op_id; the real replay answers the same brand; «Listo: … ya estaba creado»', async () => {
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop'];
+  await fillCreate(P); await sendCreate(P);
+  assert.deepEqual([ops(P).length, new Set(ops(P)).size], [2, 1], 'the retry reuses the op_id');
+  assert.deepEqual(brandsIn(w), ['pizzeria_nueva'], 'never a second restaurant');
+  assert.ok(P.text().includes('Listo: Pizzería Nueva ya estaba creado'));
+  assert.equal(globalThis.__mail.length, 1, 'one invitation');
+});
+test('[S4 REAL] frame 6 crop D, offline: the review is locked while the outcome is unknown; «Reintentar» re-sends the SAME request', async () => {
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', 'drop', 'drop'];
+  await fillCreate(P); await sendCreate(P);
+  assert.ok(P.text().includes('Seguimos sin conexión'));
+  assert.equal(P.btns('Editar').length, 0, 'an edited request can never go out under a live op_id');
+  P.btn('Reintentar').click(); await settle(140);
+  assert.deepEqual([ops(P).length, new Set(P.n('adminCreateBrand').map((c) => JSON.stringify(c.body))).size], [4, 1], 'the same request, byte for byte');
+  assert.deepEqual(brandsIn(w), ['pizzeria_nueva']);
+  assert.ok(P.text().includes('Listo: Pizzería Nueva ya estaba creado'));
+});
+test('[S4 REAL] the server is down mid-create (the catalog step): the same op resumes — once by itself; after three, the held box (never «sin conexión»)', async () => {
+  const one = await s4((w) => w.failCatalog(1));
+  await fillCreate(one.P); await sendCreate(one.P);
+  assert.deepEqual([ops(one.P).length, new Set(ops(one.P)).size, brandsIn(one.w)], [2, 1, ['pizzeria_nueva']]);
+  assert.ok(one.P.text().includes('Restaurante creado') && !one.P.text().includes('ya estaba creado'), 'nothing was lost: an ordinary create');
+  const { w, P } = await s4((x) => x.failCatalog(3));
+  await fillCreate(P); await sendCreate(P);
+  for (const t of HELD) assert.ok(P.text().includes(t), t);
+  assert.equal(P.text().includes('sin conexión'), false);
+  assert.equal(P.btns('Editar').length, 0);
+  P.btn('Reintentar').click(); await settle(140);
+  assert.deepEqual([ops(P).length, new Set(ops(P)).size, brandsIn(w)], [4, 1, ['pizzeria_nueva']]);
+  assert.ok(P.text().includes('Restaurante creado'));
+});
+test('[S4 REAL] audit_voided: the SAME request again; three in a row end in the held box, never a raw code', async () => {
+  const VOID = { status: 503, body: { error: 'audit_voided', retryable: true } };   // owner-writes.js VOIDED()
+  const one = await s4(); one.srv.fault.adminCreateBrand = [VOID];
+  await fillCreate(one.P); await sendCreate(one.P);
+  assert.deepEqual([ops(one.P).length, new Set(ops(one.P)).size, brandsIn(one.w)], [2, 1, ['pizzeria_nueva']]);
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = [VOID, VOID, VOID];
+  await fillCreate(P); await sendCreate(P);
+  for (const t of HELD) assert.ok(P.text().includes(t), t);
+  assert.equal(/audit_voided|sin conexión/.test(P.text()), false);
+  P.btn('Reintentar').click(); await settle(140);
+  assert.deepEqual([new Set(ops(P)).size, brandsIn(w)], [1, ['pizzeria_nueva']]);
+});
+test('[S4 REAL] frame 6 crop A: name_taken goes back to «Marca» with the drawn sentence; nothing is created, no invite', async () => {
+  const { w, P } = await s4((x) => x.brand('cm', 'Casa Mía'));
+  await fillCreate(P, { name: 'Casa Mía' }); await sendCreate(P);
+  assert.ok(P.text().includes('Ya existe un restaurante con ese nombre en la plataforma. Elegí otro.'));
+  assert.ok(P.host().querySelector('#rs-name'), 'back on step 1');
+  assert.deepEqual([brandsIn(w), globalThis.__mail.length], [['cm'], 0]);
+});
+test('[S4 REAL] the op_id is SPENT after name_taken from the brand step: the new name goes out under a NEW op_id and creates (never op_conflict)', async () => {
+  const { w, P } = await s4((x) => x.raceName('pizzeria_nueva', 'Pizzería Nueva'));
+  await fillCreate(P); await sendCreate(P);
+  assert.ok(P.text().includes('Ya existe un restaurante con ese nombre'));
+  assert.equal(w.db.get(`admin_ops/${ops(P)[0]}/kind`), 'create_brand', 'premise: the server kept the receipt');
+  P.setVal('#rs-name', 'Pizzería Luna'); for (let i = 0; i < 3; i++) { P.btn('Continuar').click(); await settle(5); }
+  await sendCreate(P);
+  assert.equal(new Set(ops(P)).size, 2, 'a new op_id');
+  assert.deepEqual(brandsIn(w), ['pizzeria_luna', 'rival']);
+  assert.ok(P.text().includes('Restaurante creado'));
+});
+test('[S4 REAL] allocation_lost: retried by itself under a NEW op_id; the next id is allocated and the admin sees an ordinary create', async () => {
+  const { w, P } = await s4((x) => x.raceId('pizzeria_nueva'));
+  await fillCreate(P); await sendCreate(P);
+  assert.deepEqual([ops(P).length, new Set(ops(P)).size], [2, 2], 'one refused op, one new op');
+  assert.deepEqual(brandsIn(w), ['pizzeria_nueva_2']);
+  assert.ok(P.text().includes('Restaurante creado') && !P.text().includes('ya estaba creado'));
+});
+test('[S4 REAL] op_conflict: its own words and one way out — the list; the next builder has a new op_id', async () => {
+  const { w, P } = await s4();
+  await fillCreate(P);
+  const op = P.state().create.draft.opId;
+  const other = await w.call('adminCreateBrand', { op_id: op, name: 'Otra Marca', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((k) => [k, { open: false }]).map(([k, v], i) => [k, i ? v : { open: true, start: '11:00', end: '22:00' }])), prep_default_min: 20 }, owner: { name: 'Ana', email: 'otra@ejemplo.test' } });
+  assert.equal(other.status, 200, JSON.stringify(other.body));
+  await sendCreate(P);
+  assert.ok(P.text().includes('Esta solicitud ya se había enviado con otros datos.') && P.text().includes('Puede que el restaurante ya se haya creado. Buscalo en la lista antes de crear otro.'));
+  assert.deepEqual([P.text().includes('op_conflict'), P.btns('Reintentar').length, P.btns('Crear restaurante').length], [false, 0, 0], 'no loop on the same conflict');
+  P.btn('Volver a la lista').click(); await settle(60);
+  assert.ok(P.text().includes('Otra Marca'), 'the list shows what exists');
+  P.btn('Crear restaurante').click(); await settle(5);
+  assert.notEqual(P.state().create.draft.opId, op);
+});
+test('[S4 REAL] the roster switch off (writes_disabled): the held box, nothing written, never a raw code', async () => {
+  const { w, P } = await s4((x) => x.switchOff());
+  await fillCreate(P); await sendCreate(P);
+  for (const t of HELD) assert.ok(P.text().includes(t), t);
+  assert.equal(P.text().includes('writes_disabled'), false);
+  assert.deepEqual(brandsIn(w), []);
+});
+test('[S4 REAL] frame 6 crop C: the link could not be sent ⇒ the brand exists, the real status reads «No se pudo enviar», and the resend fixes it', async () => {
+  const { w, P } = await s4();
+  await fillCreate(P); globalThis.__mailFail = true; await sendCreate(P);
+  assert.ok(P.text().includes('Restaurante creado, pero la invitación no salió'));
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body.ok), [false]);
+  assert.equal(P.host().querySelector('.rs-chip.rs-rose').textContent, 'No se pudo enviar');
+  const first = w.db.get('brand_members/pizzeria_nueva/owner_invite/current');
+  globalThis.__mailFail = false; P.btns('Reenviar invitación').at(-1).click(); await settle(140);
+  assert.deepEqual(P.n('adminResendOwnerInvite').map((c) => c.body), [{ brand_id: 'pizzeria_nueva', invite_rev: 2 }], 'at the revision the detail read');
+  assert.equal(globalThis.__mail.at(-1).email, OWNER_EMAIL);
+  assert.notEqual(globalThis.__mail.at(-1).inviteId, first, 'a new link');
+  assert.ok(P.text().includes('Invitación reenviada a d•••@ejemplo.test'));
+  assert.equal(P.host().textContent.includes(OWNER_EMAIL) || JSON.stringify(P.state()).includes(OWNER_EMAIL), false, 'the email is used once, never kept');
+});
+test('[S4 REAL] a create in flight holds the page; coming back resumes with the SAME op_id — never a stuck «Creando»', async () => {
+  const { w, srv, P } = await s4(); const G = gate(); srv.fault.adminCreateBrand = [() => G.wait()];
+  await fillCreate(P); P.btns('Crear restaurante').at(-1).click(); await settle(10);
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending()], [false, true]);
+  assert.deepEqual([P.btns('Editar').length, P.btn('Volver').disabled], [0, true], 'the request in flight is frozen');
+  await leaveView(P); G.open(); await settle(60);
+  await P.open(); await settle(160);
+  assert.deepEqual([new Set(ops(P)).size, brandsIn(w)], [1, ['pizzeria_nueva']]);
+  assert.equal(P.state().page, 'detail', 'landed on the restaurant');
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending()], [true, false]);
+});
+// Codex #917 P2: the create has no definitive answer in FOUR phases (sending / unknown / held / offline). In every one of them its
+// request and op_id survive every way out — otherwise the brand can exist with no owner invite and nothing left to finish it with
+const unloads = (P) => { const e = new P.w.Event('beforeunload', { cancelable: true }); P.w.dispatchEvent(e); return e.defaultPrevented; };
+const BOX = { sending: 'Vas a crear Pizzería Nueva', unknown: 'No sabemos si se creó. Revisando…', held: 'No se pudo completar.', offline: 'Seguimos sin conexión' };
+const UNRESOLVED = [
+  ['sending', (G) => ({ fault: [() => G.wait()] })],
+  ['unknown', (G) => ({ fault: ['drop', () => G.wait()] })],
+  ['held', () => ({ setup: (w) => w.failCatalog(3) })],
+  ['offline', () => ({ fault: ['afterDrop', 'drop', 'drop'] })],
+];
+for (const [phase, how] of UNRESOLVED) test(`[S4 REAL] #917 P2 ${phase}: an unresolved create keeps its request and op_id through every exit — «Restaurantes», another page and back, a brand switch, a reload`, async () => {
+  const G = gate(); const { setup, fault } = how(G);
+  const { w, srv, P } = await s4(setup); if (fault) srv.fault.adminCreateBrand = fault;
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, phase, 'premise: the phase');
+  const op = ops(P)[0]; const sent = ops(P).length; const waits = phase === 'held' || phase === 'offline';
+  if (waits) assert.deepEqual(brandsIn(w), ['pizzeria_nueva'], 'premise: the server has the brand');
+  if (phase === 'held') assert.equal(w.db.get('brand_members/pizzeria_nueva/owner_invite'), null, 'premise: without its owner invite');
+  const seen = []; P.w.Element.prototype.scrollIntoView = function () { seen.push(this); };   // jsdom has no layout: the box the page asks to show
+  const back = P.host().querySelector('.rs-back');
+  assert.equal(back.disabled, false, '«Restaurantes» looks and works as drawn: no dimmed state');
+  back.click(); await settle(20);
+  assert.deepEqual([P.state().page, P.state().create && P.state().create.draft.opId], ['create', op], '«Restaurantes» never drops it');
+  assert.deepEqual([seen.length, seen[0] === P.host().querySelector('.rs-cards').lastElementChild, !!seen[0] && seen[0].textContent.includes(BOX[phase])], [1, true, true], '«Restaurantes» takes the admin to the unfinished create');
+  assert.equal(ops(P).length, sent, 'and sends nothing');
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave()], [false, true, false], 'the reload guard holds');
+  assert.equal(P.mods.shell.select({ brand_id: 'otra', scope: 'all' }), false, 'a brand switch is refused');
+  assert.equal(unloads(P), true, 'closing or reloading the tab (the browser\'s back included) asks first');
+  if (waits) {
+    await leaveView(P);
+    assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [true, false, true], 'still held from another page');
+    await P.open(); await settle(60);
+    assert.deepEqual([P.state().create && P.state().create.phase, P.state().create && P.state().create.draft.opId, ops(P).length], [phase, op, sent], 'back on the same box; nothing is sent by itself');
+    P.btn('Reintentar').click();
+  } else G.open();
+  await settle(160);
+  assert.deepEqual([new Set(P.n('adminCreateBrand').map((c) => JSON.stringify(c.body))).size, ops(P)[0], brandsIn(w)], [1, op, ['pizzeria_nueva']], 'one request, one restaurant');
+  assert.equal(globalThis.__mail.length, 1); assert.equal(globalThis.__mail[0].inviteId, w.db.get('brand_members/pizzeria_nueva/owner_invite/current'), 'the owner has the invite');
+  assert.deepEqual([P.state().page, P.reg().canLeave(), P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], ['detail', true, false, true, false], 'a definitive answer releases everything');
+});
+// Codex #918 P2: boot.js's REAL sequence — portal:auth null (sign-out), then portal:auth uid + portal:signed-in. The shell hides the nav on
+// the first and waits for a reload on the second; the kept work blocks that reload, so it must be on screen again to be finished
+const signOut = async (P) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(10);
+  assert.deepEqual([P.reg().mounted, P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden')], [false, true, true], 'premise: the sign-out took the view and both entries'); };
+const onScreen = (P) => [P.reg().mounted, P.host().classList.contains('hidden'), P.reg().nav.classList.contains('hidden'), P.reg().mn.classList.contains('hidden'), P.d.getElementById('navadmlabel').classList.contains('hidden'),
+  P.d.getElementById('mnav').classList.contains('show'), ['navventas', 'mnventas'].map((id) => P.d.getElementById(id).classList.contains('hidden')).join()];   // the phone's bar; «Ventas» needs the owner proof of a fresh page
+const BACK = [true, false, false, false, false, true, 'true,true'];
+for (const [phase, how, from] of [['held', UNRESOLVED[2][1], 'the create'], ['held', UNRESOLVED[2][1], 'another page'], ['offline', UNRESOLVED[3][1], 'the create']]) test(`[S4 REAL] #918 P2 ${phase}, signed out from ${from}: the same admin signs in again ⇒ the unfinished create is on screen, same op_id, nothing sent — and «Reintentar» finishes it`, async () => {
+  const { setup, fault } = how(gate()); const { w, srv, P } = await s4(setup); if (fault) srv.fault.adminCreateBrand = fault;
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, phase, 'premise: the phase'); const op = ops(P)[0]; const sent = ops(P).length;
+  if (from === 'another page') await leaveView(P);
+  await signOut(P); await P.signIn();
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
+  assert.ok(P.text().includes(BOX[phase]) && P.btn('Reintentar'), 'on the unfinished create');
+  assert.deepEqual([P.state().create.draft.opId, ops(P).length, P.mods.shell.canLeave()], [op, sent, false], 'same op_id, nothing sent, the reload still waits');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([new Set(ops(P)).size, brandsIn(w), globalThis.__mail.length], [1, ['pizzeria_nueva'], 1], 'one request, one restaurant, one invite');
+  assert.equal(P.mods.shell.canLeave(), true, 'finished: the waiting reload is free');
+});
+test('#918 P2: a rename in flight at the sign-out is recovered by the same admin\'s sign-in — nothing is sent twice, the reload is freed', async () => {
+  const srv = server(seedThree); const G = gate(); const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P); await renameToReview(P, 'Pizzería Del Valle SPS');
+  srv.fault.adminRename = [() => G.wait()]; saveName(P); await settle(5);
+  assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminRename').length;
+  await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
+  assert.deepEqual([P.state().rename && P.state().rename.phase !== 'sending', P.n('adminRename').length, P.reg().pending()], [true, sent, false], 'the read settled it');
+});
+test('#918 P2: a settings save in flight at the sign-out is recovered by the same admin\'s sign-in — nothing is sent twice, the reload is freed', async () => {
+  const srv = server(seedCfg); const G = gate(); const P = await page({ srv });
+  await P.signIn(); await P.open(); await openConfigOf(P);
+  [...P.host().querySelectorAll('.rs .rs-crow')][1].click(); await settle(5);
+  byText(P, '.rs .step button', '+').click(); await settle(2); P.host().querySelector('#cfg-next').click(); await settle(5);
+  srv.fault.adminSetConfigSection = [() => G.wait()]; byText(P, '.rs .btn', 'Guardar').click(); await settle(5);
+  assert.equal(P.reg().pending(), true, 'premise: in flight'); const sent = P.n('adminSetConfigSection').length; assert.equal(sent, 1, 'premise: sent once');
+  await signOut(P); G.open(); await settle(30); await P.signIn(); await settle(60);
+  assert.deepEqual(onScreen(P), BACK, 'the view and its nav are back, on a phone too');
+  assert.deepEqual([P.state().config && P.state().config.phase !== 'sending', P.n('adminSetConfigSection').length, P.reg().pending()], [true, sent, false], 'the read settled it');
+  assert.ok(P.text().includes('19 min de base'), 'what landed is shown');
+});
+test('#918 P2: with nothing unfinished a later sign-in opens nothing by itself (the shell\'s own reload, as before)', async () => {
+  const P = await page({ srv: server(seedThree) }); await P.signIn(); await P.open();
+  await signOut(P); await P.signIn();
+  assert.deepEqual([P.reg().mounted, P.reg().nav.classList.contains('hidden')], [false, true]);
+});
+test('[S4 REAL] #917 P2: an unresolved create belongs to its admin — the same one finds it after signing in again; another account never sees it and is never held by it', async () => {
+  const { P } = await s4((w) => w.failCatalog(3));
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(P.state().create.phase, 'held', 'premise'); const op = ops(P)[0];
+  const auth = async (uid) => { P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid } })); await settle(10); };
+  await auth(null); await auth('uAdmin');
+  assert.deepEqual([P.state().create && P.state().create.draft.opId, P.reg().pending()], [op, true], 'the same admin');
+  await auth(null); await auth('uOther'); P.d.dispatchEvent(new P.w.CustomEvent('portal:signed-in')); await settle(40);
+  assert.equal(P.reg().mounted, false, 'nothing of the previous admin opens');
+  assert.equal(P.state().create, null); assert.equal(JSON.stringify(P.state()).includes(OWNER_EMAIL), false, 'no personal data crosses accounts');
+  assert.deepEqual([P.reg().pending(), P.mods.shell.canLeave(), unloads(P)], [false, true, false], 'the next account\'s reload is free');
+});
+test('[S4 REAL] a replay after the owner already accepted (no invite in the answer) never says the invitation failed', async () => {
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', async () => { await w.accept(w.db.get('brand_members/pizzeria_nueva/owner_invite/current'), 'ownerN1', OWNER_EMAIL); }];
+  await fillCreate(P); await sendCreate(P);
+  assert.equal(w.db.get('brand_members/pizzeria_nueva/owners') !== null, true, 'premise: accepted');
+  assert.ok(P.text().includes('Listo: Pizzería Nueva ya estaba creado') && !P.text().includes('la invitación no salió'));
+  assert.equal(globalThis.__mail.length, 0);
+});
+
+// ── «Corregir correo» (owner-approved mockup 12-17) on S5a's REAL adminResendOwnerInvite { brand_id, invite_rev, email } ─────────────
+const NEW_EMAIL = 'ana.reyes@nuevo.test', NEW_MASK = 'a•••@nuevo.test', PN = 'Pizzería Nueva';
+const OK_BOX = 'Correo corregido, pero la invitación no salió', LOST = 'No pudimos confirmar el cambio';
+async function invited({ sent = true } = {}) {   // a brand created by the real core, its invite reported as sent (or not); the detail open
+  const { w, srv, P } = await s4(async (x) => {
+    const c = await x.call('adminCreateBrand', { op_id: 'op_cc_create', name: PN, first_branch: x.firstBranch('Centro'), owner: { name: 'Ana Reyes', email: OWNER_EMAIL } }); assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.equal((await x.call('adminMarkOwnerInviteSent', { brand_id: 'pizzeria_nueva', invite_rev: 1, ok: sent })).status, 200);
+  });
+  await openBrand(P, PN); return { w, srv, P, inv: () => w.db.get('brand_members/pizzeria_nueva/owner_invite') };
+}
+const typeMail = async (P, v) => { P.setVal('#rs-cemail', v); await settle(2); };
+const toCorrect = async (P) => { P.btn('Corregir correo').click(); await settle(10); };
+const submitMail = async (P, v = NEW_EMAIL) => { if (v !== null) await typeMail(P, v); P.btn('Enviar invitación').click(); await settle(140); };
+const resends = (P) => P.n('adminResendOwnerInvite').map((c) => c.body);
+const pageKeeps = (P, mail) => [P.host().innerHTML, JSON.stringify(P.state()), JSON.stringify({ ...P.w.sessionStorage }), P.w.location.href].some((x) => x.toLowerCase().includes(mail));
+
+test('[S5a REAL] «Corregir correo» frame 1 → 2: beside «Reenviar invitación» until the owner accepts; it opens its own screen and asks nothing of the server', async () => {
+  for (const sent of [true, false]) {
+    const { w, P, inv } = await invited({ sent });
+    assert.deepEqual([...P.host().querySelectorAll('.rs-ownacts button')].map((b) => b.textContent), ['Reenviar invitación', 'Corregir correo'], `sent ${sent}`);
+    const before = P.calls.length; await toCorrect(P);
+    assert.equal(P.calls.length, before, 'opening reads and writes nothing');
+    assert.deepEqual([P.host().querySelector('h1').firstChild.textContent, P.host().querySelector('.rs-back').textContent, P.host().querySelector('.rs-lede').textContent], ['Corregir correo', PN, 'Cambiá el correo del dueño y le enviamos la invitación de nuevo.']);
+    assert.ok(P.text().includes('Ana Reyes') && P.text().includes('Invitación actual: d•••@ejemplo.test') && P.text().includes('Le enviamos una invitación nueva a este correo. La anterior deja de funcionar.'));
+    assert.deepEqual([P.host().querySelector('#rs-cemail').value, P.btn('Enviar invitación').disabled], ['', true], 'the address on record is masked: the field starts empty');
+    P.btn('Volver').click(); await settle(60); assert.equal(P.state().page, 'detail');
+    await w.accept(inv().current, 'ownerN1', OWNER_EMAIL); await backIn(P, PN);
+    assert.deepEqual([P.btn('Corregir correo'), P.btn('Reenviar invitación')], [undefined, undefined], 'accepted: neither');
+  }
+});
+
+test('[S5a REAL] «Corregir correo» frame 2 → 3: one request, the new link to the new address, the old link dead; back on the detail with the masked address; the typed address is kept nowhere', async () => {
+  const { w, P, inv } = await invited(); const old = inv().current; await toCorrect(P);
+  await typeMail(P, '  Ana.Reyes@Nuevo.test '); const go = P.btn('Enviar invitación'); assert.equal(go.disabled, false);
+  go.click(); go.click(); await settle(140);
+  assert.deepEqual(resends(P), [{ brand_id: 'pizzeria_nueva', invite_rev: 2, email: 'Ana.Reyes@Nuevo.test' }], 'once, no confirm step, at the revision read');
+  assert.deepEqual(globalThis.__mail, [{ email: NEW_EMAIL, inviteId: inv().current }]); assert.notEqual(inv().current, old);
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body), [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: true }]);
+  assert.equal((await w.accept(old, 'ownerN1', OWNER_EMAIL)).ok, false, 'the old link and address');
+  assert.equal(P.state().page, 'detail');
+  const toast = P.host().querySelector('.rs-top + .rs-toast'); assert.equal(toast && toast.textContent, `Invitación enviada a ${NEW_MASK}`);
+  assert.equal(P.host().querySelector('.rs-own s').textContent, NEW_MASK); assert.ok(P.text().includes('Enviada el ') && P.text().includes('Cambiado por Sherpa'));
+  assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Corregir correo»: an invalid address says so at the field and cannot be sent; one only the server refuses lands at the same field', async () => {
+  const { P, inv } = await invited(); await toCorrect(P);
+  const err = () => { const e = P.host().querySelector('.rs-ferr'); return e && e.textContent; };
+  await typeMail(P, 'ana.reyes@ejemplo'); assert.deepEqual([err(), P.btn('Enviar invitación').disabled], [null, true], 'not while typing');
+  const input = P.host().querySelector('#rs-cemail'); input.dispatchEvent(new P.w.Event('change'));
+  assert.deepEqual([err(), P.host().querySelectorAll('.rs-inp.rs-bad').length, P.host().querySelector('#rs-cemail') === input], ['Revisá el correo.', 1, true], 'the field is never rebuilt under the cursor');
+  await typeMail(P, NEW_EMAIL); assert.deepEqual([err(), P.btn('Enviar invitación').disabled, P.host().querySelectorAll('.rs-inp.rs-bad').length], [null, false, 0]);
+  await submitMail(P, 'ana@nuevo.x');
+  assert.deepEqual([err(), P.host().querySelector('#rs-cemail').value, inv().seq, globalThis.__mail.length], ['Revisá el correo.', 'ana@nuevo.x', 2, 0], 'the server\'s own check (400 email)');
+  await submitMail(P); assert.equal(inv().seq, 4);
+});
+
+test('[S5a REAL] «Corregir correo»: saved but the mail did not go out ⇒ its own box with both actions; the resend goes to the NEW address', async () => {
+  const { P, inv } = await invited(); await toCorrect(P); globalThis.__mailFail = true; await submitMail(P);
+  const box = () => P.host().querySelector('.rs-cards > .rs-result');
+  assert.deepEqual([box().querySelector('b').textContent, box().querySelector('s').textContent, [...box().querySelectorAll('button')].map((b) => b.textContent)], [OK_BOX, 'Ya guardamos el correo nuevo. Volvé a enviar la invitación.', ['Reenviar invitación', 'Corregir correo']]);
+  assert.deepEqual([P.host().querySelector('.rs-own .rs-chip').textContent, P.host().querySelector('.rs-top + .rs-toast')], ['No se pudo enviar', null]);
+  globalThis.__mailFail = false; box().querySelector('button').click(); await settle(140);
+  assert.deepEqual([globalThis.__mail.at(-1).email, globalThis.__mail.at(-1).inviteId, box()], [NEW_EMAIL, inv().current, null]);
+});
+
+test('[S5a REAL] «Corregir correo» from the create\'s «la invitación no salió» box (crop C) opens the same screen', async () => {
+  const { P } = await s4(); await fillCreate(P); globalThis.__mailFail = true; await sendCreate(P);
+  const box = P.host().querySelector('.rs-cards > .rs-result'); assert.deepEqual([...box.querySelectorAll('button')].map((b) => b.textContent), ['Reenviar invitación', 'Corregir correo']);
+  box.querySelectorAll('button')[1].click(); await settle(10); assert.equal(P.state().page, 'correct');
+  globalThis.__mailFail = false; await submitMail(P); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`) && !P.text().includes('la invitación no salió'));
+});
+
+test('[S5a REAL] «Corregir correo»: the owner accepted meanwhile ⇒ nothing sent, back on the detail with «ya fue aceptada»', async () => {
+  const { w, P, inv } = await invited(); await toCorrect(P); await w.accept(inv().current, 'ownerN1', OWNER_EMAIL); await submitMail(P);
+  assert.equal(P.state().page, 'detail'); assert.ok(P.text().includes('La invitación ya fue aceptada.') && P.text().includes('Aceptada'));
+  assert.deepEqual([globalThis.__mail.length, P.btn('Corregir correo')], [0, undefined]);
+});
+
+test('[S5a REAL] «Corregir correo»: someone else resent meanwhile ⇒ «Algo cambió», the typed address stays, and the next send uses the revision now read', async () => {
+  const { w, P } = await invited(); await toCorrect(P); assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: 2 })).status, 200);
+  await submitMail(P);
+  assert.ok(P.text().includes('Algo cambió mientras revisabas.')); assert.deepEqual([P.state().page, P.host().querySelector('#rs-cemail').value, globalThis.__mail.length], ['correct', NEW_EMAIL, 0]);
+  await submitMail(P, null); assert.deepEqual(resends(P).map((b) => b.invite_rev), [2, 3]); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`));
+});
+
+test('[S5a REAL] «Corregir correo»: no answer and nothing written ⇒ «No pudimos confirmar», the address stays; the retry READS first, then sends', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['drop']; await submitMail(P);
+  assert.ok(P.text().includes(LOST) && P.text().includes('Revisá tu internet y volvé a intentar. El correo que escribiste sigue acá.'));
+  assert.deepEqual([P.host().querySelector('#rs-cemail').value, inv().seq, P.reg().canLeave()], [NEW_EMAIL, 2, true]);
+  const at = P.calls.length; await submitMail(P, null);
+  assert.deepEqual(P.calls.slice(at, at + 2).map((c) => c.fn), ['adminGetBrand', 'adminResendOwnerInvite']); assert.ok(P.text().includes(`Invitación enviada a ${NEW_MASK}`));
+});
+
+const MOVED = 'Algo cambió mientras revisabas.';
+const held = (P) => [P.state().page, (P.host().querySelector('#rs-cemail') || {}).value, P.text().includes(MOVED), P.text().includes(OK_BOX), P.text().includes('Invitación enviada')];
+const other = async (w, rev, email) => assert.equal((await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: rev, email })).status, 200);
+test('[S5a REAL] «Corregir correo»: the answer was lost but the change LANDED ⇒ never claimed: «Algo cambió», the address kept, the current one shown, nothing sent by itself — also when the read failed too', async () => {
+  for (const readFails of [false, true]) {
+    const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['afterDrop']; if (readFails) srv.fault.adminGetBrand = ['drop'];
+    await submitMail(P);
+    if (readFails) { assert.ok(P.text().includes(LOST)); await submitMail(P, null); }
+    assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false]); assert.ok(P.text().includes(`Invitación actual: ${NEW_MASK}`));
+    assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length], [1, 3, 0]);
+    await submitMail(P, null); assert.deepEqual([resends(P).at(-1).invite_rev, globalThis.__mail, P.state().page], [3, [{ email: NEW_EMAIL, inviteId: inv().current }], 'detail'], 'the admin decides: sent again, one mail');
+  }
+});
+
+test('[S5a REAL] #923 P2-1: ours was lost and ANOTHER admin corrected it to an address with the SAME mask ⇒ «Algo cambió», the typed address stays, never «Correo corregido»', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); srv.fault.adminResendOwnerInvite = ['drop']; await submitMail(P);
+  await other(w, 2, 'alberto@nuevo.test'); await submitMail(P, null);
+  assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false], 'a mask proves nothing');
+  assert.ok(P.text().includes(`Invitación actual: ${NEW_MASK}`), 'premise: the two addresses share their mask'); assert.deepEqual([resends(P).length, globalThis.__mail.length], [1, 0]);
+});
+
+test('[S5a REAL] #923 P2-2: ours commits, ANOTHER correction commits, our answer arrives late ⇒ the superseded link is not mailed, nothing is marked, no delivery is claimed', async () => {
+  const { w, srv, P, inv } = await invited(); await toCorrect(P); const real = w.call;
+  w.call = async (fn, b, t) => { const r = await real(fn, b, t); if (fn === 'adminResendOwnerInvite' && b.email === NEW_EMAIL) { w.call = real; await other(w, 3, 'otra@ejemplo.test'); } return r; };
+  await submitMail(P);
+  assert.deepEqual([globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length, inv().seq, inv().sent || null], [0, 0, 4, null], 'a superseded link is never mailed');
+  assert.deepEqual(held(P), ['correct', NEW_EMAIL, true, false, false]); assert.ok(P.text().includes('Invitación actual: o•••@ejemplo.test'));
+  void srv;
+});
+
+test('[S5a REAL] #923 P2-2: superseded while the mail leaves ⇒ the stale mark says so: «Algo cambió», never «Invitación enviada» — correction and plain resend', async () => {
+  for (const plain of [false, true]) {
+    const { w, srv, P } = await invited(); srv.fault.adminMarkOwnerInviteSent = [() => other(w, 3, 'otra@ejemplo.test')];
+    if (plain) { P.btn('Reenviar invitación').click(); await settle(140); } else { await toCorrect(P); await submitMail(P); }
+    assert.equal(globalThis.__mail.length, 1, 'premise: the mail had left');
+    assert.ok(P.text().includes(MOVED) && !P.text().includes('Invitación reenviada') && !P.text().includes('Invitación enviada a'), `plain ${plain}`); assert.ok(P.text().includes('o•••@ejemplo.test'));
+    if (plain) { P.btn('Reenviar invitación').click(); await settle(140); assert.ok(P.text().includes('Invitación reenviada a o•••@ejemplo.test') && !P.text().includes(MOVED), 'the next one is clean'); }
+  }
+});
+
+test('[S5a REAL] #923 P2-2: corrected by another admin right AFTER ours was mailed and reported ⇒ the message names the address mailed, the card the current one', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); srv.fault.adminGetBrand = ['pass', () => other(w, 4, 'otra@ejemplo.test')]; await submitMail(P);
+  assert.deepEqual([P.host().querySelector('.rs-top + .rs-toast').textContent, P.host().querySelector('.rs-own s').textContent], [`Invitación enviada a ${NEW_MASK}`, 'o•••@ejemplo.test'], 'the recipient named is the one mailed');
+});
+
+test('[S5a REAL] #923 P2-2: the invite cannot be read before mailing ⇒ not mailed, «no salió», reported as failed', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); srv.fault.adminGetBrand = ['drop']; await submitMail(P);
+  assert.ok(P.text().includes(OK_BOX)); assert.deepEqual([globalThis.__mail.length, inv().sent.ok, P.n('adminMarkOwnerInviteSent').map((c) => c.body)], [0, false, [{ brand_id: 'pizzeria_nueva', invite_rev: 3, ok: false }]]);
+});
+
+test('[S5a REAL] #924 P2: the create is left while the invite is read before mailing ⇒ the return mails once and the old page never mails', async () => {
+  const { w, P } = await s4(); const G = gate(); const real = w.call;
+  w.call = async (fn, b, t) => { const r = await real(fn, b, t); if (fn === 'adminGetBrand') { w.call = real; await G.wait(); } return r; };   // the ANSWER is late: it was read at revision 1
+  await fillCreate(P); await sendCreate(P); assert.equal(globalThis.__mail.length, 0, 'premise: held at the read');
+  await leaveView(P); await P.open(); await settle(160); assert.equal(globalThis.__mail.length, 1, 'premise: the return finished the create');
+  G.open(); await settle(60); assert.equal(globalThis.__mail.length, 1, 'an obsolete page never mails');
+  assert.deepEqual(P.n('adminMarkOwnerInviteSent').map((c) => c.body.ok), [true]);
+});
+
+test('[S5a REAL] #924 P2: signed out, or left, while the invite is read before mailing ⇒ nothing is mailed nor marked — correction and plain resend', async () => {
+  for (const [what, leave] of [['correction', signOut], ['resend', signOut], ['resend', leaveView]]) {
+    const { srv, P, inv } = await invited(); const G = gate();
+    if (what === 'correction') { await toCorrect(P); await typeMail(P, NEW_EMAIL); }
+    srv.fault.adminGetBrand = [() => G.wait()]; P.btn(what === 'correction' ? 'Enviar invitación' : 'Reenviar invitación').click(); await settle(60);
+    assert.deepEqual([inv().seq, globalThis.__mail.length], [3, 0], 'premise: written, held at the read');
+    await leave(P); G.open(); await settle(60);
+    assert.deepEqual([globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length], [0, 0], `an obsolete ${what} never mails`);
+  }
+});
+
+test('[S5a REAL] #923 P2-2 class: a create whose answer was lost, then ANOTHER admin corrected the owner ⇒ the replay never mails their link to the old address', async () => {
+  const { w, srv, P } = await s4(); srv.fault.adminCreateBrand = ['afterDrop', () => other(w, 1, 'otra@ejemplo.test')];
+  await fillCreate(P); await sendCreate(P);
+  assert.deepEqual([P.state().page, globalThis.__mail.length, P.n('adminMarkOwnerInviteSent').length], ['detail', 0, 0], 'the link belongs to the other address');
+  assert.ok(P.text().includes(MOVED) && !P.text().includes('salió con la creación') && P.text().includes('o•••@ejemplo.test'));
+});
+
+test('[S5a REAL] «Corregir correo»: in flight it holds the page, frozen; left anyway, the return READS what happened and sends nothing again; another account finds nothing', async () => {
+  const { srv, P, inv } = await invited(); await toCorrect(P); const G = gate(); srv.fault.adminResendOwnerInvite = [() => G.wait()];
+  await typeMail(P, NEW_EMAIL); P.btn('Enviar invitación').click(); await settle(10);
+  assert.deepEqual([P.reg().canLeave(), P.reg().pending(), P.btn('Enviar invitación').disabled, P.btn('Volver').disabled, P.host().querySelector('#rs-cemail').disabled], [false, true, true, true, true]);
+  P.host().querySelector('.rs-back').click(); await settle(10); assert.equal(P.state().page, 'correct');
+  await leaveView(P); G.open(); await settle(60); await P.open(); await settle(100);
+  assert.deepEqual([resends(P).length, inv().seq, globalThis.__mail.length, P.reg().pending(), ...held(P)], [1, 3, 0, false, 'correct', NEW_EMAIL, true, false, false]);
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: 'uOther' } })); await settle(10);
+  assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Corregir correo»: a refusal with no copy of its own shows the family copy and keeps the address; a 403 closes the area', async () => {
+  const { w, srv, P } = await invited(); await toCorrect(P); await w.switchOff(); await submitMail(P);
+  assert.ok(P.text().includes('No se pudo completar.') && !P.text().includes('writes_disabled')); assert.equal(P.host().querySelector('#rs-cemail').value, NEW_EMAIL);
+  srv.token = 'TK-merchant'; await submitMail(P, null); assert.ok(P.text().includes('No tenés acceso a esta sección.')); assert.equal(pageKeeps(P, NEW_EMAIL), false);
+});
+
+test('[S5a REAL] «Activar» with the platform\'s pricing gate off (503 pricing_meta_not_live): «No se pudo completar», nothing activated — never a silent re-read', async () => {
+  const w = await activationWorld(); const c = await w.a.readyBrand('Pizzería Del Valle');
+  const P = await page({ srv: server(null, { real: w }) }); await P.signIn(); await P.open(); await openBrand(P, 'Pizzería Del Valle');
+  await w.pricingOff(); P.btn('Activar restaurante').click(); await settle(5); P.btn('Activar').click(); await settle(100);
+  assert.ok(P.text().includes('No se pudo completar.') && P.text().includes('Volvé a revisar y probá de nuevo.'), P.text().slice(-400)); assert.equal(P.text().includes('pricing_meta'), false);
+  assert.deepEqual([w.state(c.brandId), P.n('adminActivateBrand').length], ['off', 1]);
+});
+
 // ── S1 RE-PIN (advisor 12-03): the list / detail / config-overview reads from 5f's REAL cores (77d805fa4 + #610 fold 969e7b6ba), worlds by the REAL writers ──
 async function worldThree() {
   const w = realWorld();
@@ -1262,4 +1702,264 @@ test('[S1 PARITY] the provisional fake answers the S1 reads in the REAL key shap
   assert.deepEqual([missing(keys(fList), keys(rList)), extra(keys(fList), keys(rList))], [[], []], 'list row');
   assert.deepEqual([keys(fList.branches), fList.branches.total, rList.branches.total], [keys(rList.branches), 2, 2], 'the list counts: the same keys, the same total for the same brand');
   assert.ok(c);
+});
+
+test('[S4 REAL] 16b (SBS 12-16): the review keeps each schedule run whole and the confirm label on one line; a focused field has ONE ring; text never sits on a divider', async () => {
+  const { P } = await s4(); const st = P.d.createElement('style'); st.textContent = readFileSync(join(DIR, 'styles.css'), 'utf8'); P.d.head.append(st);
+  const css = (e) => P.w.getComputedStyle(e);
+  P.btn('Crear restaurante').click(); await settle(5);
+  assert.equal(css(P.host().querySelector('#rs-name')).boxShadow, 'none', 'the field box draws the ring; the input inside draws none');
+  P.btn('Cancelar').click(); await settle(5);
+  await fillCreate(P);
+  const runs = [...P.host().querySelectorAll('.rs-drow .rs-run')];
+  assert.ok(runs.length >= 1 && runs.every((r) => css(r).display === 'inline-block'), 'each run moves to the next line whole');
+  const hours = P.n('adminCreateBrand').length === 0 && P.state().create.draft.branch.hours;
+  assert.equal(runs[0].parentElement.textContent, hoursSummary(hours), 'the text is the summary, unchanged');
+  assert.equal(css(P.btns('Crear restaurante').at(-1)).whiteSpace, 'nowrap');
+  await sendCreate(P);
+  const note = P.host().querySelector('.rs-ownacts + .rs-fnote');
+  assert.ok(note && note.nextElementSibling, 'premise: the invite note above the team row');
+  assert.equal(css(note).paddingBottom, '12px');
+});
+
+// ── «Eliminar borrador» on 5f's REAL S5b endpoint (adminDeleteDraftBrand, 2093a2fa0): frame 13 + crop H, and what the delete answers ──
+const dels = (P) => P.n('adminDeleteDraftBrand').map((c) => c.body);
+const sameDelete = (P) => new Set(dels(P).map((x) => JSON.stringify(x))).size;
+const confirmDelete = async (P) => { P.btn('Eliminar borrador').click(); await settle(5); };
+const sendDelete = async (P) => { await confirmDelete(P); P.btn('Eliminar').click(); await settle(160); };
+const DEL_HELD = ['No se pudo completar.', 'Volvé a intentar en un momento.'];
+const DEL_OFFLINE = ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'];
+const onList = (P) => [P.state().page, [...P.host().querySelectorAll('.rs-q')].some((q) => q.textContent.includes(PN))];   // the page, and whether the restaurant is a row
+test('[S5b REAL] frame 13: the confirm names what goes; ONE exact request; the real delete; back on the list with the toast and the audit line', async () => {
+  const { w, P } = await invited();
+  const gen = await w.gen('pizzeria_nueva');
+  await confirmDelete(P);
+  assert.ok(P.text().includes('Vas a eliminar Pizzería Nueva: se borran su sucursal en borrador (Centro) y la invitación pendiente a Ana Reyes. No se puede deshacer.'), P.text().slice(-400));
+  assert.equal(dels(P).length, 0, 'the confirm writes nothing');
+  P.btn('Eliminar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, Object.keys(dels(P)[0]).sort(), dels(P)[0].brand_id, dels(P)[0].expected_generation], [1, ['brand_id', 'expected_generation', 'op_id'], 'pizzeria_nueva', gen]);
+  assert.deepEqual([w.db.get('brands/pizzeria_nueva'), w.db.get('brand_members/pizzeria_nueva/_closed')], [null, true], 'the real delete ran: no brand, the roster is its tombstone');
+  assert.deepEqual(onList(P), ['list', false], 'back on the list, the restaurant gone');
+  assert.ok(P.text().includes('Borrador eliminado') && P.text().includes('Pizzería Nueva (borrador) eliminado por Sherpa'), P.text().slice(-300));
+  assert.equal((await w.call('adminGetBrand', { brand_id: 'pizzeria_nueva' })).status, 404);
+});
+test('[S5b REAL] a lost answer: the SAME request again, the real replay answers the same 200 and re-runs nothing', async () => {
+  const { w, srv, P } = await invited(); srv.fault.adminDeleteDraftBrand = ['afterDrop'];
+  await sendDelete(P);
+  assert.deepEqual([dels(P).length, sameDelete(P)], [2, 1], 'the retry is the same request, byte for byte');
+  assert.deepEqual(onList(P), ['list', false]);
+  assert.ok(P.text().includes('Borrador eliminado'));
+  assert.equal(w.db.get('brands/pizzeria_nueva'), null);
+});
+test('[S5b REAL] the delete dies mid-way (503 unavailable): pending with «Reintentar»; the SAME request waits out the dead attempt and then finishes it', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 1);
+  await sendDelete(P);
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/closing/op_id'), 'string', 'premise: the restaurant is half deleted');
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.deepEqual([P.state().page, P.btn('Eliminar borrador'), P.btn('Eliminar'), P.text().includes('sin conexión')], ['detail', undefined, undefined, false], 'no second delete can start beside the pending one');
+  assert.deepEqual([dels(P).length, sameDelete(P)], [2, 1], 'the 503, then the same request once more (the dead attempt still holds the restaurant)');
+  P.btn('Reintentar').click(); await settle(160);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), 'too early: still pending, said the same way');
+  w.pastLease();
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, sameDelete(P), w.db.get('brands/pizzeria_nueva')], [4, 1, null], 'the same request finishes it');
+  assert.ok(P.text().includes('Borrador eliminado'));
+});
+test('[S5b REAL] a pending delete survives leaving the page: back on the restaurant, the SAME request is offered again (a new one could never finish it)', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 1);
+  await sendDelete(P);
+  P.host().querySelector('.rs-back').click(); await settle(60);
+  assert.deepEqual(onList(P), ['list', true], 'premise: it is still listed');
+  await openBrand(P, PN);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(P.btn('Eliminar borrador'), undefined);
+  w.pastLease();
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([sameDelete(P), w.db.get('brands/pizzeria_nueva')], [1, null]);
+  assert.ok(P.text().includes('Borrador eliminado'));
+  assert.deepEqual(tabDels(P), {}, 'settled: nothing of the request is kept in the tab');
+});
+test('[S5b REAL] no connection at all: «Seguimos sin conexión», the same request on «Reintentar»', async () => {
+  const { w, srv, P } = await invited(); srv.fault.adminDeleteDraftBrand = ['drop', 'drop', 'drop'];
+  await sendDelete(P);
+  for (const t of DEL_OFFLINE) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'nothing reached the server');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([dels(P).length, sameDelete(P), w.db.get('brands/pizzeria_nueva')], [4, 1, null]);
+});
+test('[S5b REAL] brand_busy (another admin\'s delete holds the restaurant): pending, never a refusal; the same request after it ends finds the restaurant gone', async () => {
+  const { w, P } = await invited();
+  const rival = await w.holdDelete('pizzeria_nueva'); await settle(20);
+  await sendDelete(P);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  assert.equal(dels(P).length, 1, 'a busy restaurant is not hammered');
+  rival.open(); assert.equal((await rival.done).status, 200, 'the other delete finishes');
+  P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([sameDelete(P), onList(P)], [1, ['list', false]], 'the same request; the restaurant no longer exists: back on the list');
+});
+test('[S5b REAL] crop H `stale`: the restaurant changed since it was read ⇒ nothing deleted, «Volver a revisar» re-reads; a second try is a NEW request', async () => {
+  const { w, P } = await invited();
+  const r = await w.call('adminRename', { op_id: 'op_other_rename', kind: 'brand', id: 'pizzeria_nueva', name: 'Pizzería Otra', expected: await w.gen('pizzeria_nueva') });
+  assert.equal(r.status, 200, `premise — another admin renamed it: ${JSON.stringify(r.body)}`);
+  await sendDelete(P);
+  assert.ok(P.text().includes('Algo cambió mientras revisabas.'), P.text().slice(-300));
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'nothing deleted');
+  P.btn('Volver a revisar').click(); await settle(80);
+  assert.ok(P.text().includes('Pizzería Otra'));
+  await sendDelete(P);
+  assert.deepEqual([dels(P).length, new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [2, 2, null]);
+});
+test('[S5b REAL] writes_disabled (and any refusal with no drawing of its own): the family box where the confirm was, never a silent return', async () => {
+  const { w, P } = await invited(); await w.switchOff();
+  await sendDelete(P);
+  assert.equal(dels(P).length, 1);
+  assert.ok(P.text().includes('No se pudo completar.') && P.text().includes('Volvé a revisar y probá de nuevo.'), P.text().slice(-300));
+  assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string');
+  assert.ok(P.btn('Volver a revisar'), 'the way on is a fresh read');
+  P.host().querySelector('.rs-back').click(); await settle(60); await openBrand(P, PN);
+  assert.deepEqual([!!P.btn('Eliminar borrador'), P.btn('Reintentar'), P.text().includes(DEL_HELD[1])], [true, undefined, false], 'a refused request is over: coming back offers a fresh delete, never the old one again');
+});
+test('[S5b REAL] brand_closing: while a delete of the restaurant is half-way, «Reenviar invitación» says so and offers the list (no silent re-read)', async () => {
+  const { w, P } = await invited();
+  w.dieInDelete('pizzeria_nueva', 1);
+  const dead = await w.call('adminDeleteDraftBrand', { brand_id: 'pizzeria_nueva', op_id: 'op_other_delete', expected_generation: await w.gen('pizzeria_nueva') });
+  assert.deepEqual([dead.status, dead.body.error], [503, 'unavailable'], 'premise: another admin\'s delete died half-way');
+  P.btn('Reenviar invitación').click(); await settle(120);
+  assert.deepEqual(P.n('adminResendOwnerInvite').length, 1);
+  assert.ok(P.text().includes('Este restaurante se está eliminando.'), P.text().slice(-400));
+  assert.equal(globalThis.__mail.length, 0, 'no link is mailed for a restaurant that is going');
+});
+test('[S5b REAL] id_retired: a create left half-way whose restaurant was then deleted never loops — that request is spent; the next «Crear» is a NEW one and creates it', async () => {
+  const { w, P } = await s4((x) => x.failCatalog(3));
+  await fillCreate(P); await sendCreate(P);
+  for (const t of HELD) assert.ok(P.text().includes(t), t);
+  const d = await w.call('adminDeleteDraftBrand', { brand_id: 'pizzeria_nueva', op_id: 'op_other_delete', expected_generation: await w.gen('pizzeria_nueva') });
+  assert.equal(d.status, 200, `premise — another admin deleted the half-created restaurant: ${JSON.stringify(d.body)}`);
+  P.btn('Reintentar').click(); await settle(140);
+  assert.equal(P.text().includes(HELD[1]), false, `not held again: ${P.text().slice(-300)}`);
+  assert.ok(P.text().includes('No se pudo completar.') && P.btns('Crear restaurante').length > 0, 'the family refusal, the review open again');
+  await sendCreate(P);
+  assert.ok(P.text().includes('Restaurante creado'), P.text().slice(-300));
+  assert.equal(new Set(ops(P)).size, 2, 'a new request');
+  assert.equal(brandsIn(w).length, 1);
+  assert.notEqual(brandsIn(w)[0], 'pizzeria_nueva', 'a new id: the old one is retired');
+});
+test('16c: the delete\'s pending box spans the page foot like the refusal boxes beside it — never a narrow box at desktop (SBS 12-18, 1280)', () => {
+  const css = readFileSync(join(DIR, 'styles.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const sel = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /(^|;)width:100%(;|$)/.test(m[2].replace(/\s/g, ''))).flatMap((m) => m[1].split(',').map((x) => x.trim()));
+  for (const want of ['.rs .rs-pfoot .rs-refuse', '.rs .rs-pfoot .rs-result']) assert.ok(sel.includes(want), `${want} is width:100%`);
+});
+
+// ── Codex #937: the kept delete request has ONE owner (S.dels) and is always settled by its answer — navigation never strands it ──
+const keptOps = (P) => { const st = JSON.stringify(P.state(), (k, v) => (k === 'host' || k === 'root' ? undefined : v)); return [...new Set(dels(P).map((x) => x.op_id))].filter((op) => st.includes(op)); };   // the delete op_ids the page still holds
+const leaveBySidebar = async (P) => { P.d.getElementById('navprod').click(); await settle(60); assert.equal(P.reg().mounted, false, 'premise: the page was left through the sidebar'); };
+test('[S5b REAL] #937-1: once «Eliminar» is sent, «Volver» cannot drop it and no second request can replace it; every try is the SAME op_id', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 1);
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  const back = P.btn('Volver'); if (back && !back.disabled) { back.click(); await settle(5); }
+  assert.equal(P.btn('Eliminar borrador'), undefined, 'no new delete can be started while one is out');
+  g.open(); await settle(160);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  w.pastLease(); P.btn('Reintentar').click(); await settle(160);
+  assert.deepEqual([new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [1, null], 'one op_id from the first send to the finish');
+});
+test('[S5b REAL] #937-2: a final refusal that arrives after the admin left is still settled — coming back never re-sends the refused request', async () => {
+  const { w, srv, P } = await invited(); await w.switchOff(); const g = gate();
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  P.host().querySelector('.rs-back').click(); await settle(60);
+  g.open(); await settle(160);   // the real writes_disabled lands while the list is on screen
+  assert.deepEqual(keptOps(P), [], 'the refused request is not kept');
+  await w.db.ref('platform_config/membership_writes_enabled').set(true);
+  await openBrand(P, PN);
+  assert.deepEqual([P.btn('Reintentar'), !!P.btn('Eliminar borrador'), typeof w.db.get('brands/pizzeria_nueva/name')], [undefined, true, 'string'], 'a fresh delete, behind its own confirm');
+  assert.equal(dels(P).length, 1, 'nothing was sent again by itself');
+});
+test('[S5b REAL] #937-3: left through the sidebar while the delete is out, it dies half-way meanwhile; back on the restaurant it is retryable, never stuck sending', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 3);
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  await leaveBySidebar(P);
+  g.open(); await settle(200);
+  await P.open(); await settle(80);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+  const again = P.btn('Reintentar'); assert.ok(again && !again.disabled, '«Reintentar» is offered and enabled');
+  w.heal('pizzeria_nueva'); w.pastLease(); again.click(); await settle(160);
+  assert.deepEqual([new Set(dels(P).map((x) => x.op_id)).size, w.db.get('brands/pizzeria_nueva')], [1, null]);
+});
+test('[S5b REAL] #937-4: signing out forgets the kept delete request; signing in again offers a fresh delete, never the old op_id', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  assert.ok(keptOps(P).length > 0, 'premise: a request is kept');
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual(keptOps(P), [], 'nothing of the request survives the sign-out');
+});
+
+// ── Codex #939 (advisor design): the kept request lives in this tab's sessionStorage (ids, version, name), S.dels its cache ──
+const tabStore = (P) => Object.fromEntries(Array.from({ length: P.w.sessionStorage.length }, (_, i) => P.w.sessionStorage.key(i)).map((k) => [k, P.w.sessionStorage.getItem(k)]));
+const tabDels = (P) => Object.fromEntries(Object.entries(tabStore(P)).filter(([k]) => k.startsWith('sherpa.portal.restaurantes.del.')).map(([k, v]) => [k, JSON.parse(v)]));
+async function reloadTab(P, srv, uid = 'uAdmin') { const saved = tabStore(P); const Q = await page({ srv, uid, storage: saved }); await Q.signIn(); await Q.open(); await settle(30); return Q; }
+test('[S5b REAL] #939-a: a reload while the delete is out loses nothing — the new page offers the SAME request, which finishes the delete', async () => {
+  const { w, srv, P } = await invited(); const g = gate(); w.dieInDelete('pizzeria_nueva', 1);
+  srv.fault.adminDeleteDraftBrand = [() => g.wait()];
+  await confirmDelete(P); P.btn('Eliminar').click(); await settle(10);
+  const first = dels(P)[0]; assert.ok(first && first.op_id, 'premise: the delete is out');
+  assert.deepEqual(Object.values(tabDels(P)), [{ brand_id: 'pizzeria_nueva', op_id: first.op_id, expected_generation: first.expected_generation, name: PN }], 'kept in the tab before it is sent: ids, version and name only');
+  const Q = await reloadTab(P, srv);
+  g.open(); await settle(200);   // the old page's request reaches the server and stops half-way; that page is gone
+  await openBrand(Q, PN);
+  for (const t of DEL_HELD) assert.ok(Q.text().includes(t), `${t}: ${Q.text().slice(-300)}`);
+  assert.equal(Q.btn('Eliminar borrador'), undefined, 'no fresh delete beside the kept one');
+  w.pastLease(); Q.btn('Reintentar').click(); await settle(200);
+  assert.deepEqual([...new Set(dels(Q).map((x) => JSON.stringify(x)))], [JSON.stringify(first)], 'the SAME request, byte for byte');
+  assert.equal(w.db.get('brands/pizzeria_nueva'), null, 'the delete finished');
+  assert.deepEqual(tabDels(Q), {}, 'settled: nothing kept in the tab');
+});
+test('[S5b REAL] #939-b: another admin deleted it meanwhile — the read\'s not_found forgets the kept request; nothing holds the page', async () => {
+  const { w, P } = await invited();
+  const rival = await w.holdDelete('pizzeria_nueva'); await settle(20);
+  await sendDelete(P);
+  for (const t of DEL_HELD) assert.ok(P.text().includes(t), `premise: held — ${P.text().slice(-200)}`);
+  assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  rival.open(); assert.equal((await rival.done).status, 200, 'the other admin\'s delete finishes');
+  await leaveBySidebar(P); await P.open(); await settle(120);   // back: the read answers not_found
+  assert.deepEqual([P.state().page, P.btn('Reintentar'), tabDels(P), P.reg().pending(), P.mods.shell.canLeave()], ['list', undefined, {}, false, true]);
+});
+test('[S5b REAL] #939-c: signing out removes every kept delete from the tab', async () => {
+  const { w, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  assert.equal(JSON.stringify(tabDels(P)).includes(OWNER_EMAIL), false, 'no email in the tab');
+  P.d.dispatchEvent(new P.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual([tabDels(P), keptOps(P)], [{}, []], 'nothing of it survives the sign-out');
+});
+test('[S5b REAL] #939-d: another admin in the same tab never sees the first admin\'s kept request', async () => {
+  const { w, srv, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P);
+  const op = dels(P)[0].op_id; assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  const Q = await reloadTab(P, srv, 'uAdmin2');
+  await openBrand(Q, PN);
+  assert.deepEqual([Q.btn('Reintentar'), !!Q.btn('Eliminar borrador'), JSON.stringify(tabStore(Q)).includes(op), JSON.stringify(Q.state()).includes(op)], [undefined, true, false, false], 'a fresh page for the other admin; the first admin\'s request is gone from the tab');
+});
+test('[S5b REAL] #940-1: a sign-out before the page was ever mounted still removes every kept delete from the tab', async () => {
+  const { w, srv, P } = await invited(); w.dieInDelete('pizzeria_nueva', 3);
+  await sendDelete(P); assert.equal(Object.keys(tabDels(P)).length, 1, 'premise: kept in the tab');
+  const saved = tabStore(P); const Q = await page({ srv, storage: saved });   // a reload; nobody signed in, the view never mounted
+  assert.equal(Object.keys(tabDels(Q)).length, 1, 'premise: carried into the new page');
+  Q.d.dispatchEvent(new Q.w.CustomEvent('portal:auth', { detail: { uid: null } })); await settle(20);
+  assert.deepEqual(tabDels(Q), {}, 'the sign-out removes it although the view was never mounted');
+});
+test('[S5b REAL] #940-2: the tab cannot keep the request (QuotaExceededError) ⇒ nothing is sent; the family box; «Reintentar» once it can', async () => {
+  const { w, P } = await invited(); const proto = P.w.Storage.prototype; const orig = proto.setItem;
+  proto.setItem = function (k, v) { if (String(k).startsWith('sherpa.portal.restaurantes.del.')) throw new P.w.DOMException('full', 'QuotaExceededError'); return orig.call(this, k, v); };
+  try {
+    await sendDelete(P);
+    assert.equal(dels(P).length, 0, 'nothing is sent while the request cannot be kept');
+    for (const t of DEL_HELD) assert.ok(P.text().includes(t), `${t}: ${P.text().slice(-300)}`);
+    assert.deepEqual([tabDels(P), keptOps(P), P.reg().pending()], [{}, [], false], 'nothing kept anywhere');
+    assert.equal(typeof w.db.get('brands/pizzeria_nueva/name'), 'string', 'the restaurant is untouched');
+  } finally { proto.setItem = orig; }
+  P.btn('Reintentar').click(); await settle(200);
+  assert.deepEqual([dels(P).length >= 1, w.db.get('brands/pizzeria_nueva'), tabDels(P)], [true, null, {}], 'once the tab can keep it, the delete goes through');
 });

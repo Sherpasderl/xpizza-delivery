@@ -18,9 +18,13 @@ const { redeemEligibleFrom, createGateReader } = require('./menu-gates');
 const { isRedeemEligible, LA_MUSA_ACOMP } = require('../rewards-redeem-config');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceToBuildInputs, validateSource } = require('./source-store');
-const { buildCatalogV2 } = require('./form-menu-source');
+/* B5: see the seeded wrappers below */
 const { assertStoreCodeParity } = require('./publish-parity');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('../catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('../catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 let ITEM_ONLY = null;
@@ -28,7 +32,7 @@ process.on('exit', (code) => { if (code === 0 && !FINISHED) { console.error('red
 
 const srcFor = (rid, mutate) => { const s = buildSourceFromCode(rid); if (mutate) mutate(s); return s; };
 const builtFor = (rid, mutate) => { const { priceTable, formData } = sourceToBuildInputs(srcFor(rid, mutate)); return buildCatalogV2(rid, { formData, priceTable }); };
-const tablesFor = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+const tablesFor = (rid) => require('../test/_code-tables').seedPair({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });   // B5: tables state their pair (the code seed's)
 
 // ── (1) The store authors the COMPLETE answer, and it reproduces today EXACTLY ─────────────────
 {
@@ -116,7 +120,7 @@ const tablesFor = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], 
     src.structure.item_order.push('wine_01');
   };
   const el = redeemEligibleFrom('la_musa', builtFor('la_musa', withWine));
-  const t = { restaurantId: 'la_musa', menu: { ...MENU_BY_RESTAURANT.la_musa, wine_01: 260 }, extras: EXTRAS_BY_RESTAURANT.la_musa };
+  const t = require('../test/_code-tables').seedPair({ restaurantId: 'la_musa', menu: { ...MENU_BY_RESTAURANT.la_musa, wine_01: 260 }, extras: EXTRAS_BY_RESTAURANT.la_musa });
   assert.strictEqual(isRedeemEligible('la_musa', 'wine_01', t, el), false,
     'a dish in a NEW namespace must NOT be redeemable — the store never authorised it');
   // and the drift is real: the code path (today's globs) would comp it, because no glob mentions wine_

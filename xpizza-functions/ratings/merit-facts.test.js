@@ -21,6 +21,7 @@ const P = require('./aggregate-producer');
 const { rateOrderCore } = require('./rate-order');
 const { stampRatingFulfilment } = require('./rating-fulfilment');
 const { buildCreateOrderUpdates, buildScheduledOrderRecord, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const LC = require(path.join(FN, 'order-lifecycle'));
 const REL = require(path.join(FN, 'scheduled-release-core'));
 const { confirmAndMaterialize } = require(path.join(FN, 'pixelpay-confirm'));
@@ -103,7 +104,7 @@ const intake = (id, at, rid, extra = {}) => ({ orderId: id, orderType: 'pickup',
 async function order(db, { created, steps, rid = R, uid = null }) {
   const id = `XPZ-${String(++seq).padStart(5, '0')}`;
   const u = buildCreateOrderUpdates(intake(id, created, rid));
-  if (uid) attachCustomerAttribution(u, id, uid, { now: created, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'X', qty: 1 }] });   // the rating owner (real intake attribution)
+  if (uid) attachCustomerAttribution(u, id, uid, { now: created, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'X', qty: 1 }], tables: await publishedTables(rid) });   // the rating owner (real intake attribution)
   const first = u[`orders/${id}`].status; delete u[`orders/${id}`].status;
   await db.ref().update(u);
   await status(db, id, first, created);

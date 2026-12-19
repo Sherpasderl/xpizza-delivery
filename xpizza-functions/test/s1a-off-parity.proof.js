@@ -40,7 +40,7 @@ function world(S, rid, draft) {
     get: async () => (p === `restaurants/${rid}/meta/source` ? { exists: true, data: () => clone(state.source.data), updateTime: state.source.updateTime } : { exists: false, data: () => ({}) }),
     update: async (data, pre) => { state.writes.push({ p, data: clone(data) }); if (!pre || pre.lastUpdateTime !== state.source.updateTime) { const e = new Error('FAILED_PRECONDITION'); e.code = 9; throw e; } state.source = { data, updateTime: T1 }; return { writeTime: T1 }; },
   });
-  const activeRes = () => { const i = S.sourceToBuildInputs(live); const b = S.buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }); return { built: { ...b, extras: i.extras }, versionId: 'v-live', extraRecords: b.extras }; };
+  const activeRes = () => { const i = S.sourceToBuildInputs(live); const b = S.buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }); return { built: { ...b, extras: i.extras }, versionId: 'v-live', extraRecords: b.extras }; };
   const db = { collection: (c) => ({ doc: (d) => ({ collection: (c2) => ({ doc: (d2) => doc(`${c}/${d}/${c2}/${d2}`) }) }) }), batch: () => { const ops = []; return { update: (ref, data) => ops.push(['u', data]), create: (ref, data) => ops.push(['c', data]), commit: async () => { for (const [k, d] of ops) { if (k === 'c') state.hwm.push(clone(d)); else if (d && d.value !== undefined && !d.items) state.hwm.push(clone(d)); else { state.writes.push({ p: 'batch', data: clone(d) }); state.source = { data: d, updateTime: T1 }; } } return [{ writeTime: T1 }]; } }; } };
   const addProduct = { readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: () => ({ get: async () => ({ exists: false, data: () => ({}) }) }),
     registryKeysTaken: async (_r, keys, mode) => { if (mode !== 'name' && mode !== 'id') throw new Error('unknown key mode'); return new Set(); },
@@ -57,7 +57,7 @@ async function run(S, rid, draft) {
   out.assess = S.assessDraft(rid, clone(stored), w.activeRes());
   if (save.status === 200) {
     const publishes = [];
-    const builtOf = (src) => { const i = S.sourceToBuildInputs(src); return { ...S.buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
+    const builtOf = (src) => { const i = S.sourceToBuildInputs(src); return { ...S.buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }), extras: i.extras }; };
     const diff = S.edit.catalogDiff(builtOf(w.live), builtOf(stored));
     const token = save.body.token;   // the token the save RETURNED, against the revision it returned (codex S1a r2)
     assert.ok(typeof token === 'string' && token, `premise: the save returned a token (${label(save.body)})`);   // a wrong token or revision fails the publish ⇒ the tip/base comparison

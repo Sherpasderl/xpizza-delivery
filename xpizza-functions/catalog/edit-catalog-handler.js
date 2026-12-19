@@ -38,6 +38,7 @@ const { buildSourceCandidate, assertBuiltValid } = require('./candidate-validate
 const { serverOwnedKeyMode, withServerKeyMode } = require('./key-mode'); const FK = require('./frozen-keys'); const RK = require('./reserved-keys'); const MO = require('./mint-opaque'); const { textEditCapabilities } = require('./item-text-edit');   // S1a
 
 const { can } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
+const { catalogOf } = require('./catalog-binding');   // G7a A1: the id this request stores at
 const reply = (status, body) => ({ status, body });
 
 // Firestore signals a failed precondition with code 9 (FAILED_PRECONDITION). Matched on the code, with
@@ -55,14 +56,15 @@ const isPreconditionFailure = (e) =>
 const refusal = (e) => reply(e.status || 400, { error: e.code, detail: e.detail, ...(e.field ? { field: e.field } : {}), ...(e.key ? { key: e.key } : {}), ...(e.ref ? { ref: e.ref } : {}), ...(e.group != null ? { group: e.group } : {}) });
 
 async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition = (v) => v, addProduct = null, photos = null }, body, req) {
-  const rid = body && body.restaurantId;
+  const loc = body && body.restaurantId;
 
   // AUTH FIRST — before any read. Its typed status/error pass through verbatim so the caller can tell
   // "log in" from "not your restaurant" from "try again"; flattening them into one code would make an
   // outage look like a permissions problem.
-  const auth = await authorize(rid, req);
+  const auth = await authorize(loc, req);
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'catalog.edit')) return reply(403, { error: 'not_authorized' });   // membership r3: capability, not tier
+  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'authorization_unavailable', retryable: true }); }   // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; every catalog read and write below is at the CATALOG id from that same result (a founder: the same string)
 
   const source = body && body.source;
   if (!source || typeof source !== 'object' || Array.isArray(source)) return reply(400, { error: 'bad_source', detail: 'source must be an object' });
@@ -80,11 +82,11 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
      later publish. (Declared permitted difference: this read used to follow the write.) */
   let liveRes;
   try {
-    liveRes = await readActiveBuilt(rid);
+    liveRes = await require('./first-menu').liveOrFirstMenu(db, rid, readActiveBuilt);   // B12b: no active pointer ⇒ the EMPTY active (the authoring state)
   } catch (e) {
     return reply(503, { error: 'live_version_unavailable', retryable: true });
   }
-  const live = liveRes.built;
+  const live = liveRes.built; const firstMenu = liveRes.firstMenu === true;   // B12b: the trusted authoring context — from the pointer read, never from the body
   const baseActiveVersionId = liveRes.versionId;
   const activeKeys = new Set((live.items || []).map((it) => it && it.key));
   const isAddition = (it) => !(it && typeof it === 'object' && typeof it.key === 'string' && activeKeys.has(it.key)
@@ -104,6 +106,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   }
   if (!snap || !snap.exists) return reply(409, { error: 'source_missing', detail: 'no draft to edit — seed the store first' });
   const stored = (snap.data && snap.data()) || {};
+  if (stored.state === 'closed') return reply(409, { error: 'catalog_closed' });   // B13 S5b: a deleted brand's catalog (brand-catalog.js closeBrandCatalog) — never written again
   // S0: the key mode is server-owned — a draft may echo the stored one, never change or add one; an absent one keeps it.
   const keyModeOwn = serverOwnedKeyMode(source, stored);
   // B5: extras_model and the weekend-policy statement are server-owned the same way (catalog/pricing-meta.js, catalog/weekend-policy.js):
@@ -132,7 +135,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
         .map((n) => (keyMode === 'name' ? n : AP.slugify(n)))
         .filter(Boolean);
       const taken = prospective.length ? await addProduct.registryKeysTaken(rid, prospective, keyMode) : new Set();
-      const res = AP.allocateAdditions({ incoming: candidate, stored, activeItems: live.items, keyMode,
+      const res = AP.allocateAdditions({ incoming: candidate, stored, activeItems: live.items, keyMode, firstMenu,
         hwm: Number.isInteger(hwmVal) ? hwmVal : null, registryHasKey: (k) => taken.has(k),
         // the validator's own sinks: item fields by FIELD_SINKS.item; a group's label / prompt by FIELD_SINKS.variant (body)
         fieldProblem: (f, v) => checkValue(v, Object.prototype.hasOwnProperty.call(FIELD_SINKS.item, f) ? FIELD_SINKS.item[f] : FIELD_SINKS.variant.label),
@@ -151,7 +154,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
      `source.photos` is taken OFF the candidate (the builder never sees it), re-keyed from tmp refs to the keys allocated
      above, validated against this draft's item keys, and put back on the stored draft only when non-empty. Flag OFF: a map
      that DIFFERS from the stored draft's is refused; the unchanged stored map always passes, so other edits never block. */
-  let photoMap = null; if (textEdit) { const pf = await require('./edit-preflight').runEditPreflight({ rid, draft: candidate, live, addProduct, mint: MO.mintCapabilities().enabled, renderedCategories: rendererContract(rid).renderedCategories, stored }); if (pf) return reply(pf.status, { ...pf.body, ...(pf.body.key && !pf.body.ref && Object.prototype.hasOwnProperty.call(refOfKey, pf.body.key) ? { ref: refOfKey[pf.body.key] } : {}) }); }   // S2 (§2 r1 E/F): with the switch on, ONE ordered preflight answers the first refusal, field-tagged — the publish runs the same pass
+  let photoMap = null; if (textEdit) { const pf = await require('./edit-preflight').runEditPreflight({ rid, draft: candidate, live, addProduct, mint: MO.mintCapabilities().enabled, renderedCategories: rendererContract(rid, candidate).renderedCategories, stored }); if (pf) return reply(pf.status, { ...pf.body, ...(pf.body.key && !pf.body.ref && Object.prototype.hasOwnProperty.call(refOfKey, pf.body.key) ? { ref: refOfKey[pf.body.key] } : {}) }); }   // S2 (§2 r1 E/F): with the switch on, ONE ordered preflight answers the first refusal, field-tagged — the publish runs the same pass
   if (photos) {
     const raw = candidate.photos;
     delete candidate.photos;
@@ -177,7 +180,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   // it names the offending field. A draft that fails it is never stored, so a broken draft cannot sit
   // in the store waiting for someone to publish it.
   try {
-    validateSource(candidate, rid);
+    validateSource(candidate, rid, { firstMenu });
   } catch (e) {
     return reply(400, { error: 'invalid_source', detail: String((e && e.message) || e).slice(0, 400) });
   }
@@ -185,7 +188,7 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   let draftBuilt, draftExtraRecords;
   try {
     const { inputs, built } = buildSourceCandidate(rid, candidate);
-    assertBuiltValid(rid, built, `${rid} (save)`);   // codex build r1 #4: publish's candidate validation, before the CAS write
+    assertBuiltValid(rid, built, `${rid} (save)`, { firstMenu });   // codex build r1 #4: publish's candidate validation, before the CAS write
     draftBuilt = { ...built, extras: inputs.extras };
     draftExtraRecords = built.extras;
   } catch (e) {
@@ -366,16 +369,16 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
     try { activePhotos = await photos.readActive(rid, baseActiveVersionId); } catch (_) { return reply(503, { error: 'live_version_unavailable', retryable: true }); }
   }
   try {
-    require('./source-accounting').accountAuthored({ next, stored, draftRecords: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure } }); AP.assertSameAuthoredFields(next.structure, stored.structure, { activeHasVariantItems: live.structure && live.structure.variant_items !== undefined, stagedFree: require('./platform-structure').structureCapabilities().sections === true });   // S2-core (Codex build r1 P1-3): the AUTHORED source is accounted first
+    require('./source-accounting').accountAuthored({ next, stored, draftRecords: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure } }); AP.assertSameAuthoredFields(next.structure, stored.structure, { activeHasVariantItems: live.structure && live.structure.variant_items !== undefined, stagedFree: require('./platform-structure').structureCapabilities().sections === true, activeLacks: AP.FIRST_EXTRAS_FIELDS.filter((f) => !live.structure || live.structure[f] === undefined) });   // S2-core (Codex build r1 P1-3): the AUTHORED source is accounted first
     require('./choice-compare').compareToActive(rid, {
       draftBuilt: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure, ...(photos ? { photos: photoMap } : {}) },
       activeBuilt: { items: live.items, extras: liveRes.extraRecords, structure: live.structure, ...(photos ? { photos: activePhotos } : {}) },
       draftAuthored: Object.keys(next.structure || {}),
-      renderedCategories: rendererContract(rid).renderedCategories,
+      renderedCategories: rendererContract(rid, next).renderedCategories,
       deletedIds: next.deleted_ids && Array.isArray(next.deleted_ids.ids) ? next.deleted_ids.ids : [],
-      authoring: groupCapabilities().authoring,
+      authoring: groupCapabilities().authoring, firstMenu,
       extrasAuthoring: extrasCapabilities().authoring, textEdit, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras (the narrow deny_extras / extras_policy exception) · S2-core: the Extras-page claims
-    }); require('./structure-budget').enforce({ rid, source: next, draft: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure }, active: { items: live.items, extras: liveRes.extraRecords, structure: live.structure }, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, photos: photoMap });   // S2-core §4: caps + byte budgets, before the write
+    }); require('./structure-budget').enforce({ firstMenu, rid, source: next, draft: { items: draftBuilt.items, extras: draftExtraRecords, structure: draftBuilt.structure }, active: { items: live.items, extras: liveRes.extraRecords, structure: live.structure }, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, photos: photoMap });   // S2-core §4: caps + byte budgets, before the write
   } catch (e) {
     if (e instanceof AP.AddProductError) {
       if (e.key && !e.ref && Object.prototype.hasOwnProperty.call(refOfKey, e.key)) e.ref = refOfKey[e.key];
@@ -405,7 +408,32 @@ async function editCatalogCore({ db, authorize, readActiveBuilt, toPrecondition 
   let writeTime;
   try {
     let res;
-    if (hwmPlan) {
+    if (firstMenu) {
+      /* B12b (PLAN-5f-B12b-server r3 §2.2, P2-3) — THE AUTHORING SAVE IS FENCED ON THE POINTER'S ABSENCE, IN ITS OWN COMMIT. This draft was
+         judged against an EMPTY active; that judgment holds only while nothing is published. One transaction reads the active pointer,
+         the draft and the high-water mark and writes only if there is still no pointer and both are the revisions read above —
+         otherwise nothing is written and the answer is the stale-edit refusal below (the merchant reloads; the draft is then judged
+         against the now-live version). */
+      const fenced = () => Object.assign(new Error('FAILED_PRECONDITION: the first-menu save lost its fence'), { code: 9 });
+      const rev = (t) => (typeof t === 'string' ? t : encodeUpdateTime(t));
+      await db.runTransaction(async (tx) => {
+        const ptr = await tx.get(require('./catalog-firestore').activePointerRef(db, rid));
+        const cur = await tx.get(ref);
+        const hw = hwmPlan ? await tx.get(hwmPlan.ref) : null;
+        if (ptr.exists) throw fenced();
+        if (!cur.exists || rev(cur.updateTime) !== rev(base)) throw fenced();
+        if (hwmPlan) {
+          if (hw.exists !== hwmPlan.snap.exists || (hw.exists && rev(hw.updateTime) !== rev(hwmPlan.snap.updateTime))) throw fenced();
+          if (hw.exists) tx.update(hwmPlan.ref, { value: hwmPlan.value }); else tx.create(hwmPlan.ref, { value: hwmPlan.value });
+        }
+        tx.update(ref, payload);
+      });
+      // a transaction returns no write time: the revision is read back, and it is THIS save's only if the document still holds exactly
+      // what was written — otherwise a later save already replaced it and theirs stands
+      const after = await ref.get();
+      if (!after.exists || sha256(after.data()) !== sha256(payload)) throw fenced();
+      res = { writeTime: after.updateTime };
+    } else if (hwmPlan) {
       /* The draft and the high-water mark commit TOGETHER, each conditional: the draft on the revision the
          merchant loaded, the mark on the version read above (or create-only when it has never existed). A
          concurrent save loses on one of the two preconditions, never half-commits. */

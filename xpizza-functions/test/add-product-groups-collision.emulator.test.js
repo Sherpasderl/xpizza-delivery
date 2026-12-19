@@ -93,7 +93,7 @@ async function wipe() {
   src.structure.variant_items = { ...src.structure.variant_items, rice_white: { label: 'Opción', variantIds: ['rice_white_a', 'rice_white_b'] } };
   const { inputs, built } = buildSourceCandidate(rid, src);
   assert.ok(built.items.some((i) => i.key === 'rice_white') && built.extras.some((e) => e.key === 'rice_white'), 'premise: rice_white is BOTH a dish (the launcher) and an extra');
-  const shadowInput = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'apc' };
+  const shadowInput = { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: built.extras, source_sha: 'apc' };
   // the FIRST version: no active catalog, so no baseline the overlap could be new against
   await realPublish.publishVersion(fs, rid, shadowInput, { mirror: makeRtdbMirror(rtdb), expected: { activeVersionId: null } });
   // the SAME overlap again, over itself: it already exists in the active catalog → publishable (addition-scoped)

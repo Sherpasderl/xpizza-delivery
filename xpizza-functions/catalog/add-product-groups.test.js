@@ -16,7 +16,7 @@ const MODE = { x_pizza: 'name', la_musa: 'id' };
 const CAT = { x_pizza: 'ny', la_musa: 'noodles' };
 // the handler's own mapping (edit-catalog-handler.js): item sinks, else the group label/prompt sink
 const fieldProblem = (f, v) => checkValue(v, Object.prototype.hasOwnProperty.call(FIELD_SINKS.item, f) ? FIELD_SINKS.item[f] : FIELD_SINKS.variant.label);
-const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }); return { items: b.items, extras: b.extras, structure: b.structure }; };
+const build = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode }); return { items: b.items, extras: b.extras, structure: b.structure }; };
 const L = 'tmp:llllllll-0001'; const V = ['tmp:vvvvvvvv-0001', 'tmp:vvvvvvvv-0002', 'tmp:vvvvvvvv-0003'];
 
 // a portal-shaped group: a launcher + options, tmp refs in BOTH namespaces, nothing the server owns

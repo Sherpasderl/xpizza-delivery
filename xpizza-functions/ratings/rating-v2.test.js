@@ -12,6 +12,7 @@ const V2 = require('./rating-v2');
 const { rateOrderCore, touchRedactJournal } = require('./rate-order');
 const { stampRatingFulfilment } = require('./rating-fulfilment');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const { MENU_BY_RESTAURANT } = require(path.join(FN, 'menu-pricing'));
 const SE = require(path.join(FN, 'signup-endpoints'));
 const ACCOUNT = require(path.join(FN, 'account-lib'));
@@ -66,7 +67,7 @@ async function place(db, uid, id, { rid = 'x_pizza', items } = {}) {
   const u = buildCreateOrderUpdates({ orderId: id, orderType: 'pickup', now: 1, trackingToken: 'tk' + id.slice(-4), total: 300, lat: null, lng: null,
     fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '1x', notes: '', payment_method: 'cash' }, hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
     restaurantId: rid, priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-  if (uid) attachCustomerAttribution(u, id, uid, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body });
+  if (uid) attachCustomerAttribution(u, id, uid, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body, tables: await publishedTables(rid) });
   await db.ref().update(u);
 }
 const fulfil = async (db, id, status = 'delivered', now = 1000) => { db.set(`orders/${id}/status`, status); return stampRatingFulfilment(db, { orderId: id, status, eventTime: now }); };

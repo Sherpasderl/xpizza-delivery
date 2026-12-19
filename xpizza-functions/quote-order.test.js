@@ -5,13 +5,14 @@
 // composed from the SAME functions the order path uses, so these tests price a shared fixture through
 // both compositions and compare — rather than asserting the endpoint's arithmetic in isolation.
 const assert = require('assert');
+const { seedPair, codeTables } = require('./test/_code-tables');   // B5: tables state their pair; hand-built ones get the code seed's
 const { readFileSync } = require('fs');
 const { join } = require('path');
 const { computeServerTotal, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { orderBreakdownCents } = require('./order-money');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const T = (rid, over = {}) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
+const T = (rid, over = {}) => seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid], ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT[rid], ...(over.extras || {}) } });
 // SHARED FIXTURES — the same carts drive both the quote composition and the order composition, AND
 // compute-server-net.test.js's parity assertions. Imported rather than copied: two copies agree with
 // each other for as long as nobody edits one, which is not the same as agreeing with production.

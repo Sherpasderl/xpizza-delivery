@@ -50,14 +50,7 @@ const readDraft = async () => {
   const snap = await sourceRefOf(db, RID).get();
   return { source: snap.data(), updateTime: encodeUpdateTime(snap.updateTime) };
 };
-const readActiveBuilt = async () => {
-  const menu = await getRestaurantMenu(db, RID);
-  const inputs = sourceToBuildInputs({ items: menu.items.map((i) => ({ key: i.key, price: i.price, display: i.display })),
-    extras: menu.extras.map((e) => ({ key: e.key, price: e.price, display: e.display })), structure: menu.structure });
-  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
-  const live = await getActivePointer(db, RID);
-  return { built: { ...built, extras: inputs.extras }, versionId: live.version, extraRecords: built.extras };   // 1D add-product A: + the extras' records (the structural comparison)
-};
+const readActiveBuilt = require('./_portal-read-active').portalReadActive(db, RID);   // B5: the live version as production reads it for an edit (never rebuilt from a hand-assembled source)
 
 const save = (source, extra = {}) => editCatalogCore({ db, authorize: owner, readActiveBuilt, toPrecondition },
   { restaurantId: RID, source, baseSourceUpdateTime: extra.base, ...extra.body }, {});

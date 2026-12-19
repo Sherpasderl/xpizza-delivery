@@ -15,7 +15,7 @@ function createFakeDb(initial = {}) {
 
   function get(path) {
     let cur = root;
-    for (const k of parts(path)) { if (cur === null || typeof cur !== 'object' || !(k in cur)) return null; cur = cur[k]; }
+    for (const k of parts(path)) { if (cur === null || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, k)) return null; cur = cur[k]; }   // OWN keys only, like the real database: a path segment that matches an inherited name (constructor, __proto__) reads null (Codex #824 P2)
     return clone(cur);
   }
   function put(path, val) {

@@ -81,22 +81,24 @@ const NOW = 1_800_000_000_000;
     // (Codex #633 P1) the seed refuses while any brand lock is unreadable or unexpired — the N-section probe at brand_ops/tb_n is not a
     // lock: it steps aside for the seed and is put back, as it was
     const probe = (await db.ref('brand_ops/tb_n').once('value')).val(); await db.ref('brand_ops/tb_n').remove();
+    await require('./_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
     await require('./_seed-id-claims').seedIdClaims(db); await db.ref('brand_ops/tb_n').set(probe);   // G7a A0: the owner's REAL id-claim seed over the world as it stands (tb_brand, tb_norte, leg_x …), before the first create
     const input = { brand_id: 'tb_brand', location_name: 'Centro', phone: '+50499990000', hours: H7, prep_default_min: 20 };
     out = { draft: await S.createDraft(db, { input, opId: 'w1', callerUid: 'own', now: NOW }) };
     out.again = await S.createDraft(db, { input, opId: 'w1', callerUid: 'own', now: NOW + 1 });
     out.mat = await S.materializeBranch(db, { rid: 'tb_brand_centro', token: await draftTokenOf(db, 'tb_brand_centro'), location: { hub: { lat: 15.51, lng: -88.03 }, address_line: 'Blvd 1' }, now: NOW, callId: 'c1' });
-    out.not = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_brand_centro'], now: NOW, readers: { teamCount: async () => 1 } });
+    out.not = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_brand_centro'], now: NOW, readers: require('./_ready-readers').readyReaders() });   // G6 S5a: this cell is the transactions over the real RTDB; the readiness rule is admin/admin-activate.test.js
     await db.ref('restaurants/tb_brand_centro/handhelds/h1').set({ revoked: false, last_seen: 5 });
     await db.ref('menus/tb_brand').set({ v: 1 });
-    out.act = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_brand_centro'], now: NOW, readers: { teamCount: async () => 1 } });
+    out.act = await S.activateBrand(db, { brandId: 'tb_brand', open: ['tb_brand_centro'], now: NOW, readers: require('./_ready-readers').readyReaders() });   // G6 S5a: this cell is the transactions over the real RTDB; the readiness rule is admin/admin-activate.test.js
     out.pub = await B.publishBrandProjection(db, 'tb_brand', { now: NOW });
     out.bump = await S.bumpIdentityVersion(db, { rid: 'tb_norte', expectedVersion: 3 });
     out.pub2 = await B.publishBrandProjection(db, 'tb_brand', { now: NOW });
   });
   assert.deepStrictEqual([out.draft, out.again], [{ ok: true, rid: 'tb_brand_centro' }, { ok: true, rid: 'tb_brand_centro' }]);
   assert.deepStrictEqual(out.mat, { ok: true, rid: 'tb_brand_centro', state: 'staged' });
-  assert.deepStrictEqual(out.not, { ok: false, error: 'not_ready', unmet: { tb_brand_centro: ['no_handheld_online', 'menu_not_published'] } });
+  // G6 S5a: a brand activation answers the evaluator's items per branch (was { unmet }); the menu fact is the setup reader's here
+  assert.deepStrictEqual([out.not.ok, out.not.error, out.not.closing, out.not.branches.map((x) => [x.rid, x.items.filter((i) => !i.ok).map((i) => i.fix_hint)])], [false, 'not_ready', [], [['tb_brand_centro', ['no_handheld_online']]]]);
   assert.deepStrictEqual(out.act, { ok: true, opened: ['tb_brand_centro'] });
   assert.deepStrictEqual(await raw('brands/tb_brand/activation/state'), 'on');
   assert.deepStrictEqual(await raw('brands/tb_brand/locations'), { tb_norte: 'member', tb_brand_centro: 'member' });

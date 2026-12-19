@@ -34,11 +34,11 @@ function facturaVoidEligible(before, after) {
 const FACTURA_PLATFORM_RESTAURANTS = new Set(['x_pizza']);
 function usesPlatformFactura(restaurantId) { return FACTURA_PLATFORM_RESTAURANTS.has(restaurantId); }
 
-// The platform factura pricer keys lines by NAME, so a platform-factura restaurant must price by name. This judges the
-// EFFECTIVE mode (absent = the restaurant's default): a version published before the mode was recorded carries none, and
-// judging the raw value would refuse every live factura. Fail closed: a refusal here refuses the order.
+// The platform factura pricer keys lines by NAME and counts each extra entry once, so a platform-factura restaurant must
+// carry the pair name + count_once. The mode is the TABLES' own (B5: never a restaurant default; `qty` requires `id`, so a
+// valid pair in name mode IS count_once). A missing or invalid mode throws. Fail closed: a refusal here refuses the order.
 function assertFiscalKeyMode(restaurantId, keyMode) {
-  const mode = require('../menu-pricing').effectiveKeyMode(restaurantId, keyMode);
+  const mode = require('../menu-pricing').effectiveKeyMode(keyMode);
   if (usesPlatformFactura(restaurantId) && mode !== 'name') throw new Error(`fiscal_key_mode_unsupported: ${restaurantId} prices by ${mode}`);
 }
 // The same fence as a verdict, for the request handlers: false refuses the request before anything is written, and logs why.

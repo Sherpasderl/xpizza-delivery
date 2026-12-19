@@ -52,12 +52,12 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   const rename = (o) => (typeof o === 'string' ? (map[o] || o) : Array.isArray(o) ? o.map(rename) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [map[k] || k, rename(v)])) : o);
   const src = rename(t);
   for (const it of [...src.items, ...src.extras]) { if (it.display) delete it.display.identity_id; }
-  await sourceRefOf(fs, RID).set(canonicalize(src));
+  await sourceRefOf(fs, RID).set(canonicalize(require('./_formless-names').withCategoryNames(src)));   // B12: a made-up restaurant has no order form, so its categories are named
   const snap = await sourceRefOf(fs, RID).get();
   // the candidate as contract/third-brand builds it, plus the renamed extras' own price table (buildCatalogV2 opts.extrasTable)
   const inputs = sourceToBuildInputs(snap.data());
-  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras });
-  const candidate = { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (snap.data().extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
+  const built = buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  const candidate = { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: (snap.data().extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
   await publishVersion(fs, RID, { ...candidate, source_sha: 'mirror-keys' },
     { expected: { activeVersionId: null, draftRevision: encodeUpdateTime(snap.updateTime) }, mirror: makeRtdbMirror(rtdb) });
   const ptr = await getActivePointer(fs, RID);

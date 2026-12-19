@@ -32,7 +32,7 @@ admin.initializeApp({ projectId: PROJECT_ID, databaseURL: RTDB_URL });
 
 (async () => {
   console.log(`branches-admin — project ${PROJECT_ID}`);
-  const code = await runBranchesAdmin({ rtdb: admin.database(), op, id, opts: parseOpts(flags), apply: argv.includes('--apply'), nowMs: Date.now(),
+  const code = await runBranchesAdmin({ rtdb: admin.database(), fs: admin.firestore(), adminAuth: admin.auth(), op, id, opts: parseOpts(flags), apply: argv.includes('--apply'), nowMs: Date.now(),
     callId: `cli_${crypto.randomBytes(6).toString('hex')}`, log: (l) => console.log(l) });
   process.exit(code);
 })().catch((e) => { console.error('branches-admin FAILED:', e && e.message); process.exit(1); });

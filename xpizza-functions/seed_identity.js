@@ -102,6 +102,27 @@ async function seedOne(db, rid, id) {
   return created && tx.committed ? 'written' : 'exists';
 }
 
+// THE SEED BODY (G6 S5a, Codex #921; asm21 merge): every identity goes through seedOne above — ONE create-only transaction per
+// identity, never a read followed by a `set`. A seed that lands late (started before a branch existed, written after it was created,
+// activated, edited) can therefore never overwrite an identity or take its `version` back to 1: the branch lifecycle
+// (branches/branch-store.js) relies on identity.version never moving backwards. One implementation (seedOne), two callers.
+// → { [rid]: 'written' | 'skipped' }
+async function seedIdentities(db, identities, log = () => {}) {
+  // Validate every payload up front — refuse to write anything if any is malformed.
+  for (const [rid, id] of Object.entries(identities)) assertIdentityShape(rid, id);
+  const out = {};
+  for (const [rid, id] of Object.entries(identities)) {
+    if ((await seedOne(db, rid, id)) === 'exists') {
+      out[rid] = 'skipped';
+      log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);
+      continue;
+    }
+    out[rid] = 'written';
+    log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);
+  }
+  return out;
+}
+
 async function main() {
   if (!XPIZZA_INSTANCE) throw new Error('ULTRAMSG_INSTANCE_ID not set — required for x_pizza whatsapp_instance');
 
@@ -113,22 +134,13 @@ async function main() {
   });
   const db = admin.database();
 
-  // Validate every payload up front — refuse to write anything if any is malformed.
-  for (const [rid, id] of Object.entries(IDENTITIES)) assertIdentityShape(rid, id);
-
-  for (const [rid, id] of Object.entries(IDENTITIES)) {
-    if ((await seedOne(db, rid, id)) === 'exists') {
-      console.log(`[seed] ${rid}/identity already exists — skipping (idempotent)`);
-      continue;
-    }
-    console.log(`[seed] ${rid}/identity written (active=${id.active}, whatsapp_enabled=${id.whatsapp_enabled}, version=${id.version})`);
-  }
+  await seedIdentities(db, IDENTITIES, console.log);
 
   console.log('[seed] done');
   process.exit(0);
 }
 
-module.exports = { assertIdentityShape, IDENTITIES, seedOne };
+module.exports = { assertIdentityShape, IDENTITIES, seedOne, seedIdentities };
 
 if (require.main === module) {
   main().catch((e) => {

@@ -2,8 +2,9 @@
 // B5 (PLAN r0 §1.1, r1 §7, r5 §1 / §3) — extras_model and the weekend-policy STATEMENT are SOURCE fields: validated,
 // carried by the real build into the candidate a publish validates, and known to the source accounting — for every
 // restaurant the same way, with NOTHING else of the build changing. weekend_only_cats is never touched.
-// The sources are the real seed's (tools/seed-source-store.js), which builds the shape the founders hold today:
-// key_mode, no extras_model, no statement.   Run: node catalog/pricing-pair-source.test.js
+// The sources are the real seed's (tools/seed-source-store.js). COMMIT B: the seed emits the FULL shape (pair + statement) — the
+// only shape a version is published in; the shape a source had BEFORE the migration (key_mode, no extras_model, no statement) is
+// that seed without the two fields, and it must still validate (the populate tool reads it).   Run: node catalog/pricing-pair-source.test.js
 const assert = require('assert');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { validateSource, sourceToBuildInputs, KNOWN_STRUCTURE_FIELDS } = require('./source-store');
@@ -19,14 +20,18 @@ assert.ok(KNOWN_STRUCTURE_FIELDS.includes('weekend_policy'), '🔴 SRC-KNOWN-FIE
 ok('weekend_policy is a known structure field');
 
 for (const rid of ['x_pizza', 'la_musa']) {
-  const seeded = buildSourceFromCode(rid);
-  assert.ok(seeded.key_mode && seeded.extras_model === undefined && seeded.structure.weekend_policy === undefined, `premise ${rid}: the seed builds the legacy shape (key_mode alone, no statement)`);
+  const full = buildSourceFromCode(rid);
+  assert.deepStrictEqual([full.extras_model, full.structure.weekend_policy], [MODEL[rid], { authored: true }], `🔴 SRC-SEED-FULL ${rid}: the seed states its pair and its weekend policy`);
+  const seeded = clone(full); delete seeded.extras_model; delete seeded.structure.weekend_policy;   // the pre-migration shape
   const pop = populated(seeded, rid);
+  assert.deepStrictEqual(pop, full, `premise ${rid}: populating the pre-migration shape gives exactly the seed`);
 
   // ── validation: the three transitional shapes; the pair's domain; the statement's exact form ──
   assert.strictEqual(reason(seeded, rid), 'valid', `🔴 SRC-LEGACY ${rid}: the key_mode-only source the founders hold today still validates`);
   assert.strictEqual(reason(pop, rid), 'valid', `🔴 SRC-PAIR ${rid}: the populated source validates`);
-  { const s = clone(pop); delete s.key_mode; assert.match(reason(s, rid), /source_malformed: .*extras_model_without_key_mode/, `🔴 SRC-MODEL-ALONE ${rid}`); }
+  { const s = clone(pop); delete s.key_mode; assert.match(reason(s, rid), /source_malformed: .*key_mode is required/, `🔴 SRC-MODEL-ALONE ${rid}: no key mode ⇒ refused (there is no restaurant default)`); }
+  { const s = clone(seeded); delete s.key_mode; assert.match(reason(s, rid), /source_malformed: .*key_mode is required/, `🔴 SRC-NO-MODE ${rid}: a source that states nothing is refused`); }
+  assert.match(reason({ ...clone(pop), extras_model: null }, rid), /source_malformed: .*extras_model/, `🔴 SRC-MODEL-NULL ${rid}: a stored null is refused, never read as absence`);
   for (const bad of ['each', '', 1, ['qty']]) assert.match(reason({ ...clone(pop), extras_model: bad }, rid), /source_malformed: .*pricing_pair_invalid/, `🔴 SRC-MODEL-DOMAIN ${rid}: extras_model ${JSON.stringify(bad)} is refused`);
   if (pop.key_mode === 'name') assert.match(reason({ ...clone(pop), extras_model: 'qty' }, rid), /source_malformed: .*pricing_pair_invalid/, `🔴 SRC-COUPLING ${rid}: qty with name is refused`);
   if (pop.key_mode === 'id') assert.strictEqual(reason({ ...clone(pop), extras_model: 'count_once' }, rid), 'valid', `🔴 SRC-DECORRELATED ${rid}: id + count_once is a valid pair`);

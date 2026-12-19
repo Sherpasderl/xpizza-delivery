@@ -34,7 +34,7 @@ const allow = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const asRole = (role) => async () => ({ ok: true, uid: `u_${role}`, role, actor: `${role}@x.hn` });
 
 const srcOf = (rid, mutate) => { const s = JSON.parse(JSON.stringify(buildSourceFromCode(rid))); if (mutate) mutate(s); return s; };
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const setPrice = (key, val) => (s) => { const it = s.items.find((x) => x.key === key); it.price = val; it.display.price = val; };
 
 // A harness that holds a live version + a draft, and records every publish attempt.
@@ -48,7 +48,7 @@ function harness(rid, draftSrc, { activeVersionId = ACTIVE, draftUpdateTime = T_
       authorize: allow,
       readActiveBuilt: async () => {   // 1D add-product A: the comparator also needs the extras' display records
         const i = sourceToBuildInputs(liveSrc);
-        return { built: builtOf(liveSrc, rid), versionId: state.activeVersionId, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras };
+        return { built: builtOf(liveSrc, rid), versionId: state.activeVersionId, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras };
       },
       readDraft: async () => ({ source: state.draft, updateTime: state.draftUpdateTime }),
       publishVersion: async (_db, r, input, opts) => {
@@ -217,12 +217,20 @@ const ackFor = (diff) => diff.largeChangeSet.map((l) => ({ key: l.key, surface: 
     // A boolean anyone can send is not an owner acknowledgement. The whole point of the fiscal gate is
     // that a PERSON with legal responsibility for the SAR document signed off; if any dispatcher or
     // kitchen-staff member can set the flag, the gate records a signature nobody gave.
+    // G7a A1 (owner 2026-12-12, P2-13 = A — ONE rule for every restaurant): a dispatcher and kitchen staff hold no
+    // catalog.publish, so they are refused at the publish gate itself, before the fiscal gate is reached.
     for (const role of ['dispatcher', 'staff']) {
       const hr = harness('x_pizza', srcOf('x_pizza', setPrice('Margherita', 320)));
       const rr = await publishEditedCore({ ...hr.deps, authorize: asRole(role) }, { restaurantId: 'x_pizza', token: hr.tokenFor().token, fiscalAck: true }, {});
-      assert.strictEqual(rr.status, 403, `a ${role} sending fiscalAck:true → 403`);
-      assert.strictEqual(rr.body.error, 'not_owner', `a ${role} sending fiscalAck:true → not_owner, DISTINCT from fiscal_ack_required`);
-      assert.strictEqual(hr.state.publishes.length, 0, `a ${role} publishes nothing`);
+      assert.deepStrictEqual([rr.status, rr.body.error, hr.state.publishes.length], [403, 'not_authorized', 0], `a ${role} sending fiscalAck:true → refused at the publish gate, publishes nothing`);
+    }
+    // The FISCAL gate stays its own gate: a caller holding catalog.publish WITHOUT catalog.fiscal_ack (no role holds that pair
+    // today, and the gate must not depend on that) is refused not_owner — DISTINCT from fiscal_ack_required.
+    const publisher = async () => ({ ok: true, uid: 'u_pub', actor: 'pub@x.hn', caps: ['catalog.edit', 'catalog.publish'] });
+    {
+      const hr = harness('x_pizza', srcOf('x_pizza', setPrice('Margherita', 320)));
+      const rr = await publishEditedCore({ ...hr.deps, authorize: publisher }, { restaurantId: 'x_pizza', token: hr.tokenFor().token, fiscalAck: true }, {});
+      assert.deepStrictEqual([rr.status, rr.body.error, hr.state.publishes.length], [403, 'not_owner', 0], 'a publisher without the fiscal capability sending fiscalAck:true → not_owner, DISTINCT from fiscal_ack_required');
     }
     // NEITHER CONDITION IS SUFFICIENT ALONE: an owner without the acknowledgement is still refused, and
     // refused as a MISSING ACK rather than as a permissions problem — the two are different fixes.
@@ -231,11 +239,11 @@ const ackFor = (diff) => diff.largeChangeSet.map((l) => ({ key: l.key, surface: 
     assert.strictEqual(rNoAck.body.error, 'fiscal_ack_required', 'an owner without the ack is refused for the ack, not for the tier');
     // ...and a non-owner without the ack is told the thing they can actually act on: they are not the owner
     const hNeither = harness('x_pizza', srcOf('x_pizza', setPrice('Margherita', 320)));
-    const rNeither = await publishEditedCore({ ...hNeither.deps, authorize: asRole('dispatcher') }, { restaurantId: 'x_pizza', token: hNeither.tokenFor().token }, {});
+    const rNeither = await publishEditedCore({ ...hNeither.deps, authorize: publisher }, { restaurantId: 'x_pizza', token: hNeither.tokenFor().token }, {});
     assert.strictEqual(rNeither.body.error, 'not_owner', 'a non-owner with no ack is told they are not the owner (acking would not help them)');
     // an owner of the OTHER brand is not an owner here — the tier is per-restaurant, and authorize is
     // what enforces that, so a role of 'owner' arriving for the wrong rid can only come from a bug
-    ok('the fiscal ack must come from an OWNER: dispatcher/staff sending fiscalAck:true are refused as not_owner, and neither condition alone suffices');
+    ok('the fiscal ack must come from an OWNER: dispatcher/staff are refused at the publish gate; a publisher without the fiscal capability is refused as not_owner; neither condition alone suffices');
 
     // la_musa issues its own fiscal documents, so it must NOT be gated — a gate that applied to every
     // brand would be paperwork nobody can satisfy for a merchant with no platform factura.
@@ -243,13 +251,12 @@ const ackFor = (diff) => diff.largeChangeSet.map((l) => ({ key: l.key, surface: 
     const rl = await publishEditedCore(l.deps, { restaurantId: 'la_musa', token: l.tokenFor().token }, {});
     assert.strictEqual(rl.status, 200, 'la_musa publishes with no fiscalAck');
     assert.strictEqual(l.state.publishes.length, 1, 'and really publishes');
-    // ...and la_musa is untouched by the OWNER requirement too — it has no platform factura, so an
-    // owner tier would gate a merchant on a document they do not owe. Every tier still publishes it.
+    // ...and the ONE rule holds at la_musa exactly as at x_pizza: only the owner publishes (above); a dispatcher and kitchen
+    // staff are refused at the publish gate, with nothing published
     for (const role of ['dispatcher', 'staff']) {
       const lm = harness('la_musa', srcOf('la_musa', setPrice('dimsum_01', 250)));
       const rm = await publishEditedCore({ ...lm.deps, authorize: asRole(role) }, { restaurantId: 'la_musa', token: lm.tokenFor().token }, {});
-      assert.strictEqual(rm.status, 200, `la_musa: a ${role} publishes normally — the owner gate is x_pizza-only`);
-      assert.strictEqual(lm.state.publishes.length, 1, `la_musa: a ${role} really publishes`);
+      assert.deepStrictEqual([rm.status, rm.body.error, lm.state.publishes.length], [403, 'not_authorized', 0], `🔴 la_musa: a ${role} no longer publishes (no founder exception)`);
     }
     ok('x_pizza requires fiscalAck === true (10 falsey AND truthy-but-not-true forms refused, incl. the string "false"); la_musa, which issues its own facturas, is not gated');
   }

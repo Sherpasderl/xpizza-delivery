@@ -109,7 +109,8 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   ok('pins: the order body (lat/lng + pin_confirmed:true) and the quote body (pin:{lat,lng,confirmed}); a dark quote response is unchanged');
 
   // ── the money seams: computeServerNet charges ONLY a server-made ctx; the gate's recompute includes it ──
-  const { computeServerNet } = require('../compute-server-net');
+  const { codeTables } = require('../test/_code-tables');   // B5: the code seed's tables, stating their pair (no in-code pricing path)
+  const computeServerNet = (o) => require('../compute-server-net').computeServerNet({ tables: codeTables(o.rid), ...o });
   const { applyConfirmedNetGate } = require('../token-gate');
   const cart = [{ name: 'Margherita', qty: 1 }];
   const base = computeServerNet({ items: cart, rid: 'x_pizza' });
@@ -120,7 +121,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   assert.deepStrictEqual(computeServerNet({ items: cart, rid: 'x_pizza', deliveryContext: JSON.parse(JSON.stringify(ctx)) }), base, '🔴 a JSON copy of a server ctx (what a request could carry) is ignored');
   assert.deepStrictEqual(computeServerNet({ items: cart, rid: 'x_pizza', deliveryContext: prom('u1') }).net_total_cents, base.net_total_cents, 'promo → envío free in the net');
   const quiet = { warn() {}, log() {}, error() {} };
-  const gi = { submittedCart: cart, rid: 'x_pizza', expectedNetCents: base.net_total_cents + 3000, enforce: false, nowMs: Date.now() };
+  const gi = { submittedCart: cart, rid: 'x_pizza', tables: codeTables('x_pizza'), expectedNetCents: base.net_total_cents + 3000, enforce: false, nowMs: Date.now() };
   const g1 = await applyConfirmedNetGate({ gateInput: gi, recordedTotalCents: base.net_total_cents + 3000, releaseHold: async () => {}, orderId: 'o', log: quiet, deliveryContext: ctx });
   assert.deepStrictEqual([g1.refuse, g1.provenance.charged_net_cents], [null, base.net_total_cents + 3000], 'the gate approves food + envío');
   const g0 = await applyConfirmedNetGate({ gateInput: gi, recordedTotalCents: base.net_total_cents + 3000, releaseHold: async () => {}, orderId: 'o', log: quiet });
@@ -156,8 +157,8 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     const { gateConfirmedNet } = require('../token-gate');
     const p3x = P.readPricing(RAW, 'r3');                                            // free_delivery ON
     const ctxOf2 = (o) => P.quoteDelivery({ pricing: p3x, hub: HUB, mode: 'delivery', pin: { ...north(1), confirmed: true }, customerUid: null, ...o }).ctx;
-    const tok = (ctx, customerId = null) => issueQuote({ items: cart, rid: 'x_pizza', customerId, deliveryContext: ctx, nowMs: Date.now() }).quote_token;
-    const gate = (token, ctx) => gateConfirmedNet({ token, submittedCart: cart, rid: 'x_pizza', secret: process.env.QUOTE_TOKEN_SECRET, deliveryContext: ctx, nowMs: Date.now() });
+    const tok = (ctx, customerId = null) => issueQuote({ items: cart, rid: 'x_pizza', tables: codeTables('x_pizza'), customerId, deliveryContext: ctx, nowMs: Date.now() }).quote_token;
+    const gate = (token, ctx) => gateConfirmedNet({ token, submittedCart: cart, rid: 'x_pizza', tables: codeTables('x_pizza'), secret: process.env.QUOTE_TOKEN_SECRET, deliveryContext: ctx, nowMs: Date.now() });
     const pickupTok = tok(P.quoteDelivery({ pricing: p3x, hub: HUB, mode: 'pickup' }).ctx);
     const memberDelivery = ctxOf2({ customerUid: 'u9' });                            // promo → envío free → SAME total as pickup
     assert.strictEqual(computeServerNet({ items: cart, rid: 'x_pizza', deliveryContext: memberDelivery }).net_total_cents, base.net_total_cents, 'premise: the totals are equal');

@@ -41,10 +41,15 @@ ok('placement: after the held record\'s attribution, after the immediate record\
 
 // 3. behaviour — run each hunk as written
 const X = Object.keys(MENU_BY_RESTAURANT.x_pizza);
-const tables = { restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza };
+const tables = require('./test/_code-tables').codeTables('x_pizza');   // B5: the code seed's tables, stating their pair
 const ctxUsable = { usableAsIdentity: true, objects: X.map((k, i) => ({ kind: 'dish', legacyKey: k, canonicalId: `cid${i}` })) };
+// B5: the hunks AS THEY ARE WRITTEN TODAY (the file itself, not the text un-applied to an older layer's base): they hand the key mode of
+// this charge's tables to dishQtyOf, which no longer has a restaurant default to fall back on
+const today = require('fs').readFileSync(require('path').join(__dirname, 'index.js'), 'utf8');
+const blockToday = (h) => { assert.strictEqual(today.split(h.begin).length - 1, 1, `${h.name}: the hunk is in index.js exactly once`); return today.slice(today.lastIndexOf('\n', today.indexOf(h.begin)) + 1, today.indexOf(h.end) + h.end.length + 1); };
 for (const h of HUNKS) {
-  const src = block(h);
+  const src = blockToday(h);
+  assert.ok(/keyModeOfTables\(pricingTables\)/.test(src), `🔴 ${h.name}: the hunk hands dishQtyOf the key mode of THIS charge's tables`);
   const run = (context) => {
     const orderId = 'XPZ-1';
     const rec = { order_id: orderId, total: 299, items_text: '2x', status: 'new', total_cents: 29900 };

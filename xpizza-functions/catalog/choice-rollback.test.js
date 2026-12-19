@@ -22,8 +22,8 @@ const RID = 'la_musa';
 const PAD = 'noodle_01';
 const inputOf = (src, sha) => {
   const i = sourceToBuildInputs(src);
-  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable });
-  return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: src.key_mode, source_sha: sha };
+  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel });
+  return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: src.key_mode, extras_model: src.extras_model, source_sha: sha };
 };
 const pointerOf = async (db) => { const s = await db.collection('restaurants').doc(RID).collection('meta').doc('active_version').get(); return s.exists ? (s.data() || {}).version || null : null; };
 
@@ -73,7 +73,7 @@ const pointerOf = async (db) => { const s = await db.collection('restaurants').d
       const AP = require('./add-product'); const CC = require('./choice-compare');
       const conv = AP.allocateAdditions({ incoming: CT.apply(src, { op: 'choice.add', key, label: 'Tamaño', options: [{ ref: 'tmp:pv-a-xxxxxxx', choice: 'Chica' }, { ref: 'tmp:pv-b-xxxxxxx', choice: 'Grande', price: 999 }] }).source,
         stored: src, activeItems: src.items, keyMode: src.key_mode === 'id' ? 'id' : 'name', hwm: null, registryHasKey: () => false, authoring: true, prepareExisting: CC.prepareExistingGroups }).source;
-      const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, source_sha: sha }; };
+      const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, extras_model: s.extras_model, source_sha: sha }; };
       const db = makeDb(); const p0 = async () => { const x = await db.collection('restaurants').doc(rid).collection('meta').doc('active_version').get(); return x.exists ? x.data().version : null; };
       const v1 = (await publishVersion(db, rid, inp(src, 'pv1'), { expected: { activeVersionId: null } })).versionId;
       await assert.rejects(() => publishVersion(db, rid, inp(conv, 'pv2'), { expected: { activeVersionId: v1 } }), (e) => e && e.code === 'choice_on_reward_dish' && e.key === key, `S3PV-PUBLISH ${rid}: refused at the flip`);
@@ -89,7 +89,7 @@ const pointerOf = async (db) => { const s = await db.collection('restaurants').d
     const AP = require('./add-product'); const CC = require('./choice-compare');
     const grouped = AP.allocateAdditions({ incoming: CT.apply(XP, { op: 'choice.add', key: plain, label: 'Tamaño', options: [{ ref: 'tmp:fg-a-xxxxxxx', choice: 'Chica' }, { ref: 'tmp:fg-b-xxxxxxx', choice: 'Grande', price: 999 }] }).source,
       stored: XP, activeItems: XP.items, keyMode: 'name', hwm: null, registryHasKey: () => false, authoring: true, prepareExisting: CC.prepareExistingGroups }).source;
-    const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, source_sha: sha }; };
+    const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, extras_model: s.extras_model, source_sha: sha }; };
     assert.ok(!('variant_items' in XP.structure), 'premise: the original X Pizza has no variant_items');
     const db = makeDb();
     const v1 = (await publishVersion(db, 'x_pizza', inp(XP, 'fg1'), { expected: { activeVersionId: null } })).versionId;
@@ -105,7 +105,7 @@ const pointerOf = async (db) => { const s = await db.collection('restaurants').d
   STRUCT.choiceEdit = false;
   {
     const XP = buildSourceFromCode('x_pizza');
-    const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, source_sha: sha }; };
+    const inp = (s, sha) => { const i = sourceToBuildInputs(s); const b = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }); return { items: b.items, structure: b.structure, extras: i.extras, extraRecords: b.extras, key_mode: s.key_mode, extras_model: s.extras_model, source_sha: sha }; };
     const ptr = async (db, rid) => (await db.collection('restaurants').doc(rid).collection('meta').doc('active_version').get()).data().version;
     // the DRAWER (today's feature, the switch OFF): a NEW sized dish creates the brand's first group
     const AP = require('./add-product');

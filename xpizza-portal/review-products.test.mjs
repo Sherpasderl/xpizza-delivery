@@ -151,7 +151,7 @@ test('«Productos» — from the REAL catalogDiff: a group renamed and moved —
   const { buildCatalogV2 } = req('./catalog/form-menu-source');
   const { catalogDiff } = req('./catalog/catalog-edit');
   const { createDraft, editItem, draftSource } = await import('./editor.js');
-  const build = (src) => { const i = sourceToBuildInputs(src); return buildCatalogV2('la_musa', { formData: i.formData, priceTable: i.priceTable }); };
+  const build = (src) => { const i = sourceToBuildInputs(src); return buildCatalogV2('la_musa', { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel }); };
   const live = buildSourceFromCode('la_musa');
   const d = createDraft(JSON.parse(JSON.stringify(live)));
   assert.equal(editItem(d, 'noodle_01', { name: 'Pad Thai Especial', cat: 'rice' }), true, 'premise: the portal\'s own writer accepts the edit');

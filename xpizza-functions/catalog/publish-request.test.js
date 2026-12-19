@@ -32,7 +32,7 @@ const rtdb = () => createFakeDb({
   },
   dispatchers: { disp01: true, mgrDsp01: true },
 });
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const meta = (fs, rid, id) => fs.collection('restaurants').doc(rid).collection('meta').doc(id);
 const setSource = (fs, rid, d) => meta(fs, rid, 'source').set(d);
 const setPtr = (fs, rid, p) => meta(fs, rid, 'active_version').set(p);
@@ -60,15 +60,24 @@ function store(rid = FISCAL) {
 const as = (uid, token = {}) => ({ uid, token: { name: 'TOKEN NAME (never used)', ...token } });
 const slotOf = async (fs, rid = FISCAL) => { const s = await PR.requestRefOf(fs, rid).get(); return s.exists ? s.data() : null; };
 
-test('WHO (codex P1-1): only a manager grant + menu permission on a factura brand; owner / non-factura → 409; everyone else → 403', async () => {
+test('WHO (codex P1-1; G7a A1, owner 2026-12-12 P2-13 = A): a manager grant + menu permission, at EVERY restaurant; the owner → 409; everyone else → 403', async () => {
   const db = rtdb();
   const S = store();
   const token = await S.tokenFor();
   const call = (uid, rid = FISCAL, extra) => PR.requestPublishCore(S.deps(db), as(uid, extra), { restaurantId: rid, token });
   assert.deepStrictEqual((await call('ownerA')).status, 409, 'the owner publishes directly');
   assert.strictEqual((await call('ownerA')).body.error, 'not_applicable');
-  assert.deepStrictEqual(await call('mgrPl01', PLAIN), { status: 409, body: { error: 'not_applicable', detail: 'this brand publishes without the owner' } }, 'a non-factura brand: the manager publishes directly');
-  for (const uid of ['mgrOff01', 'disp01', 'staff01', 'nobody01']) assert.deepStrictEqual(await call(uid), { status: 403, body: { error: 'forbidden' } }, `${uid} (catalog.publish alone is never enough)`);
+  assert.deepStrictEqual([(await call('ownerB', PLAIN)).status, (await call('ownerB', PLAIN)).body.error], [409, 'not_applicable'], 'the owner of a brand with no platform factura publishes directly too');
+  for (const uid of ['mgrOff01', 'disp01', 'staff01', 'nobody01']) assert.deepStrictEqual(await call(uid), { status: 403, body: { error: 'forbidden' } }, `${uid} holds no catalog.request_publish`);
+  assert.deepStrictEqual(await call('mgrOn01', PLAIN), { status: 403, body: { error: 'forbidden' } }, 'a manager of ANOTHER brand');
+  // the predicate is the request capability itself — never inferred from being able to edit, never offered to a publisher
+  assert.deepStrictEqual([PR.canRequestPublish({ ok: true, caps: ['catalog.read_editor', 'catalog.edit'] }, FISCAL), PR.canRequestPublish({ ok: true, caps: ['catalog.edit', 'catalog.request_publish'] }, FISCAL),
+    PR.canRequestPublish({ ok: true, caps: ['catalog.request_publish', 'catalog.publish'] }, FISCAL), PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, FISCAL)], [false, true, false, false], '🔴 catalog.request_publish decides, and only without catalog.publish');
+  {   // 🔴 ONE rule for every restaurant: at a brand with NO platform factura the permitted manager sends to the owner, exactly as at one with it
+    const dbP = rtdb(); const SP = store(PLAIN); const tokenP = await SP.tokenFor();
+    const rp = await PR.requestPublishCore(SP.deps(dbP), as('mgrPl01'), { restaurantId: PLAIN, token: tokenP });
+    assert.deepStrictEqual([rp.status, rp.body.ok, (await slotOf(SP.fs, PLAIN)).by], [200, true, 'mgrPl01'], 'a permitted manager of a brand with no platform factura SENDS (no factura condition)');
+  }
   assert.deepStrictEqual(await call('mgrOn01', FISCAL, { customer: true }), { status: 403, body: { error: 'forbidden' } }, 'a customer token');
   assert.deepStrictEqual(await call('mgrOn01', FISCAL, { handheld: true }), { status: 403, body: { error: 'forbidden' } }, 'a handheld token');
   assert.strictEqual(await slotOf(S.fs), null, 'no refusal wrote anything');

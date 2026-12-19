@@ -25,7 +25,7 @@ const { ServerValue } = require('firebase-admin/database');
 
 const RESET_MODULE = process.env.RESET_MODULE ? path.resolve(process.env.RESET_MODULE) : path.join(__dirname, '..', 'availability-reset');
 const AR = require(RESET_MODULE);
-const { checkItemAvailability } = require('../availability-gate');
+const checkItemAvailability = (db, items, rid) => require('../availability-gate').checkItemAvailability(db, items, rid, require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode);   // B5: the gate takes the key mode (the code seed's own statement) — never a restaurant default
 const formsReducer = require('../../xpizza-orders/availability-reducer');   // the FORMS' copy (byte-identical to the server's — asserted in P3)
 
 const NS = 'demo-xpizza';

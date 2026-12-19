@@ -46,10 +46,10 @@ const role = (r) => async () => (r === 'manager'
   ? { ok: true, uid: 'u_manager', role: 'manager', actor: 'manager@x.hn', caps: capsFor({ manager: true, manager_menu: true }, 'member') }
   : { ok: true, uid: `u_${r}`, role: r, actor: `${r}@x.hn` });
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode, extrasModel: i.extrasModel }), extras: i.extras }; };
 const liveRead = (rid, live) => async () => {
   const i = sourceToBuildInputs(live);
-  return { built: builtOf(live, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras }).extras };
+  return { built: builtOf(live, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode, extrasModel: i.extrasModel }).extras };
 };
 // the add-product I/O exactly as 5f's own S2-core flow suite wires it (catalog/s2core-flow.test.js addProductOf): each brand's key mode
 const addProductOf = (rid) => ({ readKeyMode: async () => (rid === 'la_musa' ? 'id' : 'name'), hwmRef: () => ({ path: null, get: async () => ({ exists: false, data: () => undefined }) }),

@@ -87,7 +87,7 @@ async function state(rid, { certify = false, bump = 0 } = {}) {
      serve path uses — catalog-firestore.js documents buildTablesFromDocs as exactly that. */
   const { itemDocs, extraDocs } = await getRestaurantDocs(db, rid);
   const t = buildTablesFromDocs(itemDocs, extraDocs);
-  return { body, tables: { restaurantId: rid, menu: t.menu, extras: t.extras }, bumpedKey };
+  return { body, tables: require('../test/_code-tables').seedPair({ restaurantId: rid, menu: t.menu, extras: t.extras }), bumpedKey };   // B5: tables state their pair
 }
 
 /* ── the forms' OWN code, lifted out of the form rather than re-expressed ───────────────────────── */

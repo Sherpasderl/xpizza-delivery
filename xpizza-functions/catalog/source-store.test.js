@@ -7,8 +7,12 @@
 // than produce partial build inputs — a half-read source would publish a half-menu.
 const assert = require('assert');
 const { readSource, validateSource, sourceToBuildInputs, canonicalize } = require('./source-store');
-const { readLiteral, formSource, pricingKeyOf } = require('./form-menu-source');
+const { readLiteral, formSource } = require('../catalog/form-menu-source');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const pricingKeyOf = (rid, d, km = __KM(rid)) => require('../catalog/form-menu-source').pricingKeyOf(rid, d, km);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // A minimal well-formed x_pizza-shaped source (x_pizza keys items AND extras by NAME).
@@ -16,7 +20,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 // namespace the extras are validated against. The record shapes were already complete — the fixture
 // carried display prices and full extra records all along — so nothing here had to be invented.
 const GOOD = () => ({
-  restaurant_id: 'x_pizza', schema_version: 2,
+  restaurant_id: 'x_pizza', schema_version: 2, key_mode: 'name',   // B5: a source states its key mode
   items: [{ key: 'Margherita', price: 299, display: { id: 8, cat: 'individual', name: 'Margherita', price: 299 } }],
   extras: [{ key: 'Mozzarella', price: 50, display: { id: 'e4', cat: 'Salsas & Queso', name: 'Mozzarella', price: 50 } }],
   structure: {
@@ -66,9 +70,9 @@ const GOOD = () => ({
   //    ever match — a byte-identical no-op that quietly breaks every extra. ────────────────────────
   {
     const s = GOOD(); s.extras[0].key = 'e4';                                  // the form-local handle, not the price key
-    assert.throws(() => validateSource(s, 'x_pizza'), /extras key by NAME/, 'x_pizza extra keyed by its form id must THROW');
+    assert.throws(() => validateSource(s, 'x_pizza'), /an extra is keyed by its name under «name»/, 'x_pizza extra keyed by its form id must THROW');
     const lm = {
-      restaurant_id: 'la_musa', schema_version: 2,
+      restaurant_id: 'la_musa', schema_version: 2, key_mode: 'id',
       items: [{ key: 'dimsum_01', price: 223, display: { id: 'dimsum_01', cat: 'dim_sum', name: 'Wonton', price: 223 } }],
       extras: [{ key: 'Arroz Blanco', price: 50, display: { id: 'rice_white', cat: 'Acompañamientos', name: 'Arroz Blanco', price: 50 } }],
       // la_musa's renderer prints category labels, so the contract requires every category to carry one.
@@ -135,8 +139,11 @@ const GOOD = () => ({
   // ── 🔒 SCHEMA COMPLETENESS (grill C1): every field the CODE path reads must be representable ────
   //    A future code-only field would otherwise be invisible to the store and silently lost at 2b.
   {
-    const src = require('fs').readFileSync(require('path').join(__dirname, 'form-menu-source.js'), 'utf8');
-    const literalNames = [...src.matchAll(/read(?:Set)?Literal\(src, '([A-Z_]+)'/g)].map((m) => m[1]);
+    // B12: the one build body (catalog-build.js) names the literals it reads through the form reader's text adapter
+    // (text.read / text.readSet); the form reader (form-menu-source.js) still names the ones it reads itself.
+    const src = ['form-menu-source.js', 'catalog-build.js'].map((f) => require('fs').readFileSync(require('path').join(__dirname, f), 'utf8')).join('\n');
+    const literalNames = [...new Set([...src.matchAll(/(?:read(?:Set)?Literal\(src, |text\.read(?:Set)?\()'([A-Z_]+)'/g)].map((m) => m[1]))];
+    for (const must of ['MENU', 'EXTRAS', 'HAS_PHOTO', 'PICKUP_ONLY_CATS', 'WEEKEND_ONLY_CATS', 'TAG_BADGES', 'CATEGORIES']) assert.ok(literalNames.includes(must), `the scan still sees the read of ${must}`);
     assert.ok(literalNames.length >= 5, `expected the code path to read several literals, found ${literalNames}`);
     const { SOURCE_COVERED_LITERALS } = require('./source-store');
     for (const nm of literalNames) {
@@ -168,8 +175,8 @@ const GOOD = () => ({
 // publish that cannot fully describe the menu must not happen.
 {
   const { buildSourceFromCode } = require('../tools/seed-source-store');
-  const { extrasKeyOf } = require('./source-store');
-  const { pricingKeyOf: pkeyOf } = require('./form-menu-source');
+  const extrasKeyOf = (rid, d, km = require('./form-menu-source').codeSeedPairOf(rid).key_mode) => require('./source-store').extrasKeyOf(rid, d, km);   // B5: the key mode is stated (the code seed's)
+  const pkeyOf = (rid, d, km = require('./form-menu-source').codeSeedPairOf(rid).key_mode) => require('./form-menu-source').pricingKeyOf(rid, d, km);   // B5: the key mode is stated (the code seed's)
   const rejects = (label, source, rid, match) => {
     let threw = null;
     try { validateSource(source, rid); } catch (e) { threw = e; }
@@ -397,8 +404,8 @@ const GOOD = () => ({
 // ACCEPTED fails. A new field in the seed cannot pass until someone has thought about all five.
 {
   const { buildSourceFromCode } = require('../tools/seed-source-store');
-  const { extrasKeyOf } = require('./source-store');
-  const { pricingKeyOf: pkeyOf } = require('./form-menu-source');
+  const extrasKeyOf = (rid, d, km = require('./form-menu-source').codeSeedPairOf(rid).key_mode) => require('./source-store').extrasKeyOf(rid, d, km);   // B5: the key mode is stated (the code seed's)
+  const pkeyOf = (rid, d, km = require('./form-menu-source').codeSeedPairOf(rid).key_mode) => require('./form-menu-source').pricingKeyOf(rid, d, km);   // B5: the key mode is stated (the code seed's)
   const XSS = '<img src=x onerror=alert(1)>';
   // the one dish that overrides its category's exposure — Nutella for x_pizza, rice_03 for la_musa
   const ovKey = (s) => Object.keys(s.structure.exposure.item_overrides)[0];
@@ -464,7 +471,10 @@ const GOOD = () => ({
   const CONTRACT = {
     'restaurant_id':            { invalid: (s) => { s.restaurant_id = 'someone_else'; }, refs: NA('the rid is the identity, not a reference') },
     'schema_version':           { invalid: (s) => { s.schema_version = 1; }, refs: NA('a version number is a value, not a reference to another entity') },
-    'key_mode':                 { absent: NA('optional — a legacy source has none and validates through the restaurant default'), invalid: (s) => { s.key_mode = 'ID'; }, refs: NA('a key mode is a value, not a reference to another entity') },
+    'key_mode':                 { invalid: (s) => { s.key_mode = 'ID'; }, refs: NA('a key mode is a value, not a reference to another entity') },   // B5: REQUIRED — there is no restaurant default (the generic «absent» plant must be rejected)
+    'extras_model':             { absent: NA('a source from before the pricing migration states none: it still validates (the populate tool reads it) and is refused at publish — pricing_pair_required'), invalid: (s) => { s.extras_model = 'QTY'; }, invalidPair: (s) => { s.key_mode = 'name'; s.extras_model = 'qty'; }, refs: NA('an extras model is a value, not a reference to another entity') },
+    'structure.weekend_policy': { absent: NA('a source from before the pricing migration states none: it still validates and is refused at publish — weekend_policy_required'), invalid: (s) => { s.structure.weekend_policy = { authored: true, keys: [] }; }, refs: NA('the statement names no other entity — its list is weekend_only_cats') },
+    'structure.weekend_policy.authored': { invalid: (s) => { s.structure.weekend_policy.authored = false; }, refs: NA('a flag, not a reference to another entity') },
     'items':                    { invalid: (s) => { s.items = []; }, refs: NA('the collection itself names nothing') },
     'extras':                   { invalid: NA('an empty extras list is legitimate — a menu may sell no add-ons'), refs: NA('this value is content, not a reference to another catalog entity') },
     'structure':                { invalid: NA('an empty structure fails its required members, which are covered per field'), refs: NA('this value is content, not a reference to another catalog entity') },
@@ -674,7 +684,7 @@ const GOOD = () => ({
     // choosing a record that carries the field, removes coverage without failing anything — the
     // census would simply do less and still report success. Pinning the counts makes any reduction a
     // build failure, and any genuine addition a deliberate edit.
-    const EXPECTED = { x_pizza: { paths: 50, planted: 218, exempt: 137 }, la_musa: { paths: 73, planted: 312, exempt: 211 } }[rid];   // S0 key_mode: +1 path, +3 plants (wrongType / nullValue / invalid), +4 stated (absent / refs / duplicate / collectionAbsent)
+    const EXPECTED = { x_pizza: { paths: 53, planted: 230, exempt: 147 }, la_musa: { paths: 76, planted: 324, exempt: 221 } }[rid];   // B5 commit B: +3 paths (extras_model, structure.weekend_policy, .authored), +12 plants (key_mode absent is now planted), +10 stated; S0 key_mode: +1 path, +3 plants (wrongType / nullValue / invalid), +4 stated (absent / refs / duplicate / collectionAbsent)
     assert.strictEqual(paths.length, EXPECTED.paths, `${rid} — path count moved; the walker or the seed changed`);
     assert.strictEqual(planted, EXPECTED.planted, `${rid} — plant count moved (got ${planted}); coverage was added or removed`);
     // The EXEMPTION count is pinned too. Only the plants were, so an exemption could be added — turning
@@ -810,10 +820,10 @@ const GOOD = () => ({
     ['<module> :: pricingKeyOf(rid, { id: ID_S, name: NAME_S }, keyMode) === ID_S', 'not-a-presence-test', 'an ordinary value or business comparison — it asks what a value IS, never whether it is there'],
     ["validateSource :: !source || typeof source !== 'object'", 'shape', 'this predicate IS the type test'],
     ['validateSource :: source.restaurant_id !== rid', 'not-a-presence-test', 'an ordinary value or business comparison — it asks what a value IS, never whether it is there'],
-    ['validateSource :: !Array.isArray(source.items) || source.items.length === 0', 'shape', 'this predicate IS the type test'],
+    ['validateSource :: !Array.isArray(source.items) || (source.items.length === 0 && !firstMenu)', 'shape', 'this predicate IS the type test (B12b: an empty list only in the trusted first-menu context)'],
     ['validateSource :: !Array.isArray(source.extras)', 'shape', 'this predicate IS the type test'],
     ["validateSource :: !st || typeof st !== 'object'", 'shape', 'this predicate IS the type test'],
-    ['validateSource :: !Array.isArray(st.categories) || st.categories.length === 0', 'shape', 'this predicate IS the type test'],
+    ['validateSource :: !Array.isArray(st.categories) || (st.categories.length === 0 && !firstMenu)', 'shape', 'this predicate IS the type test (B12b: an empty list only in the trusted first-menu context)'],
     ['validateSource :: !Array.isArray(st.item_order)', 'shape', 'this predicate IS the type test'],
     ['validateSource :: c', 'post-type', 'a lookup result or an already-validated record; absence here is refused by its own rule'],
     ['validateSource :: catIds.size !== st.categories.length', 'post-type', 'a count over an already-typed collection'],
@@ -961,7 +971,9 @@ const GOOD = () => ({
     ['validateSource :: cat', 'requiredness', 'counts the categories whose name is PRESENT (undefined only is absence, as checkField reads it); every element is still typed by CATEGORY_RULES just below'],
     ['validateSource :: namedCount !== 0 && namedCount !== st.categories.length', 'requiredness', 'the all-or-nothing rule itself: some but not all category names present is refused'],
     // ── PLAN 4 r3 §8.1: badge_priority — optional, typed, and every entry names a badge this document declares ──
-    ["validateSource :: keyMode !== undefined && keyMode !== 'id' && keyMode !== 'name'", 'requiredness', 'S0: key_mode is optional — undefined only is absence (a legacy source validates through the restaurant default); a present value, null included, must be id or name'],
+    ['validateSource :: keyMode === undefined', 'requiredness', 'B5: key_mode is REQUIRED — undefined is absence and is refused (there is no restaurant default); a present value, null included, reaches the value check'],
+    ["validateSource :: keyMode !== 'id' && keyMode !== 'name'", 'post-type', 'B5: the value check of a present key_mode — null and every other value but id / name is refused'],
+    ['validateSource :: source.extras_model === null', 'shape', 'B5: a stored null is refused, never read as absence — only a missing field is the pre-migration shape'],
     ['validateSource :: source.frozen_keys === undefined', 'requiredness', 'S1a: frozen_keys is optional — undefined only is absence (no product was ever renamed under a kept key); a present value, null included, reaches its shape check'],
     ['validateSource :: fkProblem', 'shape', 'S1a: the shape check\'s verdict on a PRESENT frozen_keys (an object of non-empty id → non-empty key); a reason refuses'],
     ['validateSource :: Array.isArray(source.items)', 'shape', 'S1a: collects the item keys for the rename-shadow rule; a non-array is refused by its own rule just below'],
@@ -979,6 +991,11 @@ const GOOD = () => ({
     ['sourceToBuildInputs :: source.extras_model == null', 'post-type', 'B5: forwards an extras_model validateSource already accepted into the build inputs; null or undefined is absence exactly as sourceShape reads it, and keeps the inputs in their legacy shape'],
     ['validateSource :: st.badge_priority !== undefined', 'requiredness', 'undefined only; a present value (null included) reaches its type check'],
     ['validateSource :: !st.badges || !Object.prototype.hasOwnProperty.call(st.badges, k)', 'post-type', 'membership of an already-typed priority entry in the declared badges; no declared badges refuses every entry (fail closed)'],
+    // B12: the form-less contract is derived from the catalog being judged (rendererContract's absent-entry branch)
+    ["rendererContract :: source !== null && typeof source === 'object' && !Array.isArray(source)", 'shape', 'B12: reads structure only off a plain object; anything else (absent, null, an array) leaves it undefined and the next predicate refuses'],
+    ["rendererContract :: st === null || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(st.categories)", 'shape', 'B12: a form-less contract needs a structure object with a categories LIST; absent, null and a wrong type all refuse (never an empty contract)'],
+    ["rendererContract :: c !== null && typeof c === 'object'", 'shape', 'B12: reads an id only off an object entry; a malformed entry declares nothing here and is refused by validateSource\'s own category checks'],
+    ["rendererContract :: typeof id === 'string' && id && !declared.includes(id)", 'shape', 'B12: only a non-empty string id is a declared category, once; duplicates and wrong types are refused by validateSource\'s own category checks'],
   ];
   const RULED = new Map(RULINGS.map(([k, kind, why]) => [k, { kind, why }]));
 
@@ -990,7 +1007,7 @@ const GOOD = () => ({
     ...enumeratePredicates(readFileSync(join(__dirname, 'source-store.js'), 'utf8')),
     ...enumeratePredicates(readFileSync(join(__dirname, 'canonical-json.js'), 'utf8')),
   ];
-  assert.strictEqual(preds.length, 197, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
+  assert.strictEqual(preds.length, 203, `predicate count moved (got ${preds.length}); a control predicate was added or removed`);
 
   const unruled = preds.filter((p) => !RULED.has(p.key)).map((p) => `${p.line}: ${p.key}`);
   assert.deepStrictEqual(unruled, [],
@@ -1004,7 +1021,7 @@ const GOOD = () => ({
   }
   const counts = {};
   for (const p of preds) counts[RULED.get(p.key).kind] = (counts[RULED.get(p.key).kind] || 0) + 1;
-  assert.deepStrictEqual(counts, { requiredness: 29, 'post-type': 90, shape: 53, 'not-a-presence-test': 25 },   // B5: +1 each (the pair's shape verdict, its message, the statement, the model forwarded), each ruled above;   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
+  assert.deepStrictEqual(counts, { requiredness: 29, 'post-type': 91, shape: 58, 'not-a-presence-test': 25 },   // B12: +4 shape (the form-less contract's derivation, each ruled above);   // B5: +1 each (the pair's shape verdict, its message, the statement, the model forwarded), each ruled above;   // S2b §3: +1 requiredness, +5 post-type, +1 not-a-presence-test (frozen_extra_keys), each ruled above;   // S2-core §2.2: +1 post-type (the extras_by_item key's display-id read; the membership predicate kept its kind) · S1a: +1 requiredness (frozen_keys), +4 post-type (the shadow set's item read, 3 forwards), +2 shape (the map's shape verdict, the items array), +1 not-a-presence (the key rule split in two, the shadow rule);   // S0: +1 requiredness (key_mode), +1 post-type (its forward);   // plan 4: +1 requiredness, +1 post-type (badge_priority); public-menu-display T1: +3 requiredness (all-or-nothing names); add-product B: +10 group rules; +5 choiceBadges (net); per-product extras: +8 post-type, +1 requiredness, +1 shape (typed deny_extras, no variant list, no unknown field, no ambiguous legacy entry)
     'the mix of rulings moved — a predicate changed meaning, which is a thing to look at rather than re-pin');
   ok(`all ${preds.length} control predicates ruled (${counts.requiredness} requiredness, ${counts['post-type']} post-type, ${counts.shape} shape, ${counts['not-a-presence-test']} not-a-presence-test)`);
 

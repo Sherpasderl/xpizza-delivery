@@ -3,12 +3,10 @@
 // seed re-homed under another id (minus the founder-only badge fields the validator ties to a shipped form), published by the real
 // publisher and read back by the real public menu, pricing resolver and gate reader; its carts come from the real app serializer and
 // — for a quantity-2 extra — the real quantity-capable order page booted against ITS menu.
-//   name + count_once   the data-driven result equals what today's code computes, whole;
-//   id + count_once     prices equal; the ONE difference is the stored recipe's option field: today's code writes the id inside
-//                       the field called `name` (the app's reader matches `name` by NAME, so the option would be lost) — the
-//                       pair writes { id, qty }, the form the reader matches by ID;
-//   id + qty            also prices a quantity-2 extra twice, which today's code (it knows no third restaurant) does once: the
-//                       comparison says so, and the preflight's «equals today» refuses it — commit A never serves it silently.
+// COMMIT B: there is no code rule to compare with — each pair is judged absolutely, from the restaurant's OWN version:
+//   name + count_once   the app's cart is charged dish + extra per unit; the stored recipe option is { name, count };
+//   id + count_once     the same charge; the recipe option is { id, qty } (the form the app's reader matches by ID);
+//   id + qty            a quantity-2 extra is charged at its quantity; the same body under id + count_once once.
 // Run: node catalog/pricing-pair-third.test.js
 const assert = require('assert');
 const path = require('path');
@@ -21,7 +19,9 @@ const { buildPublicMenu } = require('./public-menu');
 const { createCatalogReader } = require('./catalog');
 const { createPricingResolver } = require('./pricing-tables');
 const CF = require('./catalog-firestore');
-const SH = require('../pricing-shadow');
+const RL = require('./resolve-lines');
+const AL = require('../ledger/alloc-lines');
+const RN = require('../reorder-normalize');
 const MP = require('../menu-pricing');
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
@@ -37,6 +37,7 @@ const WEEKDAY = Date.UTC(2026, 11, 9, 20);
 async function third(from, model) {
   const fs = makeDb(); const src = clone(buildSourceFromCode(from));
   src.restaurant_id = RID; src.extras_model = model; src.structure.weekend_policy = { authored: true };
+  for (const c of src.structure.categories) if (typeof c.name !== 'string') c.name = `Sección ${c.id}`;   // B12: a restaurant with no shipped form is drawn by the customer app, which prints category names — so they are required
   delete src.structure.badges; delete src.structure.badge_priority; for (const it of src.items) { delete it.tags; if (it.display) { delete it.display.badge; delete it.display.badges; delete it.display.tags; } }
   const { inputs, built } = buildSourceCandidate(RID, src);
   await fs.collection('restaurants').doc(RID).set({ name: 'Third', pricing_key_mode: src.key_mode, pricing_extras_model: model, active: true });
@@ -50,42 +51,43 @@ async function third(from, model) {
   const body = { restaurant_id: RID, order_id: 'third_1', items: clone(ser.items), items_text: ser.items_text };
   return { env, menu, tables, dish, body, pair: { key_mode: src.key_mode, extras_model: model } };
 }
-const input = (W, body) => ({ restaurantId: RID, tables: W.tables, captured: SH.captureBody(body), fulfillmentMs: WEEKDAY, gates: null });
-const sides = (W, body) => quiet(async () => { const nt = SH.newTablesOf(W.tables); return { nt, o: SH.pricedResultOf('old', input(W, body), W.tables, null), nn: SH.pricedResultOf('new', input(W, body), nt.tables, nt.pair) }; });
-const PARTS = ['resolution', 'lines', 'total', 'summary', 'weekend', 'recipe', 'recipe_prices', 'alloc', 'cart'];
-const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
+// the request exactly as the order endpoints treat it: the real intake resolution (which stamps each line's pricing key — never cloned
+// afterwards), then the real total, ledger lines and stored recipe, all from the restaurant's own tables
+const run = (W, body) => quiet(async () => {
+  const b = clone(body); const resolution = RL.resolveLines(RID, b, W.tables);
+  return { resolution, total: MP.computeServerTotal(b.items, RID, W.tables), ledger: (() => { try { return AL.pricedLinesOf(b.items, RID, W.tables, null); } catch (e) { return { threw: String(e && e.message) }; } })(), recipe: RN.normalizeReorderItems(b.items, RID, W.tables) };
+});
+const optionsOf = (r) => r.recipe.flatMap((l) => l.options || []);
 
 (async () => {
   let ID; let NM; let QT; let QBODY;
+  // the app's cart in `third`: the dish twice, each with the extra once ⇒ 2 × (dish + extra), whatever the pair
+  const appTotal = (W) => { const x = W.menu.extrasFor(W.dish.key)[0].price; assert.ok(Number.isInteger(W.dish.price) && W.dish.price > 0 && Number.isInteger(x) && x > 0, 'premise: a priced dish with a priced extra'); return 2 * (W.dish.price + x); };
   // ── name + count_once ──
   {
     const W = NM = await third('x_pizza', 'count_once');
-    assert.deepStrictEqual([MP.keyModeOfTables(W.tables), MP.pricingMetaOfTables(W.tables).extras_model], ['name', 'count_once'], 'premise: the third\'s tables carry ITS pair, from its version');
-    const { nt, o, nn } = await sides(W, W.body);
-    assert.deepStrictEqual(nt.pair, W.pair, '🔴 THIRD-PAIR name + count_once: the pair resolves from the version');
-    assert.deepStrictEqual(differing(o, nn), [], '🔴 THIRD-NAME-COUNT: the data-driven result equals today\'s, whole');
-    assert.deepStrictEqual(await quiet(async () => SH.compareRequest(input(W, W.body))), { outcome: 'equal' }, '🔴 THIRD-NAME-COUNT: the comparison is equal');
-    assert.ok(nn.recipe[0].options.every((op) => typeof op.name === 'string' && Number.isInteger(op.count) && op.id === undefined), `🔴 THIRD-RECIPE-NAME: a name-keyed recipe option is { name, count } (${JSON.stringify(nn.recipe[0])})`);
-    ok('name + count_once: equal whole; the stored recipe is { name, count }');
+    assert.deepStrictEqual(MP.pairOfTables(W.tables), { key_mode: 'name', extras_model: 'count_once' }, '🔴 THIRD-PAIR name + count_once: the tables carry ITS pair, from its version');
+    const r = await run(W, W.body);
+    assert.strictEqual(r.ledger && r.ledger.threw, undefined, '🔴 THIRD-LEDGER-PAIR: the ledger prices each line with THIS charge\'s tables, pair included (it has no rule of its own to fall back on)');
+    assert.deepStrictEqual([r.resolution, r.total.error, r.total.total], [{ ok: true }, null, appTotal(W)], `🔴 THIRD-NAME-COUNT: the app's cart resolves and is charged dish + extra per unit (${JSON.stringify(r.total).slice(0, 120)})`);
+    assert.strictEqual(r.ledger.lines.reduce((a, l) => a + l.line_gross_cents, 0), appTotal(W) * 100, '🔴 THIRD-NAME-COUNT: the ledger lines sum to the same charge');
+    assert.ok(optionsOf(r).length > 0 && optionsOf(r).every((op) => typeof op.name === 'string' && Number.isInteger(op.count) && op.id === undefined), `🔴 THIRD-RECIPE-NAME: a name-keyed recipe option is { name, count } (${JSON.stringify(r.recipe[0])})`);
+    ok('name + count_once: priced from its own version\'s pair; the stored recipe is { name, count }');
   }
   // ── id + count_once ──
   {
     const W = ID = await third('la_musa', 'count_once');
-    const { nt, o, nn } = await sides(W, W.body);
-    assert.deepStrictEqual(nt.pair, { key_mode: 'id', extras_model: 'count_once' }, '🔴 THIRD-PAIR id + count_once');
-    assert.deepStrictEqual(differing(o, nn), ['recipe'], '🔴 THIRD-ID-COUNT: prices, lines, total, summary, ledger lines and the fingerprint cart are equal — only the stored recipe\'s form differs');
+    assert.deepStrictEqual(MP.pairOfTables(W.tables), { key_mode: 'id', extras_model: 'count_once' }, '🔴 THIRD-PAIR id + count_once');
+    const r = await run(W, W.body);
+    assert.deepStrictEqual([r.resolution, r.total.error, r.total.total], [{ ok: true }, null, appTotal(W)], '🔴 THIRD-ID-COUNT: the app\'s cart is charged dish + extra per unit');
     const ex = W.menu.extrasFor(W.dish.key)[0];
-    assert.ok(o.recipe[0].options.every((op) => typeof op.name === 'string' && op.id === undefined) && o.recipe[0].options[0].name === String(ex.id), `premise (the defect): today's code writes the extra's ID inside the field called name (${JSON.stringify(o.recipe[0].options)})`);
-    assert.deepStrictEqual(nn.recipe[0].options, [{ id: String(ex.id), qty: 1 }], `🔴 THIRD-RECIPE-ID: under an id key mode the option is { id, qty } — the form the app's reader matches by ID (${JSON.stringify(nn.recipe[0].options)})`);
-    assert.ok(nn.recipe.every((l) => l.options.every((op) => op.name === undefined && Number.isInteger(op.qty))), '🔴 THIRD-RECIPE-ID: never an id in a field called name');
-    assert.deepStrictEqual(nn.recipe_prices, o.recipe_prices, '🔴 THIRD-RECIPE-PRICES: the price snapshot is keyed the same either way');
-    const r = await quiet(async () => SH.compareRequest(input(W, W.body)));
-    assert.deepStrictEqual([r.outcome, /^recipe\[0\]\.options\[0\]\./.test(r.path)], ['mismatch', true], `🔴 THIRD-ID-COUNT: the comparison names the recipe option (${JSON.stringify(r)})`);
-    ok('id + count_once: every price output equal; the recipe option is { id, qty } instead of an id in `name`');
+    assert.ok(optionsOf(r).length > 0 && optionsOf(r).every((op) => op.id === String(ex.id) && Number.isInteger(op.qty) && op.name === undefined && Object.keys(op).length === 2), `🔴 THIRD-RECIPE-ID: under an id key mode the option is { id, qty } — the form the app's reader matches by ID, never an id in a field called name (${JSON.stringify(r.recipe)})`);
+    ok('id + count_once: priced from its own pair; the recipe option is { id, qty }');
   }
   // ── id + qty, with a quantity-2 extra from the real quantity-capable page booted against the THIRD's menu ──
   {
     const W = QT = await third('la_musa', 'qty');
+    assert.deepStrictEqual(MP.pairOfTables(W.tables), { key_mode: 'id', extras_model: 'qty' }, '🔴 THIRD-PAIR id + qty');
     const cap = await import(path.join(ROOT, 'xpizza-functions/contract/capp/capture.mjs')); const fh = await import(path.join(ROOT, 'form-harness.mjs'));
     let formBody;
     { const { w } = await quiet(() => cap.boot('la-musa-orders', W.env));
@@ -96,27 +98,22 @@ const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
       } finally { fh.closeAll(); } }
     assert.ok(formBody.items.some((it) => (it.extras || []).some((e) => e.qty === 2)), 'premise: the page\'s own order carries an extra at quantity 2');
     const body = QBODY = { ...formBody, restaurant_id: RID, order_id: 'third_q2' };
-    const { nt, o, nn } = await sides(W, body);
-    assert.deepStrictEqual(nt.pair, { key_mode: 'id', extras_model: 'qty' }, '🔴 THIRD-PAIR id + qty');
-    const xl = nn.lines.find((l) => l.extras.length); const xo = o.lines.find((l) => l.extras.length);
-    assert.deepStrictEqual([xl.extras[0].n, xo.extras[0].n], [2, 1], '🔴 THIRD-ID-QTY: the data prices the extra at its quantity; today\'s code, which knows no third restaurant, once');
-    assert.strictEqual(nn.total - o.total, xl.extras[0].price * xl.qty, `🔴 THIRD-ID-QTY: the totals differ by exactly one more of that extra per dish (${o.total} → ${nn.total})`);
-    const r = await quiet(async () => SH.compareRequest(input(W, body)));
-    assert.strictEqual(r.outcome, 'mismatch', `🔴 THIRD-ID-QTY: commit A's comparison reports it (${JSON.stringify(r)})`);
-    // …and the release gate refuses it: the pair is not what prices this restaurant today
-    const PF = require('../tools/pricing-pair-preflight');
-    const row = PF.assess(RID, { profile: { active: true, pricing_key_mode: 'id', pricing_extras_model: 'qty' }, source: null, record: { key_mode: 'id', extras_model: 'qty', weekend_policy: { authored: true, keys: [] } }, snapshot: null, mirror: null, activeVersionId: 'v1' },
-      { key_mode: MP.effectiveKeyMode(RID, 'id'), extras_model: MP.extrasModelInForce(RID, null) });
-    assert.deepStrictEqual([row.resolves, row.equals_today, row.gate_flip], ['version', false, false], '🔴 THIRD-ID-QTY-GATE: the preflight\'s «equals today» refuses a pair today\'s code does not price');
-    // the same quantity-2 order under id + count_once: charged once, recipe { id, qty }
-    const c = await sides(ID, { ...formBody, restaurant_id: RID, order_id: 'third_q2c' });
-    assert.deepStrictEqual(differing(c.o, c.nn), ['recipe'], '🔴 THIRD-ID-COUNT-QTY2: a quantity-2 body under count_once is charged once by both — only the recipe\'s form differs');
-    assert.ok(c.nn.recipe.every((l) => l.options.every((op) => typeof op.id === 'string' && op.name === undefined)), '🔴 THIRD-RECIPE-ID: { id, qty } for the form\'s body too');
-    ok('id + qty: a real quantity-2 order is priced at its quantity by the data, once by today\'s code — reported by the comparison and refused by the release gate');
+    const x = W.menu.extrasFor(W.dish.key)[0].price; const dishQty = body.items.find((it) => (it.extras || []).length).qty;
+    const r = await run(W, body);
+    assert.deepStrictEqual([r.resolution, r.total.error], [{ ok: true }, null], 'premise: the page order resolves and prices');
+    assert.strictEqual(body.items.length, 1, 'premise: the page order is the one dish line');
+    assert.strictEqual(r.total.total, dishQty * (W.dish.price + 2 * x), `🔴 THIRD-ID-QTY: under qty the extra is priced at its stated quantity (${r.total.total})`);
+    assert.strictEqual(r.ledger.lines.reduce((a, l) => a + l.line_gross_cents, 0), r.total.total * 100, '🔴 THIRD-ID-QTY: the ledger lines carry the same charge');
+    // the same quantity-2 order under id + count_once: the stated quantity is ignored — charged once
+    const c = await run(ID, { ...formBody, restaurant_id: RID, order_id: 'third_q2c' });
+    assert.deepStrictEqual([c.total.error, c.total.total, c.ledger.lines.reduce((a, l) => a + l.line_gross_cents, 0)], [null, dishQty * (W.dish.price + x), dishQty * (W.dish.price + x) * 100], '🔴 THIRD-ID-COUNT-QTY2: under count_once a quantity-2 body is charged once (total and ledger)');
+    assert.strictEqual(r.total.total - c.total.total, x * dishQty, `🔴 THIRD-ID-QTY: the two models differ by exactly one more of that extra per dish (${c.total.total} → ${r.total.total})`);
+    assert.ok(optionsOf(c).every((op) => typeof op.id === 'string' && op.name === undefined), '🔴 THIRD-RECIPE-ID: { id, qty } for the page\'s body too');
+    ok('id + qty: a real quantity-2 order is priced at its quantity; the same body under count_once once — the model is the version\'s, nothing in code');
   }
   // ── the ledger, the recipe number and the refusals, per pair (PLAN r3 §1, r4 §2, r0 §4, r1 §8) ──
   {
-    const AL = require('../ledger/alloc-lines'); const CB = require('./canonical-binding'); const RN = require('../reorder-normalize');
+    const CB = require('./canonical-binding');
     // every cart below is the app's own serialized line (W.body: a dish with one extra — one line per instance where the menu is
     // served per instance, one quantity-2 line otherwise), with only its extras
     // list repeated or its extra's quantity set — the two things a quantity-capable page and a per-instance page each send
@@ -124,7 +121,7 @@ const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
     const repeated = (W, k) => { const it = lineOf(W); it.extras = Array.from({ length: k }, () => clone(it.extras[0])); return it; };
     const atQty = (W, q) => { const it = lineOf(W); it.extras[0].qty = q; return it; };
     const plain = (W) => { const it = lineOf(W); delete it.extras; return it; };
-    const priced = (W, items) => { const nt = SH.newTablesOf(W.tables); return { nt, t: MP.computeServerTotal(clone(items), RID, nt.tables) }; };
+    const priced = (W, items) => { const nt = { tables: W.tables, pair: MP.pairOfTables(W.tables) }; return { nt, t: MP.computeServerTotal(clone(items), RID, nt.tables) }; };
     for (const [W, name] of [[NM, 'name + count_once'], [ID, 'id + count_once'], [QT, 'id + qty']]) {
       const qtyModel = W.pair.extras_model === 'qty'; const L = lineOf(W).qty; const x = W.menu.extrasFor(W.dish.key)[0].price;
       assert.ok(Number.isInteger(L) && L >= 1 && Number.isInteger(x) && x > 0, `premise ${name}: the app's line is a dish with a priced extra (${L}, ${x})`);
@@ -142,7 +139,7 @@ const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
       const whole = await quiet(async () => priced(W, cart)); assert.strictEqual(whole.t.error, null, `premise ${name}: the cart prices`);
       const sum = await quiet(async () => cart.reduce((a, it) => a + MP.computeServerTotal([clone(it)], RID, whole.nt.tables).total, 0));
       assert.strictEqual(sum, whole.t.total, `🔴 PAIR-PRICE-SUM ${name}: Σ per-item = the cart total`);
-      const led = await quiet(async () => AL.pricedLinesOf(clone(cart), RID, whole.nt.tables, null));
+      const led = await quiet(async () => AL.pricedLinesOf(clone(cart), RID, whole.nt.tables, null)).catch((e) => assert.fail(`🔴 PAIR-PRICE-SUM ${name}: the ledger prices each line with THIS charge's tables, pair included — threw: ${String(e && e.message).slice(0, 100)}`));
       assert.strictEqual(led.lines && led.lines.reduce((a, l) => a + l.line_gross_cents, 0), whole.t.total * 100, `🔴 PAIR-PRICE-SUM ${name}: Σ the ledger's priced lines = the cart total (${led.why})`);
       assert.strictEqual(led.lines[0].line_gross_cents, q2.t.total * 100, `🔴 PAIR-LEDGER-MODEL ${name}: the ledger prices the quantity-2 line with THIS restaurant's model`);
       // the stored recipe's NUMBER: the extra's quantity under qty; the number of entries, capped at the line quantity, under count_once
@@ -155,18 +152,19 @@ const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
       }
     }
     // id + qty, the real quantity-2 page order: the recipe keeps { id, qty }
-    { const nt = SH.newTablesOf(QT.tables); const rec = await quiet(async () => RN.normalizeReorderItems(clone(QBODY.items), RID, nt.tables));
+    { const rec = await quiet(async () => RN.normalizeReorderItems(clone(QBODY.items), RID, QT.tables));
       const withOpt = rec.find((l) => l.options); assert.ok(withOpt, 'premise: the page order stored a line with an option');
       assert.ok(withOpt.options.some((o) => o.qty === 2) && withOpt.options.every((o) => typeof o.id === 'string' && Number.isInteger(o.qty) && Object.keys(o).length === 2), `🔴 PAIR-RECIPE-IDQTY: a reorder under id + qty keeps { id, qty } (${JSON.stringify(withOpt.options)})`); }
-    // both option forms through the canonical converter give the same lines, apart from the field that holds the key
-    { const { o, nn } = await sides(ID, ID.body);   // today's (name-form) recipe and the pair's (id-form) recipe of ONE order
-      const keys = new Set(); for (const l of nn.recipe) { keys.add(`dish ${l.key}`); for (const op of l.options || []) keys.add(`extra ${op.id}`); }
-      const context = { usableAsIdentity: true, objects: [...keys].map((k) => { const [kind, legacyKey] = k.split(' '); return { kind, legacyKey, canonicalId: `c-${kind}-${legacyKey}` }; }) };
-      const a = CB.canonicalRecipeLines(clone(o.recipe), context); const b = CB.canonicalRecipeLines(clone(nn.recipe), context);
-      assert.deepStrictEqual([a.ok, b.ok], [true, true], 'premise: both forms convert');
-      const flat = (ls) => ls.map((l) => ({ key: l.key, qty: l.qty, options: (l.options || []).map((op) => [op.id !== undefined ? op.id : op.name, op.qty !== undefined ? op.qty : op.count]) }));
-      assert.deepStrictEqual(flat(b.lines), flat(a.lines), '🔴 PAIR-CANONICAL-FORMS: both option forms convert to the same canonical lines');
-      assert.ok(b.lines.some((l) => (l.options || []).length) && b.lines.every((l) => (l.options || []).every((op) => op.name === undefined)), '🔴 PAIR-CANONICAL-FORMS: the id form stays the id form'); }
+    // each option form goes through the canonical converter and keeps its form (name => { name, count }; id => { id, qty })
+    for (const [W, name, idForm] of [[NM, 'name + count_once', false], [ID, 'id + count_once', true], [QT, 'id + qty', true]]) {
+      const rec = (await run(W, W.body)).recipe; assert.ok(rec.some((l) => (l.options || []).length), `premise ${name}: a recipe with an option`);
+      const objects = []; const seen = new Set();
+      const add = (kind, legacyKey) => { const k = JSON.stringify([kind, legacyKey]); if (!seen.has(k)) { seen.add(k); objects.push({ kind, legacyKey, canonicalId: `c-${kind}-${legacyKey}` }); } };
+      for (const l of rec) { add('dish', l.key); for (const op of l.options || []) add('extra', idForm ? op.id : op.name); }
+      const out = CB.canonicalRecipeLines(clone(rec), { usableAsIdentity: true, objects });
+      assert.strictEqual(out.ok, true, `🔴 PAIR-CANONICAL-FORMS ${name}: the recipe converts (${JSON.stringify(out).slice(0, 120)})`);
+      assert.ok(out.lines.some((l) => (l.options || []).length) && out.lines.every((l) => (l.options || []).every((op) => (idForm ? op.name === undefined : op.id === undefined))), `🔴 PAIR-CANONICAL-FORMS ${name}: the ${idForm ? 'id' : 'name'} form stays the ${idForm ? 'id' : 'name'} form`);
+    }
     // no other server module opens a stored recipe's options: every file that reads `.options` off an object, with what it means there
     { const fsx = require('fs'); const FN = path.join(__dirname, '..');
       const READS = { 'reorder-normalize.js': 'the recipe writer and the price-snapshot builder', 'catalog/canonical-binding.js': 'canonicalRecipeLines, the dormant canonical converter',
@@ -181,8 +179,31 @@ const differing = (o, nn) => PARTS.filter((p) => SH.firstDiff(o[p], nn[p]));
         if (/[\w\])]\.options\b/.test(src)) found.push(path.relative(FN, full));
       } })(FN);
       assert.deepStrictEqual(found.sort(), Object.keys(READS).sort(), '🔴 PAIR-RECIPE-READERS: a new module reads `.options` — if it opens a stored recipe it must accept BOTH option forms; add it here with what it reads'); }
-    ok('per pair: quantity and repeated extras priced by the model, Σ per item = cart = ledger lines; the recipe number and its cap; both forms convert alike; the readers of a recipe option are the listed ones');
+    ok('per pair: quantity and repeated extras priced by the model, Σ per item = cart = ledger lines; the recipe number and its cap; each form converts and keeps its form; the readers of a recipe option are the listed ones');
   }
+  // ── the canonical order binding keys a cart by the mode of the tables that PRICE the request — never a restaurant default ──
+  {
+    const CB = require('./canonical-binding');
+    // one line that carries BOTH an id and a name, each naming a different dish of the same restaurant
+    const ctx = { usableAsIdentity: true, availability: 'available', attached: true, objects: [{ kind: 'dish', legacyKey: 'tb_a', canonicalId: 'c-a' }, { kind: 'dish', legacyKey: 'Plato B', canonicalId: 'c-b' },
+      { kind: 'extra', legacyKey: 'tb_x', canonicalId: 'c-x' }, { kind: 'extra', legacyKey: 'Extra Y', canonicalId: 'c-y' }] };
+    const items = [{ id: 'tb_a', name: 'Plato B', qty: 1, extras: [{ id: 'tb_x', name: 'Extra Y', qty: 1 }] }];
+    const idsOf = (km) => { const r = CB.canonicalCartNorm(items, 'tb_third', ctx, km); return r.ok ? JSON.stringify(r.norm) : r; };
+    const byId = idsOf('id'), byName = idsOf('name');
+    assert.ok(typeof byId === 'string' && byId.includes('c-a') && byId.includes('c-x') && !byId.includes('c-b') && !byId.includes('c-y'), `🔴 THIRD-BINDING-MODE: under key mode «id» the binding names the dish and the extra the ID prices (${JSON.stringify(byId)})`);
+    assert.ok(typeof byName === 'string' && byName.includes('c-b') && byName.includes('c-y') && !byName.includes('c-a') && !byName.includes('c-x'), `🔴 THIRD-BINDING-MODE: under «name» the ones the NAME prices (${JSON.stringify(byName)})`);
+    for (const km of [undefined, null, 'slug']) assert.deepStrictEqual(idsOf(km), { ok: false, reason: 'cart_unverifiable', detail: 'unfingerprintable_cart' }, `🔴 THIRD-BINDING-NO-DEFAULT: key mode ${km} ⇒ the cart is unverifiable — no restaurant default`);
+    const fp = (km) => CB.canonicalOrderFingerprint({ orderId: 'o1', totalCents: 100, items, redemption: null, rid: 'tb_third', context: ctx, keyMode: km });
+    assert.ok(fp('id').ok && fp('name').ok && fp('id').fp !== fp('name').fp, '🔴 THIRD-BINDING-MODE: the order fingerprint differs with the mode (it binds what was priced)');
+    assert.strictEqual(fp(undefined).ok, false, '🔴 THIRD-BINDING-NO-DEFAULT: no mode ⇒ no fingerprint');
+    // …and both order endpoints hand it the mode of the tables that priced the request
+    const idx = require('fs').readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    const calls = [...idx.matchAll(/CB\.canonicalOrderFingerprint\(\{[^]*?\}\)\)/g)].map((m) => m[0]);
+    assert.strictEqual(calls.length, 2, 'premise: createOrder and chargeOnlineOrder each bind once');
+    for (const c of calls) assert.ok(/keyMode: keyModeOfTables\(pricingTables\)/.test(c) && /context: contextOfTables\(pricingTables\)/.test(c), '🔴 THIRD-BINDING-CALLERS: the endpoint binds with the key mode and the context of the SAME pricing tables');
+    ok('the canonical binding keys the cart by the stated mode (id vs name name different dishes); no mode ⇒ unverifiable; both endpoints pass the pricing tables\' mode');
+  }
+
   FINISHED = true;
   console.log(`\npricing-pair-third: OK (${n})`);
 })().catch((e) => { console.error('pricing-pair-third FAILED:', e && (e.stack || e.message)); process.exit(1); });

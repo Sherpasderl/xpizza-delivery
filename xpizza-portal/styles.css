@@ -2923,14 +2923,21 @@
   .rs .rs-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line2);min-height:50px}
   .rs .rs-row:first-of-type{border-top:none}
   .rs .rs-rows{display:flex;flex-direction:column}
+  .rs .rs-row.rs-own+.rs-fnote,.rs .rs-ownacts+.rs-fnote{padding-bottom:12px}
+  .rs .rs-ownacts{display:flex;gap:10px 20px;flex-wrap:wrap;padding-bottom:12px}
+  .rs .rs-ownacts .rs-act{min-height:32px}
+  .rs .rs-card.rs-narrow{max-width:640px}
+  .rs .rs-cur{display:flex;flex-direction:column;gap:2px;padding-bottom:2px}
+  .rs .rs-cur b{font-size:14px;font-weight:650}
+  .rs .rs-cur s{text-decoration:none;font-size:12.5px;color:var(--mute);line-height:1.45}
   .rs .rs-row .rs-t{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
   .rs .rs-row .rs-t b{font-size:14px;font-weight:650}
-  .rs .rs-row .rs-t s{text-decoration:none;font-size:12.5px;color:var(--mute);text-wrap:pretty}
+  .rs .rs-row .rs-t s{text-decoration:none;font-size:12.5px;color:var(--mute);text-wrap:balance}
   .rs .rs-row .rs-act{flex:none}
   .rs .rs-entry{display:flex;align-items:center;gap:12px;padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:14px;width:100%;text-align:left;color:var(--ink);cursor:pointer;font:inherit;min-height:56px}
   .rs .rs-entry .rs-t{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
   .rs .rs-entry b{font-size:14px;font-weight:650}
-  .rs .rs-entry s{text-decoration:none;font-size:12.5px;color:var(--mute)}
+  .rs .rs-entry s{text-decoration:none;font-size:12.5px;color:var(--mute);text-wrap:balance}
   .rs .rs-entry svg{width:16px;height:16px;stroke:var(--mute2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
   .rs .rs-entry .rs-ico{width:34px;height:34px;border-radius:9px;background:var(--board-2);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;flex:none}
   .rs .rs-entry .rs-ico svg{width:16px;height:16px;stroke:var(--mute)}
@@ -2970,6 +2977,7 @@
   .rs .rs-hours{display:flex;flex-direction:column;gap:0;align-items:stretch;justify-self:stretch}
   .rs .rs-hr{display:grid;grid-template-columns:46px minmax(0,1fr) 16px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line2)}
   .rs .rs-hr:first-child{border-top:none}
+  .rs .rs-hours .rs-hr+.rs-ferr{padding:0 0 10px 56px}
   .rs .rs-hr .rs-d{font-size:13.5px;font-weight:650;text-transform:none}
   .rs .rs-hr .rs-inp{min-height:40px;padding:0 11px;font-variant-numeric:tabular-nums;font-size:13.5px;white-space:nowrap}
   .rs .rs-hr .rs-to{color:var(--mute2);text-align:center}
@@ -2984,6 +2992,7 @@
   .rs .rs-drow{display:flex;align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--line2);border-radius:11px;font-size:13.5px;background:var(--board-2);min-height:44px}
   .rs .rs-drow .rs-k{color:var(--mute);min-width:0;flex:none;width:140px}
   .rs .rs-drow .rs-v{font-weight:650;min-width:0;flex:1;text-wrap:pretty}
+  .rs .rs-drow .rs-run{display:inline-block}
   .rs .rs-drow .rs-v.rs-mono{font-size:12.5px;font-weight:500;color:var(--mute)}
   .rs .rs-drows{display:flex;flex-direction:column;gap:8px}
   .rs .rs-confirm{display:flex;flex-direction:column;gap:12px;border:1px solid var(--lav-line);background:var(--lav-soft);border-radius:12px;padding:14px 16px}
@@ -2991,6 +3000,7 @@
   .rs .rs-confirm p{font-size:14px;line-height:1.55;text-wrap:pretty}
   .rs .rs-confirm p b{font-weight:750}
   .rs .rs-confirm .rs-acts{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+  .rs .rs-confirm .rs-acts .rs-btn{white-space:nowrap}
   .rs .rs-refuse{display:flex;gap:12px;align-items:flex-start;padding:13px 15px;border:1px solid var(--rose-line);background:var(--rose-soft);border-radius:12px;font-size:13.5px;line-height:1.5;text-wrap:pretty}
 .rs>.rs-top+.rs-refuse,.rs>.rs-q+.rs-refuse{margin-top:14px}.rs>.rs-refuse+.rs-legend{margin-top:24px}   /* codex #637-3: the list error boxes breathe (owner crop W4W2U8Jd) */
   .rs .rs-refuse svg{width:18px;height:18px;flex:none;stroke:var(--rose-text);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
@@ -3044,7 +3054,7 @@
   .rs .rs-toast svg{width:16px;height:16px;stroke:var(--green);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
   .rs .rs-pfoot{margin-top:28px;padding-top:18px;border-top:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .rs .rs-pfoot .rs-help{max-width:56ch}
-  .rs .rs-pfoot .rs-confirm,.rs .rs-pfoot .rs-refuse{width:100%}
+  .rs .rs-pfoot .rs-confirm,.rs .rs-pfoot .rs-refuse,.rs .rs-pfoot .rs-result{width:100%}
   .rs .rs-btn.rs-del{color:var(--rose-text)}
   .rs .rs-listfoot{margin-top:18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
   .rs .rs-listfoot .rs-toast{margin-top:0}
@@ -3057,7 +3067,7 @@
   .rs .rs-closes{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--mute);line-height:1.5;padding:12px 0 2px;border-top:1px solid var(--line2);text-wrap:pretty}
   .rs .rs-closes svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;margin-top:2px}
   .rs .rs-closes b{color:var(--ink);font-weight:650}
-  .rs .rs-inp input{border:none;background:none;font:inherit;color:var(--ink);flex:1;min-width:0;outline:none;padding:0;min-height:42px}
+  .rs .rs-inp input{box-shadow:none;border:none;background:none;font:inherit;color:var(--ink);flex:1;min-width:0;outline:none;padding:0;min-height:42px}
   .rs .rs-inp.rs-ro input{color:var(--mute)}
   .rs .rs-inp:focus-within{outline:2px solid var(--ink);outline-offset:1px}
   .rs .rs-hr .rs-inp input{min-height:38px;text-align:left;font-variant-numeric:tabular-nums}
@@ -3095,6 +3105,7 @@
     
     .rs .rs-hr{grid-template-columns:40px minmax(0,1fr) 12px minmax(0,1fr);grid-template-areas:"d a to b" "d cb cb cb";gap:6px 8px}
     .rs .rs-hr .rs-d{grid-area:d;align-self:start;padding-top:10px}
+    .rs .rs-hours .rs-hr+.rs-ferr{padding-left:48px}
     .rs .rs-hr .rs-inp{padding:0 9px;font-size:13px}
     .rs .rs-hr .rs-cb{grid-area:cb;font-size:12.5px}
     .rs .rs-ffoot{flex-direction:column;align-items:stretch}
@@ -3107,14 +3118,15 @@
     .rs .rs-afoot .rs-btn{width:100%;justify-content:center}
     .rs .rs-row,.rs .rs-tick{flex-wrap:wrap}
     .rs .rs-row .rs-act{margin-left:auto}
-    .rs .rs-row.rs-own .rs-t{flex-basis:100%}
+    .rs .rs-row.rs-own .rs-t{flex:1 1 auto}   /* beside its chip when both fit; a longer name keeps its own line and the chip drops below */
     .rs .rs-row.rs-own .rs-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .rs .rs-ci{grid-template-columns:20px minmax(0,1fr);grid-template-areas:"ic l" ". fix";gap:4px 12px}
     .rs .rs-ci .rs-ic{grid-area:ic;align-self:start;margin-top:1px}
     .rs .rs-ci .rs-l{grid-area:l}
     .rs .rs-ci .rs-fix{grid-area:fix;justify-self:start}
     .rs .rs-ci.rs-ok .rs-fix{display:none}
-    .rs .rs-refuse .rs-acts .rs-btn,.rs .rs-result .rs-acts .rs-btn{flex:1;justify-content:center}
+    .rs .rs-refuse .rs-acts .rs-btn{flex:1;justify-content:center}
+    .rs .rs-result .rs-acts .rs-btn{flex:1 1 auto;justify-content:center;white-space:nowrap}   /* two actions share the line only when both labels fit whole */
     .rs .rs-refuse.rs-beside{flex-wrap:wrap}.rs .rs-refuse.rs-beside>span{flex:1 1 calc(100% - 30px)}.rs .rs-refuse.rs-beside>.rs-acts{margin-left:30px}
     .rs .rs-refuse.rs-beside>.rs-acts .rs-btn{flex:none}   /* crop A: indented, natural width */
     .rs .rs-toast{display:flex;white-space:normal;text-wrap:pretty}

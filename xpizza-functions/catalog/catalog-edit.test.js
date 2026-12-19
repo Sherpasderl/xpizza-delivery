@@ -14,7 +14,11 @@ process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'x'.repeat(32);
 const { catalogDiff, issueEditToken, verifyEditToken } = require('./catalog-edit');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceToBuildInputs } = require('./source-store');
-const { buildCatalogV2 } = require('./form-menu-source');
+/* B5: see the seeded wrappers below */
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('../catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('../catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // A built catalog in the shape publish/parity already use: { items, structure, extras }.

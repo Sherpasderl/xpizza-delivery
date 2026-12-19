@@ -64,7 +64,7 @@ function versionOf(rid, { renameTo, mintName }) {
   // the reader's tables: price docs {key, price} → buildTablesFromDocs, labels from the same docs (catalog-firestore.js:174)
   const t = buildTablesFromDocs(built.items.map((i) => ({ key: i.key, price: i.price })), (built.extras || []).map((e) => ({ key: e.key, price: e.price })));
   const labels = labelsFromSnap({ docs: built.items.map((i) => ({ data: () => i })) });
-  const tables = attachTablesLabels(attachTablesKeyMode({ restaurantId: rid, ...t }, built.key_mode), labels);
+  const tables = attachTablesLabels(require('./menu-pricing').withPair({ restaurantId: rid, ...t }, { key_mode: built.key_mode, extras_model: built.extras_model }), labels);   // B5: the pair the build states
   return { built, tables, oldKey, minted, cat };
 }
 // the RTDB the intake reads (redemption flag on, no availability node = every line available) — read-only, as production reads it

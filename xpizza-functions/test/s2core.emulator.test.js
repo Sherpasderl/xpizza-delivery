@@ -136,7 +136,7 @@ async function removedOptionCells(rid) {
   for (const f of ['redeem_eligible_items']) if (Array.isArray(src.structure[f])) src.structure[f] = src.structure[f].filter((k) => k !== OPTION);
   const { inputs, built } = buildSourceCandidate(rid, src);
   const ptr = await getActivePointer(db, rid);
-  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's2core-option', key_mode: built.key_mode, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: ptr.version }, mirror: makeRtdbMirror(rtdb) });
+  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's2core-option', key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: ptr.version }, mirror: makeRtdbMirror(rtdb) });
   await sourceRefOf(db, rid).set(src);
   const line = { id: OPTION, name: opt.display.name, cat: opt.display.cat, qty: 1, price: opt.price, extras: [] };
   await typedEverywhere(rid, line, `T9-OPTION ${rid}`);
@@ -188,7 +188,7 @@ async function typedEverywhere(rid, line, tag) {
     {
       const { inputs, built } = buildSourceCandidate(rid, r.source);
       let outcome = 'FLIPPED';
-      try { await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's2core-unclaimed', key_mode: built.key_mode, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: ptr0.version } }); } catch (e) { outcome = (e && (e.code || e.message)) || String(e); }
+      try { await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's2core-unclaimed', key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys }, { expected: { activeVersionId: ptr0.version } }); } catch (e) { outcome = (e && (e.code || e.message)) || String(e); }
       assert.match(String(outcome), /identity_partition_unaccounted/, `T7 ${rid}: an unclaimed activation refuses identity_partition_unaccounted (${outcome})`);
       assert.strictEqual((await getActivePointer(db, rid)).version, ptr0.version, `T7 ${rid}: the pointer did not move`);
     }

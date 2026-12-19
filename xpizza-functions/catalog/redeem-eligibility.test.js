@@ -11,9 +11,13 @@ const { redeemEligibleFrom, createGateReader } = require('./menu-gates');
 const { isRedeemEligible, X_PIZZA_REDEEM_ELIGIBLE, LA_MUSA_ACOMP } = require('../rewards-redeem-config');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { sourceToBuildInputs, validateSource } = require('./source-store');
-const { buildCatalogV2 } = require('./form-menu-source');
+/* B5: see the seeded wrappers below */
 const { assertStoreCodeParity } = require('./publish-parity');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('../catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('../catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 process.on('exit', (code) => {
@@ -25,7 +29,7 @@ const builtFor = (rid, mutate) => {
   const { priceTable, formData } = sourceToBuildInputs(srcFor(rid, mutate));
   return buildCatalogV2(rid, { formData, priceTable });
 };
-const tablesFor = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+const tablesFor = (rid) => require('../test/_code-tables').seedPair({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });   // B5: tables state their pair (the code seed's)
 
 // ── (1) The store AUTHORS the eligibility, and the seed authors today's answer exactly ──────────
 {

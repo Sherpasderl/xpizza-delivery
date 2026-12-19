@@ -19,6 +19,11 @@ const READS = require('./admin/brand-reads');
 const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the config writes and «Publicar ahora»
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
 const { draftTokenOf } = require('./test/_draft-token');
+const OWNER = require('./admin/owner-writes');   // G6 S4 (5f cc6926cbe): adminCreateBrand, adminMarkOwnerInviteSent, adminResendOwnerInvite
+const RENAME = require('./admin/rename-writes');   // G6 S3: adminRename
+const DELETE = require('./admin/delete-writes');   // B13 S5b (5f 2093a2fa0): adminDeleteDraftBrand
+const CLAIMS = require('./branches/id-claims');
+const INVITES = require('./access/invites');     // the ordinary preview + acceptance of the invite a create makes
 const { projectionRef } = require('./platform-config/projection');
 // G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
 // admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
@@ -56,18 +61,50 @@ function withKeyQuery(db) {
 }
 
 export function realWorld() {
-  const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS } }, { strict: true }));
+  const db = withKeyQuery(fakeRtdb({ platform_admins: { tbadmin: true }, platform_config: { service_bounds: BOUNDS, membership_writes_enabled: true } }, { strict: true }));
   const fs = makeFs();
   let T = NOW; let D = 0;
+  let CLOCK = NOW;   // the endpoints' clock: fixed, until a cell lets time pass (a dead op's lease)
   const draftIn = (brandId, name) => ({ brand_id: brandId, location_name: name, phone: '+50499990000', hours: H7, prep_default_min: 20 });
   const eps = { adminListBrands: adminEndpoint(READS.ENDPOINTS.adminListBrands), adminGetBrand: adminEndpoint(READS.ENDPOINTS.adminGetBrand) };
   for (const e of [...Object.values(CONFIG.ENDPOINTS), ...Object.values(BRANCH.ENDPOINTS)]) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(RENAME.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(OWNER.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  for (const e of Object.values(DELETE.ENDPOINTS)) eps[e.name] = adminEndpoint(e);
+  // the Auth admin the delete revokes devices through (5f's own stub, test/_activation-world.js: it records, it refuses nothing)
+  const authCalls = []; const adminAuth = { updateUser: async (uid, patch) => { authCalls.push(['updateUser', uid, patch]); return {}; }, revokeRefreshTokens: async (uid) => { authCalls.push(['revokeRefreshTokens', uid]); } };
+  let V = 0; const randomToken = () => `invite${String(++V).padStart(4, '0')}AAAAAAAAAAAAAAAAAA`;   // the invite id (as admin-create.test.js)
   const ensureSeeded = async () => { if ((await db.ref('id_claims_meta/seeded').once('value')).val() == null) await seedIdClaims(db, fs); };
   let K = 0; const newAuditKey = () => `key${String(++K).padStart(17, '0')}`;   // deterministic audit keys per world (as admin-writes.test.js)
   const w = {
     db, fs, FNS: Object.keys(eps),
     async brand(brandId, name, branch = 'Centro') { await ensureSeeded(); return must(await S.createBrandWithDraft(db, { brandId, brandName: name, input: draftIn(brandId, branch), opId: `op_${brandId}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `create ${brandId}`).rid; },
     CAP: READS.CAP,
+    LOC,
+    now: () => NOW,   // the endpoints' clock
+    firstBranch: (name) => { const { brand_id: _b, ...first } = draftIn('x', name); return first; },
+    seed: ensureSeeded,   // the owner's id-claim seed on a platform with no brand yet (a create through the page needs it)
+    // another brand takes the NAME / another holder takes the ID after the server's own check, before the brand step (AC-RACE's two
+    // interleavings, through the real writers). `id` = the id the create under test was allocated
+    raceName(id, name) { db.hooks[`brand_ops/${id}`] = async () => { must(await S.createBrandWithDraft(db, { brandId: 'rival', brandName: name, input: draftIn('rival', 'Norte'), opId: 'op_rival', callerUid: 'tbadmin', now: ++T, clock: () => T }), 'rival brand'); }; },
+    raceId(id) { db.hooks[`brand_ops/${id}`] = async () => { must(await CLAIMS.claimId(db, id, { kind: 'brand', brand_id: id, op_id: 'op_rival_claim' }, { inc: 'other', seeded: true }), 'rival claim'); }; },
+    failCatalog(n) { const run = fs.runTransaction.bind(fs); let left = n; fs.runTransaction = async (fn) => { if (left > 0) { left -= 1; throw new Error('firestore down (test)'); } return run(fn); }; },
+    switchOff: () => db.ref('platform_config/membership_writes_enabled').set(false),
+    // B13 S5b seams (admin-delete.test.js's own interleavings, through the real store):
+    //   dieInDelete — the next `n` deletes of the brand die right before the roster tombstone (AD-CRASH-CATALOG: 503 unavailable, the brand closing)
+    //   holdDelete — ANOTHER admin's delete holds the brand's lock, stopped right before its closing flag (AD-BUSY), until `open()`
+    dieInDelete(brandId, n = 1) { const arm = (left) => { db.hooks[`brand_members/${brandId}`] = async () => { if (left > 1) arm(left - 1); throw new Error('outage (test): before the roster tombstone'); }; }; arm(n); },
+    heal(brandId) { delete db.hooks[`brand_members/${brandId}`]; },   // the outage is over
+    pastLease() { CLOCK += S.LEASE_MS + 60 * 1000; },   // the dead call's lease has ended (AD-CRASH-CATALOG's retry time)
+    gen: async (brandId) => (await w.call('adminGetBrand', { brand_id: brandId })).body.brand.generation,
+    async holdDelete(brandId, opId = 'op_rival_delete') {
+      const body = { brand_id: brandId, op_id: opId, expected_generation: await w.gen(brandId) };
+      let open; const gate = new Promise((r) => { open = r; }); db.hooks[`brands/${brandId}`] = () => gate;
+      const done = w.call('adminDeleteDraftBrand', body);
+      return { open, done, body };
+    },
+    preview: (inviteId) => INVITES.invitePreview({ db, now: () => NOW }, inviteId),
+    accept: (inviteId, uid, email) => INVITES.acceptInvite({ db, now: () => NOW }, { uid, token: { email, email_verified: true } }, inviteId),
     // a further branch of an existing brand, from the REAL create_draft (it counts in branches.total; its op-id mapping is what the cap bounds)
     async draft(brandId, name) { await ensureSeeded(); return must(await S.createDraft(db, { input: draftIn(brandId, name), opId: `op_${brandId}_d${++D}`, callerUid: 'tbadmin', now: ++T, clock: () => T }), `draft ${name}`).rid; },
     async materialize(rid) { must(await S.materializeBranch(db, { rid, token: await draftTokenOf(db, rid), location: LOC, now: ++T, clock: () => T }), `materialize ${rid}`); },
@@ -91,8 +128,36 @@ export function realWorld() {
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };
-      return ep({ db, fs, verifyIdToken, now: () => NOW, newAuditKey }, req);
+      return ep({ db, fs, adminAuth, verifyIdToken, now: () => CLOCK, newAuditKey, randomToken }, req);
     },
   };
   return w;
 }
+
+// G6 S5a — the ACTIVATION cells' world: 5f's own (test/_activation-world.js: every readiness fact from its real writer; the one stub is
+// the address router, as there), wearing the portal's transport. `routing: false` = exactly the deployed endpoints.
+const ACTIVATION = require('./test/_activation-world');
+export async function activationWorld({ routing = true } = {}) {
+  const a = await ACTIVATION.world({ routing });
+  const FNS = ['adminListBrands', 'adminGetBrand', 'adminGetReadiness', 'adminActivateBrand', 'adminDeactivateBrand'];
+  const on = async (brandId, open) => must200(await a.call('adminActivateBrand', { brand_id: brandId, open, expected_generation: a.gen(brandId) }), 'on');
+  const off = async (brandId) => must200(await a.call('adminDeactivateBrand', { brand_id: brandId, expected_generation: a.gen(brandId) }), 'off');
+  return {
+    a, FNS, on, off,
+    // two ready branches, activated together and then switched off: re-opening with one of them CLOSES the other
+    async twoOff(name) { const c = await a.readyBrand(name); const B = await a.secondBranch(c.brandId, 'Norte'); await a.readyBranch(B); await on(c.brandId, [c.rid, B]); await off(c.brandId); return { b: c.brandId, A: c.rid, B }; },
+    state: (brandId) => a.db.get(`brands/${brandId}/activation/state`),
+    active: (rid) => a.db.get(`restaurants/${rid}/identity`).active,
+    pricingOff: async () => { const r = await require('./tools/pricing-meta-live').run({ db: a.db, action: 'revoke', apply: true }); if (!r || r.live !== false) throw new Error(`activation world — pricing: ${JSON.stringify(r)}`); },   // the owner's own tool
+    order: (id, rid, status) => a.db.ref(`orders/${id}`).set({ restaurant_id: rid, status }),
+    // an order that lands AFTER the server's plan, before it closes the branch (admin-activate.test.js AA-ORDERS' interleaving)
+    orderAfterPlan(brandId, rid) {
+      const ref = a.db.ref; let armed = true;
+      a.db.ref = (path) => { const r = ref(path); if (armed && path === `brand_ops/${brandId}`) { const tx = r.transaction.bind(r);
+        r.transaction = async (fn) => { const out = await tx(fn); const cur = a.db.get(`brand_ops/${brandId}`); if (armed && cur && cur.step === 'ready' && cur.plan && cur.plan.admit === 'done') { armed = false; a.db.root.orders = { ...(a.db.root.orders || {}), o_late: { restaurant_id: rid, status: 'scheduled' } }; } return out; }; } return r; };
+      return () => { a.db.ref = ref; return !armed; };
+    },
+    call: (fn, body) => a.call(fn, body),
+  };
+}
+function must200(r, what) { if (r.status !== 200) throw new Error(`activation world — ${what}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`); return r.body; }

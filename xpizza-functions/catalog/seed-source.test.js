@@ -8,8 +8,12 @@
 const assert = require('assert');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 const { validateSource, sourceToBuildInputs, canonicalize } = require('./source-store');
-const { buildCatalogV2, formSource, readLiteral } = require('./form-menu-source');
+const { formSource, readLiteral } = require('../catalog/form-menu-source');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+// B5: a key is derived by the STATED key mode — no restaurant default. These wrappers supply the code seed's own (seed data)
+// where a cell written before B5 states none; the build's output is unchanged.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const buildCatalogV2 = (rid, opts = {}) => { if (!opts.formData || opts.keyMode != null) return require('../catalog/form-menu-source').buildCatalogV2(rid, opts); const { key_mode: _km, ...built } = require('../catalog/form-menu-source').buildCatalogV2(rid, { ...opts, keyMode: __KM(rid) }); return built; };
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 for (const rid of ['x_pizza', 'la_musa']) {
@@ -71,7 +75,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   // ── a mis-keyed seed must be IMPOSSIBLE to publish, not merely unlikely ───────────────────────
   const s = buildSourceFromCode('x_pizza');
   s.extras = s.extras.map((e) => ({ ...e, key: e.display.id }));   // the exact 'e1' mistake
-  assert.throws(() => validateSource(s, 'x_pizza'), /extras key by NAME/, 'a seed that keyed x_pizza extras by form id fails closed');
+  assert.throws(() => validateSource(s, 'x_pizza'), /under key mode name: an extra is keyed by its name under «name»/, 'a seed that keyed x_pizza extras by form id fails closed');
   ok('a mis-keyed extras seed is rejected by the validator before it can round-trip or publish');
 }
 console.log(`seed-source: OK (${n})`);

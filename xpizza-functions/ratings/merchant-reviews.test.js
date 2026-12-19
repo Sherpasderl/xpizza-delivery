@@ -21,6 +21,7 @@ const { dishQtyOf } = require('./dish-qty');
 const S = require('../signup-core');
 const { decideStatusMirror } = require('../status-mirror');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const { MENU_BY_RESTAURANT } = require(path.join(FN, 'menu-pricing'));
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
@@ -103,8 +104,8 @@ async function place(db, uid, id, { rid = 'x_pizza', at, items } = {}) {
   const u = buildCreateOrderUpdates({ orderId: id, orderType: 'pickup', now: at, trackingToken: 'tk' + id.slice(-4), total: 300, lat: null, lng: null,
     fields: { customer_name: 'Ana Pérez', customer_phone: '50499990000', items_text: '1x', notes: '', payment_method: 'cash' }, hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
     restaurantId: rid, priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-  if (uid) attachCustomerAttribution(u, id, uid, { now: at, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body });
-  const dq = dishQtyOf(body, 'x_pizza', ctxOf('x_pizza'));
+  if (uid) attachCustomerAttribution(u, id, uid, { now: at, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body, tables: await publishedTables(rid) });
+  const dq = dishQtyOf(body, 'x_pizza', ctxOf('x_pizza'), require('../menu-pricing').keyModeOfTables(await publishedTables('x_pizza')));
   if (dq) u[`orders/${id}`].dish_qty = dq;
   await db.ref().update(u);
 }

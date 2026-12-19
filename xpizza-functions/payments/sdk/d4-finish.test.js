@@ -174,24 +174,6 @@ const snap = (w) => JSON.stringify(w.db.root);
     assert.ok(r2.status === 200 && w2.db.getAt('orders/tb_prev_1/customer_uid') === 'uid_B', `${L}: a foreign order named ⇒ ignored (A2): an ordinary new order, nothing changed (${JSON.stringify(r2)})`);
   });
 
-  // B5 commit A (advisor 12-07): the pricing shadow learns «THIS request created the order» from a HIDDEN flag on the answer. It is
-  // set only for the request whose create-once transaction saw no order, and the answer's bytes are exactly what they were.
-  await cell('SDK-D4-CREATED-FLAG-HIDDEN', async (L) => {
-    const w = world({ script: { authorize: [{ outcome: 'approved' }, { outcome: 'approved' }] } });
-    const first = await FINISH(w);
-    assert.strictEqual(first.createdOrder, true, `${L}: the request that created the order is flagged`);
-    assert.ok(!Object.keys(first).includes('createdOrder') && !JSON.stringify(first).includes('createdOrder') && !Object.prototype.propertyIsEnumerable.call(first, 'createdOrder'), `${L}: the flag is not enumerable — it is in no key list and no serialisation`);
-    const plain = { status: first.status, body: first.body };
-    assert.strictEqual(JSON.stringify(first), JSON.stringify(plain), `${L}: the answer serialises byte-identically to { status, body } without the flag`);
-    assert.strictEqual(JSON.stringify(first.body), JSON.stringify(plain.body), `${L}: the body the handler sends is untouched`);
-    const again = await FINISH(w);   // the same order id again: a reuse, never a creation
-    assert.ok(again.createdOrder !== true, `${L}: a later request on the existing order is NOT flagged (${JSON.stringify(again)})`);
-    { const w2 = world({ script: { authorize: [{ outcome: 'approved' }, { outcome: 'approved' }] } }); const pairOf = await Promise.all([FINISH(w2), FINISH(w2)]);
-      assert.strictEqual(pairOf.filter((r) => r && r.createdOrder === true).length, 1, `${L}: two concurrent requests for one order id ⇒ exactly ONE created it (${JSON.stringify(pairOf)})`); }
-    const refused = await FINISH(world(), { flags: { ...NO_FLAGS, menuRefuseFresh: true } });
-    assert.ok(refused.createdOrder !== true, `${L}: a refusal is not flagged`);
-  });
-
   await cell('SDK-D4-SUBJECT-CONFLICT', async (L) => {
     const other = { ...pending({ customer_uid: 'uid_A', order_id: 'tb_prev_2' }), payment_flow: 'sdk_auth_v1', pay_deadline_at: T0 + 9e5, payment_fingerprint: 'fp_prev' };
     const w = world({ seed: { orders: { tb_prev_2: other }, sdk_checkout_subject: { u_uid_A: { order_id: 'tb_prev_2', at: T0 } } } });

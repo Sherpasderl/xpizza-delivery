@@ -13,6 +13,24 @@ const { validateSource } = require('./source-store');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
+// ── B12: THE CARRY SET of each shipped form, field by field (PLAN-5f-B12 r1 §1) ─────────────────────────────────────
+{
+  const { carryOfForm, BRANDS } = require('../tools/generate-renderer-contract');
+  const { formSource } = require('./form-menu-source');
+  const committed = require('./renderer-contract.generated');
+  const seen = { true: 0, false: 0 };
+  for (const rid of BRANDS) {
+    const want = carryOfForm(formSource(rid));
+    for (const f of ['has_photo', 'pickup_only_cats', 'weekend_only_cats']) {
+      assert.strictEqual(committed[rid].carry[f], want[f], `🔴 ${rid}: the committed carry set says ${f} = ${committed[rid].carry[f]}, but its shipped form ${want[f] ? 'declares' : 'does not declare'} that field`);
+      seen[want[f]] += 1;
+    }
+    assert.deepStrictEqual(Object.keys(committed[rid].carry).sort(), ['has_photo', 'pickup_only_cats', 'weekend_only_cats'], `🔴 ${rid}: exactly the three fields`);
+  }
+  assert.ok(seen.true >= 1 && seen.false >= 1, 'premise — the shipped forms differ in what they carry, so both answers are exercised');
+  ok('each shipped form\'s carry set is committed field by field: carried exactly when the form declares it');
+}
+
 // ── PARITY: regenerate from the real forms and compare, byte for byte ────────────────────────────
 {
   const file = join(__dirname, 'renderer-contract.generated.js');
@@ -191,22 +209,29 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // ── A BRAND THE ARTIFACT DOES NOT DESCRIBE ───────────────────────────────────────────────────────
 {
-  // A new merchant has no bespoke renderer yet. That is not a broken deployment, so its menu may be
-  // valid — but its supported badge set is EMPTY, never "whatever this document declares".
+  // B12 (PLAN-5f-B12 r0 D-1 / D-2): a restaurant with no shipped order form is rendered by the Sherpa customer app alone.
+  // Its menu is valid under ONE shared contract: category NAMES are required (the app prints them), and its badge set is
+  // the SHARED vocabulary (catalog/renderer-vocabulary.js) — never "whatever this document declares".
   const base = () => ({
-    restaurant_id: 'merch_new', schema_version: 2,
+    restaurant_id: 'merch_new', schema_version: 2, key_mode: 'name',   // B5: a source states its key mode
     items: [{ key: 'Plato', price: 250, display: { id: 1, cat: 'principales', name: 'Plato', price: 250 } }],
     extras: [],
-    structure: { categories: [{ id: 'principales' }], item_order: ['Plato'] },
+    structure: { categories: [{ id: 'principales', name: 'Principales' }], item_order: ['Plato'] },
   });
-  assert.doesNotThrow(() => validateSource(base(), 'merch_new'), 'an undescribed brand can still have a valid menu');
-  const tagged = base(); tagged.items[0].display.tags = ['chefs_pick'];
+  assert.doesNotThrow(() => validateSource(base(), 'merch_new'), 'a form-less brand can have a valid menu');
+  const unnamed = base(); delete unnamed.structure.categories[0].name;
+  assert.throws(() => validateSource(unnamed, 'merch_new'), /cat principales — name is required/, '🔴 its categories must carry a name (the customer app prints it)');
+  const { SHARED_BADGES } = require('./renderer-vocabulary');
+  for (const b of SHARED_BADGES) { const t = base(); t.items[0].display.tags = [b]; assert.doesNotThrow(() => validateSource(t, 'merch_new'), `🔴 the shared badge ${b} is honoured`); }
+  const tagged = base(); tagged.items[0].display.tags = ['most_ordered'];
   assert.throws(() => validateSource(tagged, 'merch_new'), /not a badge the renderer can select/,
-    '🔴 but its badge set is EMPTY — no tag is honoured for a renderer nobody has described');
-  const defined = base(); defined.structure.badges = { chefs_pick: { label: 'X', cls: 'y' } };
+    '🔴 a tag outside the shared set is refused — the set is fixed, not whatever the document uses');
+  const defined = base(); defined.structure.badges = { made_up: { label: 'X', cls: 'y' } };
   assert.throws(() => validateSource(defined, 'merch_new'), /not one the renderer can select/,
-    '🔴 and it cannot define its way into having badges');
-  ok('an undescribed brand validates normally but supports no badges at all');
+    '🔴 and it cannot define its way into more badges');
+  const shared = base(); shared.structure.badges = { [SHARED_BADGES[0]]: { label: 'X', cls: 'y' } };
+  assert.doesNotThrow(() => validateSource(shared, 'merch_new'), 'a definition of a shared badge is accepted');
+  ok('a form-less brand validates under the shared contract: named categories, the shared badges, nothing it defines for itself');
 }
 
 // ── A PRESENT-BUT-FALSY ENTRY IS MALFORMED, NOT ABSENT ───────────────────────────────────────────
@@ -312,14 +337,16 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
   // the accessor: absent → [] (nothing addable), malformed → refuse, present → a copy
   const Module = require('module');
   // the artifact is required LAZILY inside rendererContract, so the stub must be in place for the CALL
-  const load = (table) => ({ rendererContract: (rid) => {
+  const load = (table) => ({ rendererContract: (rid, source) => {
     const orig = Module._load;
     Module._load = function (request, ...rest) { if (request === './renderer-contract.generated') return table; return orig.call(this, request, ...rest); };
-    try { delete require.cache[require.resolve('./source-store')]; return require('./source-store').rendererContract(rid); } finally { Module._load = orig; }
+    try { delete require.cache[require.resolve('./source-store')]; return require('./source-store').rendererContract(rid, source); } finally { Module._load = orig; }
   } });
   try {
     assert.deepStrictEqual(load({ r1: { categoriesNamed: false, badges: [] } }).rendererContract('r1').renderedCategories, [], 'absent field → []');
-    assert.deepStrictEqual(load({ r1: { categoriesNamed: false, badges: [] } }).rendererContract('zz').renderedCategories, [], 'undescribed brand → []');
+    // B12: an undescribed (form-less) catalog draws the categories ITS source declares, in order — and with no source to judge it is refused
+    assert.deepStrictEqual(load({ r1: { categoriesNamed: false, badges: [] } }).rendererContract('zz', { structure: { categories: [{ id: 'b' }, { id: 'a' }, { id: 'b' }] } }).renderedCategories, ['b', 'a'], 'undescribed brand → its declared categories');
+    assert.throws(() => load({ r1: { categoriesNamed: false, badges: [] } }).rendererContract('zz'), /derived from the catalog being judged/, '🔴 undescribed brand with no source → refused, never []');
     assert.deepStrictEqual(load({ r1: { categoriesNamed: false, badges: [], renderedCategories: ['c1'] } }).rendererContract('r1').renderedCategories, ['c1']);
     for (const bad of ['c1', [''], [1], null, {}]) {
       assert.throws(() => load({ r1: { categoriesNamed: false, badges: [], renderedCategories: bad } }).rendererContract('r1'), /renderedCategories/, `malformed ${JSON.stringify(bad)} refused`);

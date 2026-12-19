@@ -53,7 +53,7 @@ function placed(db, id, { method = 'cash', at = T0, mode = 'app', rid = 'x_pizza
 function placedLinesOf(rec, rid, m) {
   const MP = require('../menu-pricing'); const food = PJ.foodParts(LA.snapshotOf(rec, m)).food; const price = food / 200;
   assert.ok(Number.isInteger(price) && price > 0, 'premise: the frozen food prices two equal items');
-  const t = MP.attachTablesLabels(MP.attachTablesKeyMode({ restaurantId: rid, menu: { Margherita: price }, extras: {} }, 'name'), { Margherita: 'Pizza Margherita' });
+  const t = MP.attachTablesLabels(MP.withPair({ restaurantId: rid, menu: { Margherita: price }, extras: {} }, { key_mode: 'name', extras_model: 'count_once' }), { Margherita: 'Pizza Margherita' });   // B5: tables state their pair
   const l = require('../ledger/alloc-lines').linesFor({ record: rec, items: [{ name: 'Margherita', qty: 2 }], restaurantId: rid, tables: t });
   assert.ok(Array.isArray(l), 'premise: the real writer produced lines'); return l;
 }

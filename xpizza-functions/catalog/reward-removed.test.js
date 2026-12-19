@@ -16,14 +16,14 @@ const { acquireHostedAttempt } = require('../pixelpay-hosted-charge');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const ON = { render: true, authoring: false };
 const BUILT = { x_pizza: buildCatalogV2('x_pizza'), la_musa: buildCatalogV2('la_musa') };
-const tablesOf = (rid, b) => ({ restaurantId: rid, menu: Object.fromEntries(b.items.map((it) => [it.key, it.price])), extras: Object.fromEntries((b.extras || []).map((e) => [e.key, e.price])) });
+const tablesOf = (rid, b) => require('../test/_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(b.items.map((it) => [it.key, it.price])), extras: Object.fromEntries((b.extras || []).map((e) => [e.key, e.price])) });   // B5: tables state their pair
 const NS = { x_pizza: GI.rewardNamespaceIn('x_pizza', tablesOf('x_pizza', BUILT.x_pizza)), la_musa: GI.rewardNamespaceIn('la_musa', tablesOf('la_musa', BUILT.la_musa)) };
 const LINE = { x_pizza: (k) => ({ name: k, qty: 1, price: 624 }), la_musa: (k) => ({ id: k, name: k, qty: 1, price: 342 }) };
 const PLAIN = { x_pizza: 'Pepperoni', la_musa: 'dimsum_01' };
 const GONE = { x_pizza: 'NY Garlic Slice', la_musa: 'noodle_02_tofu' };   // a key the current snapshot does not hold
 const MENU_CHANGED = resolutionRefusal({ ok: false, code: 'menu_changed', at: 'redeem', index: 0 });   // the order endpoints' own refusal
 const UPDATING = { status: 503, retryAfter: 2, body: { error: 'menu_updating', detail: 'El menú se está actualizando — probá de nuevo en un momento', retryable: true } };
-const issuesOf = (rid, gates, keys = [GONE[rid]]) => GI.groupIssues({ caps: ON, gates, items: [LINE[rid](PLAIN[rid])], restaurantId: rid, rewardKeys: keys, rewardNamespace: NS[rid] });
+const issuesOf = (rid, gates, keys = [GONE[rid]]) => GI.groupIssues({ keyMode: require('./form-menu-source').codeSeedPairOf(rid).key_mode, caps: ON, gates, items: [LINE[rid](PLAIN[rid])], restaurantId: rid, rewardKeys: keys, rewardNamespace: NS[rid] });
 
 // a reader whose pointer the test moves; counts every pointer read
 function reader({ deadlineMs } = {}) {

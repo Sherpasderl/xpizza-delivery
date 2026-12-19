@@ -28,7 +28,7 @@ const DRAFT = { brand_id: 'tb_brand', location_name: 'Plaza', phone: '+504312345
 // tb_brand (ON): tb_sur member + active, tb_este STAGED (never opened), a draft. tb_otra: another brand.
 // sherpaAdm: a platform admin with NO merchant membership anywhere.
 const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
-const world = async (...a) => seeded_world(world0(...a));
+const world = async (...a) => require('../test/_pricing-live').live(await seeded_world(world0(...a)));   // B5: after the pricing migration — the activation flag is set (the real writer)
 function world0() {
   return fakeRtdb({
     platform_config: { membership_writes_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } },

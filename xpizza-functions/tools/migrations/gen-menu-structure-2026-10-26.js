@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { readLiteral, pricingKeyOf, extrasKeyOf } = require('../../catalog/form-menu-source');
+const { readLiteral, pricingKeyOf, extrasKeyOf, codeSeedPairOf } = require('../../catalog/form-menu-source'); const KM = (rid) => codeSeedPairOf(rid).key_mode;   // B5: the code seed's pair
 const { REWARD_ICONS } = require('../../catalog/reward-icons');
 
 const PIN = '486f71aa';
@@ -55,7 +55,7 @@ function generate() {
       const ICON = redeemLiteral(src, 'ICON');
       for (const d of dishes) {
         if (Object.prototype.hasOwnProperty.call(ICON, d.name)) {
-          (r.items[pricingKeyOf(rid, d)] = r.items[pricingKeyOf(rid, d)] || { display: {} }).display.reward_icon = icon(ICON[d.name], `${rid}/${d.name}`);
+          (r.items[pricingKeyOf(rid, d, KM(rid))] = r.items[pricingKeyOf(rid, d, KM(rid))] || { display: {} }).display.reward_icon = icon(ICON[d.name], `${rid}/${d.name}`);
         }
       }
       for (const name of Object.keys(ICON)) {
@@ -63,19 +63,19 @@ function generate() {
       }
       const nut = dishes.find((d) => d.name === 'Nutella');
       if (!nut) throw new Error('gen_no_nutella: x_pizza');
-      (r.items[pricingKeyOf(rid, nut)] = r.items[pricingKeyOf(rid, nut)] || { display: {} }).display.extras_policy = 'none';
+      (r.items[pricingKeyOf(rid, nut, KM(rid))] = r.items[pricingKeyOf(rid, nut, KM(rid))] || { display: {} }).display.extras_policy = 'none';
     } else {
       const CAT = redeemLiteral(src, 'CAT');
       for (const d of dishes) {
         if (String(d.id).indexOf('beer_') === 0 || !Object.prototype.hasOwnProperty.call(CAT, d.cat)) continue;
-        r.items[pricingKeyOf(rid, d)] = { display: { reward_icon: icon(CAT[d.cat][1], `${rid}/${d.cat}`) } };
+        r.items[pricingKeyOf(rid, d, KM(rid))] = { display: { reward_icon: icon(CAT[d.cat][1], `${rid}/${d.cat}`) } };
       }
       const fnBody = src.slice(src.indexOf('function buildRedeemCatalog(){'));
       if (!/e\.cat!=='Acompañamientos'\) return; out\.push\(\{[^}]*icon:'rice' \}\)/.test(fnBody.slice(0, fnBody.indexOf('\n}\n')))) {
         throw new Error('gen_acompanamientos_shape_moved: la_musa');
       }
       for (const e of readLiteral(src, 'EXTRAS')) {
-        if (e.cat === 'Acompañamientos') r.extras[extrasKeyOf(rid, e)] = { display: { reward_icon: icon('rice', `${rid}/extra ${e.id}`) } };
+        if (e.cat === 'Acompañamientos') r.extras[extrasKeyOf(rid, e, KM(rid))] = { display: { reward_icon: icon('rice', `${rid}/extra ${e.id}`) } };
       }
     }
     for (const k of ['structure', 'items', 'extras']) if (!Object.keys(r[k]).length) delete r[k];

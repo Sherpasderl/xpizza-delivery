@@ -13,6 +13,7 @@
 // then can(access, '<capability>'). Never a role or tier check; member_of is only myLocations' discovery. A throwing
 // membership read is 'unavailable' → 503, never a lower role.
 const { resolveAccess, myLocations, can } = require('../access/membership');
+const { catalogOf } = require('../catalog/catalog-binding');   // G7a A1: the catalog a location's menu reads come from
 const { isBrandId } = require('../brands/brand-model');
 const { isRoutingValid } = require('../restaurant-config');
 const { effectiveState } = require('../order-control-state');
@@ -164,7 +165,7 @@ async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), lo
     try {
       const row = { rid: l.rid, brand_id: a.brandId, role: l.role, state: a.state, caps: a.caps, name: await displayName(db, l.rid) };
       // operational fields ONLY under a capability that justifies them (a stats-only / retired branch gets none)
-      if (OPS_CAPS.some((c) => can(a, c))) { Object.assign(row, await operationalOf(db, l.rid, nowMs)); const p = await policyP; if (p.ok) Object.assign(row, appLimitOf(p.v, l.rid)); } if (can(a, 'catalog.read_editor')) row.has_pending = await pendingOf(a.brandId);   // S3 r1 (owner 11-23, advisor 11-24): «cambios sin publicar» per CATALOG id = the brand's — fresh or null, never stale
+      if (OPS_CAPS.some((c) => can(a, c))) { Object.assign(row, await operationalOf(db, l.rid, nowMs)); const p = await policyP; if (p.ok) Object.assign(row, appLimitOf(p.v, l.rid)); } if (can(a, 'catalog.read_editor')) row.has_pending = await pendingOf(catalogOf(a, l.rid).id);   // S3 r1 (owner 11-23, advisor 11-24): «cambios sin publicar» per CATALOG id = the brand's — fresh or null, never stale
       return row;
     } catch (e) {
       log.warn('portal_ops_branch_degraded', JSON.stringify({ fn: 'getMyBranches', rid: l.rid, error: String((e && e.message) || e).slice(0, 160) }));
@@ -189,7 +190,7 @@ async function getMyBranchesCore({ db, verifyIdToken, now = () => Date.now(), lo
   // ORCHESTRATION O1b T8: the ADDITIVE slice-1b read model (portal/branch-read-model.js) — every field above is unchanged
   // delivery pricing G1 + B7 r3: display-only (the admin endpoints enforce on their own); a failed read → not an admin
   const platformAdmin = await val(db, `platform_admins/${v.ctx.uid}`).then((x) => x === true, () => false);
-  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin })); } catch (e) {
+  try { ({ brands } = await extendE1(db, v.ctx, { brands, branches, admin: platformAdmin, fs })); } catch (e) {
     log.warn('portal_ops_unavailable', JSON.stringify({ fn: 'getMyBranches', error: String((e && e.message) || e).slice(0, 160) }));
     return reply(503, { error: 'read_unavailable', retryable: true });
   }
@@ -313,11 +314,13 @@ function projectMenu(menu) {
 }
 
 // The WHOLE per-rid pointer + menu read in one try: ANY throw → that rid alone is menu_unavailable (code logged, never sent).
-async function publishedMenuOf(fs, rid, log) {
+// G7a A1 (plan r0 D-3): the menu is the CATALOG's (`cid`, from the access result that authorized `rid`); the row, and every
+// overlay read beside it (item_availability), stay the LOCATION's. A founder: the same string in both positions.
+async function publishedMenuOf(fs, rid, log, cid = rid) {
   try {
-    const versionId = await getActiveVersionId(fs, rid);
+    const versionId = await getActiveVersionId(fs, cid);
     if (versionId == null) return { rid, published: false, items: [] };
-    const menu = await readVersionMenu(fs, rid, versionId);
+    const menu = await readVersionMenu(fs, cid, versionId);
     return { rid, published: true, items: projectMenu(menu), versionId };   // DISH PHOTOS A2 step 12: the version its photos come from (not sent)
   } catch (e) {
     log.warn(JSON.stringify({ evt: 'branch_menu_unavailable', rid, code: (e && (e.code || e.cause_code)) || 'error' }));
@@ -340,12 +343,12 @@ async function getBranchAvailabilityCore({ db, fs, verifyIdToken, env = process.
   const v = await verifiedContext({ verifyIdToken }, req);
   if (v.fail) return v.fail;
 
-  let rids;
+  let rids; const catBy = new Map();   // G7a A1: rid → the catalog id of the access result that authorized it
   if (one !== undefined) {
     const r = await accessFor(db, v.ctx, one);
     if (r.fail) return r.fail;
     if (!can(r.access, 'availability.set')) return reply(403, { error: 'not_authorized' });
-    rids = [one];
+    rids = [one]; catBy.set(one, catalogOf(r.access, one).id);
   } else {
     let locs;
     try { locs = await myLocations({ db }, v.ctx); } catch (_) { return reply(503, { error: 'read_unavailable', retryable: true }); }
@@ -354,20 +357,20 @@ async function getBranchAvailabilityCore({ db, fs, verifyIdToken, env = process.
       if (l.brand_id !== brand) continue;
       const a = await resolveAccess({ db }, v.ctx, l.rid);
       if (a && a.ok === false && a.code === 'unavailable') return reply(503, { error: 'unavailable', retryable: true });
-      if (can(a, 'availability.set') && a.brandId === brand) rids.push(l.rid);
+      if (can(a, 'availability.set') && a.brandId === brand) { rids.push(l.rid); catBy.set(l.rid, catalogOf(a, l.rid).id); }
     }
     if (!rids.length) return reply(403, { error: 'not_authorized' });
   }
 
   const resets = effectiveResetList(env);
   const out = await Promise.all(rids.map(async (rid) => {
-    const m = await publishedMenuOf(fs, rid, log);
+    const m = await publishedMenuOf(fs, rid, log, catBy.get(rid));
     const row = { rid: m.rid, published: m.published, items: m.items, unavailable: [], resets_daily: resets.includes(rid) };
     if (m.error) row.error = m.error;
     else if (m.published) {
       try { row.unavailable = await soldOutOf(db, rid, m.items); } catch (_) { row.error = 'availability_unavailable'; }
     }
-    if (readVersionPhotos && m.published === true && !row.error) { const ph = await branchPhotosOf(fs, rid, m.versionId, readVersionPhotos, log); if (ph) row.photos = ph; } return row;   // DISH PHOTOS A2 step 12 (E-P4): this branch's published cards, omitted when none
+    if (readVersionPhotos && m.published === true && !row.error) { const ph = await branchPhotosOf(fs, catBy.get(rid), m.versionId, readVersionPhotos, log); if (ph) row.photos = ph; } return row;   // DISH PHOTOS A2 step 12 (E-P4): this branch's published cards, omitted when none
   }));
   if (out.every((r) => r.error)) return reply(503, { error: 'unavailable', retryable: true });
   return reply(200, { branches: out });
@@ -383,13 +386,16 @@ async function setBranchAvailabilityCore({ db, fs, verifyIdToken, timestamp, log
   const v = await verifiedContext({ verifyIdToken }, req);
   if (v.fail) return v.fail;
   // EVERY target authorized before anything is read or written
+  const catBy = new Map();   // G7a A1: rid → the catalog id of the access result that authorized it
   for (const rid of rids) {
     const r = await accessFor(db, v.ctx, rid);
     if (r.fail) return r.fail;
     if (!can(r.access, 'availability.set')) return reply(403, { error: 'not_authorized' });
+    catBy.set(rid, catalogOf(r.access, rid).id);
   }
-  // EVERY target must publish the key
-  const menus = await Promise.all(rids.map((rid) => publishedMenuOf(fs, rid, log)));
+  // EVERY target must publish the key — in its CATALOG's active version (the brand's, for a brand catalog); the stored
+  // item_availability below stays per location
+  const menus = await Promise.all(rids.map((rid) => publishedMenuOf(fs, rid, log, catBy.get(rid))));
   if (menus.some((m) => m.error)) return reply(503, { error: 'unavailable', retryable: true });
   if (menus.some((m) => !m.published || !m.items.some((it) => it.key === key))) return reply(400, { error: 'unknown_item' });
   const k = availKey(key);

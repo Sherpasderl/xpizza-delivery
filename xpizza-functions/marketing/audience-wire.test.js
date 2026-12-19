@@ -25,7 +25,7 @@ const quiet = { warn() {}, log() {}, error() {} };
 
 const RID = 'tb_centro';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
-const TABLES = { restaurantId: RID, menu: MENU, extras: {} };
+const TABLES = require('../menu-pricing').withPair({ restaurantId: RID, menu: MENU, extras: {} }, { key_mode: 'name', extras_model: 'count_once' });   // B5: tables state their pair
 const KEY = 'a'.repeat(48);
 const SEC = process.env.QUOTE_TOKEN_SECRET;
 const line = (name, qty = 1) => ({ name, qty, extras: [] });

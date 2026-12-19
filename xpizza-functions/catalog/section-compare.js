@@ -14,7 +14,8 @@ const AP = require('./add-product');
 const CATEGORIES_MAX = 30; const SUBCATS_MAX = 12; const NAME_MAX = 40;
 const ID_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const NEW_FIELDS = new Set(['id', 'name', 'subcats']);
-const AUTHORED_CATEGORY_LISTS = ['weekend_only_cats', 'pickup_only_cats', 'redeem_eligible_cats'];
+const AUTHORED_CATEGORY_LISTS = ['redeem_eligible_cats'];   // B12b: the two availability lists are judged by judgeAvailability; extras by the Extras rules
+const AVAILABILITY_LISTS = ['pickup_only_cats', 'weekend_only_cats'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -101,16 +102,30 @@ function subcatRenames(A, D, catId, ls, ds) {
   return out;
 }
 
-// R3.2: a NEW (non-live) category may enter no AUTHORED category reference; the derived extras maps are not guarded here (S2's claim)
+// R3.2 (narrowed by B12b server r3 §2.1 / §2.5): a NEW (non-live) category may not enter the reward-eligibility list. Its availability
+// (judgeAvailability) and its extras (the Extras rules: a category's list only gains declared groups, add-product extrasCatalogClaims)
+// are judged where every category's are — a new section is complete in ONE publication (rule 6d).
 function judgeAuthoredRefs(D, newIds) {
   if (!newIds.length) return;
   const st = D.structure || {}; const fresh = new Set(newIds);
-  const allow = isObj(st.exposure) && isObj(st.exposure.category_allow) ? Object.keys(st.exposure.category_allow) : [];
   const hit = (list) => list.find((id) => fresh.has(id));
-  if (hit(allow)) refuse('section_not_attachable_yet', 'a new section cannot take extras yet', { status: 409, field: 'exposure', key: hit(allow) });
   for (const f of AUTHORED_CATEGORY_LISTS) {
     const l = Array.isArray(st[f]) ? st[f] : [];
     if (hit(l)) refuse('section_not_attachable_yet', 'a new section cannot carry that setting yet', { status: 409, field: f, key: hit(l) });
+  }
+}
+
+/* B12b server r3 §2.1 — a category's AVAILABILITY («solo para recoger», «solo fines de semana»): membership of a DECLARED category in
+   the two lists may change. ONE representation of «none»: a list is absent or non-empty — a draft may not leave a list EMPTIED (the last
+   removal deletes the key), and a list live states as [] stays exactly that. A staged (still empty) category is never a member
+   (validateSource: unknown category); its intent rides its staged entry and is checked at promotion (edit-preflight). */
+function judgeAvailability(A, D, declared) {
+  const as = A.structure || {}; const ds = D.structure || {}; const known = new Set(declared);
+  for (const f of AVAILABILITY_LISTS) {
+    if (!has(ds, f)) continue;
+    const l = ds[f];
+    if (!Array.isArray(l) || l.some((id) => typeof id !== 'string' || !known.has(id)) || new Set(l).size !== l.length) refuse('structure_changed', `the menu's ${f} must list its own sections, once each`, { field: f });
+    if (l.length === 0 && !(has(as, f) && Array.isArray(as[f]) && as[f].length === 0)) refuse('structure_changed', `an emptied ${f} is removed, not left empty`, { field: f });
   }
 }
 
@@ -143,6 +158,7 @@ function compareToActive(args) {
   const A = args.activeBuilt; const D = args.draftBuilt;
   const { newIds, declared } = judgeCategories(A, D);
   judgeAuthoredRefs(D, newIds);
+  judgeAvailability(A, D, declared);
   // Q8: a LIVE rename publishes alone. The reverted copy below hides the S4 delta from today's rename_not_alone, so it is judged here, with
   // the ONE definition of an S4 op the review uses (review-diff s4OpPresent)
   const dNames = new Map(catsOf(D).map((c) => [c.id, c.name === undefined ? null : c.name]));
@@ -162,8 +178,9 @@ function compareToActive(args) {
   Dp.structure.item_order = [...aOrder.filter((k) => dKeys.has(k)), ...((D.structure && D.structure.item_order) || []).filter((k) => !aKeys.has(k))];
   claimMoveProjection(A, D, Dp);
   if (has(A.structure, 'staged_categories')) Dp.structure.staged_categories = clone(A.structure.staged_categories); else delete Dp.structure.staged_categories;   // judged above
+  for (const f of AVAILABILITY_LISTS) { if (has(A.structure, f)) Dp.structure[f] = clone(A.structure[f]); else delete Dp.structure[f]; }   // judged above (judgeAvailability)
   const renderedCategories = [...new Set([...(args.renderedCategories || []), ...declared])];
   return AP.compareToActive({ ...args, draftBuilt: Dp, renderedCategories });
 }
 
-module.exports = { compareToActive, subcatRenames, CATEGORIES_MAX, SUBCATS_MAX, NAME_MAX, ID_RE };
+module.exports = { compareToActive, subcatRenames, CATEGORIES_MAX, SUBCATS_MAX, NAME_MAX, ID_RE, AVAILABILITY_LISTS };

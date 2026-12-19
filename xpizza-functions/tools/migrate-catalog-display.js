@@ -87,8 +87,14 @@ function upgradeDocument(restaurantId, captured, artifact) {
   const capturedExtras = Array.isArray(captured.extras) ? captured.extras : [];
   if (!capturedItems.length) refuse('empty', `${restaurantId} — the captured document has no items; there is nothing to migrate`);
 
-  const dishByKey = indexByPricingKey(restaurantId, artifact.dishes, pricingKeyOf, 'dish');
-  const extraByKey = indexByPricingKey(restaurantId, artifact.extras, extrasKeyOf, 'extra');
+  /* B5: the key mode and the extras model are DATA, and — like every price here — they come from WHAT IS LIVE, never from code:
+     the captured document's own statement (a draft states them at its top level; a captured version on its record). A capture
+     that states no key mode is refused: this tool never supplies one. */
+  const stated = (f) => (captured[f] !== undefined ? captured[f] : (captured.record && typeof captured.record === 'object' ? captured.record[f] : undefined));
+  const km = stated('key_mode'); const extrasModel = stated('extras_model');
+  if (km !== 'id' && km !== 'name') refuse('key_mode_missing', `${restaurantId} — the captured document states no key mode; it was published before the pricing migration and cannot be merged`);
+  const dishByKey = indexByPricingKey(restaurantId, artifact.dishes, (r, rec) => pricingKeyOf(r, rec, km), 'dish');
+  const extraByKey = indexByPricingKey(restaurantId, artifact.extras, (r, rec) => extrasKeyOf(r, rec, km), 'extra');
   const photo = new Set(artifact.has_photo || []);
 
   // ITEMS — price always the captured one; display kept if the capture has it, taken from the
@@ -245,7 +251,7 @@ function upgradeDocument(restaurantId, captured, artifact) {
     note('structure.redeem_eligible_cats', 'derived');
   }
 
-  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, items, extras, structure };
+  const source = { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, key_mode: km, ...(extrasModel === undefined ? {} : { extras_model: extrasModel }), items, extras, structure };
   // Fail closed at ASSEMBLY, not at publish time: a candidate that cannot validate must not reach a
   // CLI that would try to publish it, and a draft that cannot validate must not be written back over
   // one that could.
@@ -259,11 +265,11 @@ function upgradeDocument(restaurantId, captured, artifact) {
 function buildMigrationCandidate(restaurantId, captured, artifact, { source_sha = 'migration' } = {}) {
   const { source, provenance } = upgradeDocument(restaurantId, captured, artifact);
   const inputs = sourceToBuildInputs(source);
-  const built = buildCatalogV2(restaurantId, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras });
+  const built = buildCatalogV2(restaurantId, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
   return {
     source,
     provenance,
-    input: { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha },
+    input: { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha, key_mode: built.key_mode, ...(built.extras_model == null ? {} : { extras_model: built.extras_model }) },   // B5: a publication carries its pair
     expected: { activeVersionId: captured.versionId === undefined ? null : captured.versionId },
   };
 }

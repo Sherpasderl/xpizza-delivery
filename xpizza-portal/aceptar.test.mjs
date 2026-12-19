@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { startAceptar, ledeOf, cleanUrl, RETRY_MS } from './aceptar.js';
 import * as ACEPTAR from './aceptar.js';
+import { realWorld } from './restaurantes-s1-world.mjs';
 const LOAD_DEADLINE_MS = ACEPTAR.LOAD_DEADLINE_MS;
 const require = createRequire(new URL('../xpizza-functions/x.js', import.meta.url));
 const { JSDOM } = require('jsdom');
+const INVITES = require('./access/invites');
 
 const HTML = readFileSync(new URL('./aceptar.html', import.meta.url), 'utf8');
 const ID = 'inviteAAAAAAAAAAAAAAAAAAAA';
@@ -355,4 +357,84 @@ test('r2 P2 — invite «Reintentar» after a deadline: the loading line again, 
   assert.deepStrictEqual(r.visible(), ['st-error']);
   release2(); await tick();
   assert.deepStrictEqual(r.visible(), ['st-error'], 'the late second answer is dropped');
+});
+
+// G6-e E1 (PeQYB4Ni, owner 11-29): the owner invite a Sherpa-admin create makes (5f S4 cc6926cbe), read through the REAL preview
+test('G6-e: the owner invite of a real create reads «Te invitaron a administrar {marca} en Sherpa.» — never the manager line; the manager lede is unchanged', async () => {
+  const w = realWorld(); await w.seed();
+  const day = { open: true, start: '11:00', end: '22:00' };
+  const made = await w.call('adminCreateBrand', { op_id: 'aceptar-op-1', name: 'Pizzería Nueva', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: { sun: day, mon: day, tue: day, wed: day, thu: day, fri: day, sat: day }, prep_default_min: 20 }, owner: { name: 'Ana Reyes', email: 'duena@ejemplo.test' } });
+  assert.strictEqual(made.status, 200, JSON.stringify(made.body));
+  const preview = await w.preview(made.body.invite.invite_id);
+  assert.deepStrictEqual(preview, { ok: true, kind: 'owner', state: 'open', brand_name: 'Pizzería Nueva' }, 'premise: the real owner preview');
+  const r = rig({ preview }); await r.start();
+  assert.deepStrictEqual(r.visible(), ['st-email']);
+  assert.strictEqual(r.$('invite-lede').textContent, 'Te invitaron a administrar Pizzería Nueva en Sherpa.');
+  assert.strictEqual(r.$('restname').textContent, 'Pizzería Nueva');
+  assert.strictEqual(ledeOf({ kind: 'owner', state: 'open', brand_name: null }), 'Te invitaron a administrar un restaurante en Sherpa.', 'the brand name could not be read');
+  assert.strictEqual(ledeOf({ ...OPEN, kind: 'manager' }), 'Marcela Pineda te invitó a Pizzería Del Valle como Gerente de sucursal (Bulevar del Norte).');
+});
+
+// Owner decision 12-16 (amends G6-e E1 note 3, owners only): Sherpa invites an owner, so the two terminal bodies name Sherpa. Every state is
+// reached through 5f's real cores; the manager cards stay byte-identical (the literals below are today's)
+const DAY7 = (() => { const day = { open: true, start: '11:00', end: '22:00' }; return { sun: day, mon: day, tue: day, wed: day, thu: day, fri: day, sat: day }; })();
+async function ownerInvite() {
+  const w = realWorld(); await w.seed();
+  const made = await w.call('adminCreateBrand', { op_id: 'aceptar-op-2', name: 'Pizzería Nueva', first_branch: { location_name: 'Centro', phone: '+50499990000', hours: DAY7, prep_default_min: 20 }, owner: { name: 'Ana Reyes', email: 'duena@ejemplo.test' } });
+  assert.strictEqual(made.status, 200, JSON.stringify(made.body));
+  return { w, rid: made.body.rid, id: made.body.invite.invite_id, rev: made.body.invite.invite_rev };
+}
+const AT = 1_800_000_000_000;   // the world's clock
+const BY_OWNER = { uid: 'ownerN1', token: { email: 'duena@ejemplo.test', email_verified: true } };
+const managerInvite = async (w, rid) => {   // the REAL manager invite of the same world, by the brand's accepted owner, for its located branch
+  await w.materialize(rid);
+  const r = await INVITES.createInvite({ db: w.db, now: () => AT, randomToken: () => 'managerinviteAAAAAAAAAAAAA' }, BY_OWNER, { brandId: 'pizzeria_nueva', rids: [rid], email: 'gerente@ejemplo.test', name: 'Jorge Ayala' });
+  assert.strictEqual(r.ok, true, JSON.stringify(r)); return r.inviteId;
+};
+const cardOf = (r) => ({ visible: r.visible(), title: r.$('err-title').textContent, text: r.$('err-text').textContent, portal: !r.$('err-portal').hidden, action: !r.$('err-action').hidden });
+const USED = (text) => ({ visible: ['st-error'], title: 'Este enlace ya se usó o venció', text, portal: true, action: false });
+const INACTIVE = (text) => ({ visible: ['st-error'], title: 'Esta invitación ya no está activa', text, portal: true, action: false });
+const SAYS = { owner: { used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más\u00a0reciente.' },   // 16b: «reciente.» never alone on the last line (SBS 12-16)
+  manager: { used: 'Pedile al dueño que te reenvíe la invitación.', inactive: 'El dueño la canceló o envió una nueva. Revisá tu correo más reciente.' } };
+const REACH = {   // how each state comes to be, on the real records
+  used: async (w, id, who) => { const r = await w.accept(id, who === 'owner' ? 'ownerN1' : 'mgrN001', who === 'owner' ? 'duena@ejemplo.test' : 'gerente@ejemplo.test'); assert.strictEqual(r.ok, true, JSON.stringify(r)); },
+  expired: async () => {},   // read after its time (the preview below)
+  superseded: async (w, id, who, rev) => {
+    if (who === 'owner') { const r = await w.call('adminResendOwnerInvite', { brand_id: 'pizzeria_nueva', invite_rev: rev }); assert.strictEqual(r.status, 200, JSON.stringify(r.body)); return; }
+    const r = await INVITES.reissueInvite({ db: w.db, now: () => AT, randomToken: () => 'managerinviteBBBBBBBBBBBBB' }, BY_OWNER, id); assert.strictEqual(r.ok, true, JSON.stringify(r));
+  },
+  cancelled: async (w, id, who) => {
+    if (who === 'manager') { const r = await INVITES.cancelInvite({ db: w.db, now: () => AT }, BY_OWNER, id); assert.strictEqual(r.ok, true, JSON.stringify(r)); return; }
+    await w.owner('pizzeria_nueva', 'ownerZZ');   // the brand got its owner another way: the late accept is refused and the invite dies
+    assert.strictEqual((await w.accept(id, 'ownerN1', 'duena@ejemplo.test')).code, 'roster_not_empty');
+  },
+};
+for (const who of ['owner', 'manager']) for (const state of ['used', 'expired', 'superseded', 'cancelled']) {
+  test(`owner 12-16: the ${state} card of ${who === 'owner' ? 'an' : 'a'} ${who} invite names ${who === 'owner' ? 'Sherpa' : 'the owner (today\'s text, unchanged)'} — through the real preview`, async () => {
+    const { w, rid, id: ownerId, rev } = await ownerInvite(); let id = ownerId;
+    if (who === 'manager') { await REACH.used(w, ownerId, 'owner'); id = await managerInvite(w, rid); }
+    assert.strictEqual((await w.preview(id)).state, 'open', 'premise'); await REACH[state](w, id, who, rev);
+    const preview = state === 'expired' ? await INVITES.invitePreview({ db: w.db, now: () => AT + INVITES.TTL_MS + 1 }, id) : await w.preview(id);
+    assert.deepStrictEqual([preview.state, preview.kind], [state, who === 'owner' ? 'owner' : undefined], 'premise: the real preview');
+    const r = rig({ preview }); await r.start();
+    const card = state === 'used' || state === 'expired' ? 'used' : 'inactive';
+    assert.deepStrictEqual(cardOf(r), (card === 'used' ? USED : INACTIVE)(SAYS[who][card]));
+  });
+}
+test('owner 12-16: the same bodies when the refusal comes at accept (real codes), and the retry cards name nobody', async () => {
+  for (const who of ['owner', 'manager']) for (const [code, card] of [['already_used', 'used'], ['expired', 'used'], ['superseded', 'inactive'], ['cancelled', 'inactive']]) {
+    const r = rig({ preview: who === 'owner' ? { ok: true, kind: 'owner', state: 'open', brand_name: 'Pizzería Nueva' } : OPEN, user: { email: 'x@ejemplo.test' }, accept: [{ ok: false, code }] }); await r.start();
+    assert.deepStrictEqual(cardOf(r), (card === 'used' ? USED : INACTIVE)(SAYS[who][card]), `${who} ${code}`);
+  }
+  const f = rig({ preview: { ok: true, kind: 'owner', state: 'open', brand_name: null }, user: { email: 'x@ejemplo.test' }, accept: [new Error('net')] }); await f.start();
+  assert.strictEqual(f.$('err-text').textContent, 'Revisá tu conexión e intentá de nuevo.');
+});
+// advisor 12-16: the brand already has its owner ⇒ the invite is dead, so a retry can never work
+test('roster_not_empty: an owner invite to a brand that already has its owner ⇒ «Esta invitación ya no está activa», never «Reintentar» — the real refusal', async () => {
+  const { w, id } = await ownerInvite(); await w.owner('pizzeria_nueva', 'ownerZZ');
+  const preview = await w.preview(id); assert.strictEqual(preview.state, 'open', 'premise: the page cannot know before the accept');
+  const refused = await w.accept(id, 'ownerN1', 'duena@ejemplo.test'); assert.strictEqual(refused.code, 'roster_not_empty', 'premise: the real code');
+  const r = rig({ preview, user: { email: 'duena@ejemplo.test' }, accept: [refused] }); await r.start();
+  assert.deepStrictEqual(cardOf(r), INACTIVE(SAYS.owner.inactive));
+  assert.strictEqual((await w.preview(id)).state, 'cancelled', 'the server killed the invite: a retry has nothing to accept');
 });

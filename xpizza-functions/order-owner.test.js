@@ -25,7 +25,7 @@ function realOrder(uid) {
     restaurantId: 'x_pizza', priceBreakdown: orderBreakdownCents(250, 'x_pizza'),
     facturaPriced: { items: null, factura_items: null }, cashTenderedCents: 0, freeOrder: false, rewardStamp: {},
   });
-  attachCustomerAttribution(updates, ID, uid || null, { now: 1, total: 250, orderType: 'delivery', items_text: '1x Pizza', restaurantId: 'x_pizza', items: [], tables: null });
+  attachCustomerAttribution(updates, ID, uid || null, { now: 1, total: 250, orderType: 'delivery', items_text: '1x Pizza', restaurantId: 'x_pizza', items: [], tables: require('./test/_code-tables').codeTables('x_pizza') });
   return updates[`orders/${ID}`];
 }
 

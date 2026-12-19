@@ -28,7 +28,8 @@ const quiet = { warn() {}, log() {}, error() {} };
 // a platform-factura restaurant (the fiscal-owner gate's set) so the factura rebaja is exercised; keys are name-mode
 const RID = 'x_pizza', BRAND = 'xp';
 const MENU = { Pepperoni: 220, Hawaiana: 190, Refresco: 40 };
-const TABLES = { restaurantId: RID, menu: MENU, extras: {} };
+const NAME_PAIR = { key_mode: 'name', extras_model: 'count_once' }; const withPair = require('../menu-pricing').withPair;   // B5: tables state their pair
+const TABLES = withPair({ restaurantId: RID, menu: MENU, extras: {} }, NAME_PAIR);
 const line = (name, qty = 1) => ({ name, qty, extras: [] });
 const foodL = (items) => { const t = computeServerTotal(items, RID, TABLES); assert.strictEqual(t.error, null, 'premise'); return t.total; };
 const PRICING = (free) => P.readPricing({ policy_version: 1, bands: [{ max_km: 10, cents: 6000 }], restaurants: { [RID]: { active: true, free_delivery: free } } }, RID);
@@ -180,7 +181,7 @@ async function place(w, items, token, { ctx = null, db = w.db, nowMs = NOW + 360
     const LM = 'la_musa'; const LMENU = { pad_thai: 260, rice_white: 40 };
     const w = await world({ rid: LM, brand: 'lm', menu: LMENU });
     await w.publish({ type: 'lps', params: { off_cents: 10000, min_cents: 20000 } });
-    const LT = { restaurantId: LM, menu: LMENU, extras: {} };
+    const LT = withPair({ restaurantId: LM, menu: LMENU, extras: {} }, { key_mode: 'id', extras_model: 'qty' });
     const items = [{ id: 'pad_thai', qty: 2, extras: [] }];
     const total = computeServerTotal(items, LM, LT).total;   // L 520
     const dq = await OW.withOffer({ db: w.db, rid: LM, items, tables: LT, baseTotalL: total, dq: null, app: true, nowMs: NOW + 3600000, placement: true, log: quiet });
@@ -252,7 +253,7 @@ async function place(w, items, token, { ctx = null, db = w.db, nowMs = NOW + 360
       const brand = await BO.brandOf(w.db, rid, { nowMs: NOW, cached: false });
       assert.strictEqual(brand, rid, `🔴 ${L}: ${rid} resolves to its own legacy brand`);
       assert.ok(w.fake.get(`marketing_brand/${brand}/live/${rid}/${id}`), `🔴 ${L}: ${rid} — the writer keyed the mirror by the SAME brand the reader resolves`);
-      const tables = { restaurantId: rid, menu: MENU, extras: {} }; const items = [{ ...line('Pepperoni', 2), id: 'Pepperoni' }];   // id + name: priced in either key mode (menu-pricing defaultKeyMode)
+      const tables = withPair({ restaurantId: rid, menu: MENU, extras: {} }, NAME_PAIR); const items = [{ ...line('Pepperoni', 2), id: 'Pepperoni' }];
       const t = computeServerTotal(items, rid, tables); assert.strictEqual(t.error, null, 'premise');
       const base = { db: w.db, rid, items, tables, baseTotalL: t.total, reward: null, app: true, log: quiet };
       const q = await OW.withOffer({ ...base, dq: { ctx: null, uid: 'cust1' }, nowMs: NOW + 3600000 });
@@ -268,7 +269,7 @@ async function place(w, items, token, { ctx = null, db = w.db, nowMs = NOW + 360
     await w.publish({ type: 'lps', params: { off_cents: 5000, min_cents: 10000 } });
     w.fake.put('brands/lm_none', null);
     const cdb = counting(w.db);
-    const items = [line('Pepperoni', 2)]; const tables = { restaurantId: 'lm_none', menu: MENU, extras: {} };
+    const items = [line('Pepperoni', 2)]; const tables = withPair({ restaurantId: 'lm_none', menu: MENU, extras: {} }, NAME_PAIR);
     const q = await OW.withOffer({ db: cdb, rid: 'lm_none', items, tables, baseTotalL: computeServerTotal(items, 'lm_none', tables).total, dq: { ctx: null, uid: 'cust1' }, reward: null, app: true, nowMs: NOW + 3600000, log: quiet });
     assert.strictEqual(OW.offerOf(q), null, `🔴 ${L}: no brand ⇒ no offer`);
     assert.ok(!cdb.reads.some((p) => isMirror(p)), `🔴 ${L}: no mirror read (${cdb.reads})`);

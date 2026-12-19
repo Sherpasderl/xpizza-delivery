@@ -156,8 +156,16 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
     void s1;
     out.push(await scenario(`${rid}: owner price publish`, () => publish(rid, s2.body.token, 'owner', { ack: s2.body.diff.largeChangeSet })));
     out.push(await scenario(`${rid}: token REPLAY after the publish`, () => publish(rid, s2.body.token, 'owner', { ack: s2.body.diff.largeChangeSet })));
-    const s3 = await save(rid, priced(await draftOf(rid), 1), 'staff', await rev(rid));
+    // G7a A1 (owner 2026-12-12, P2-13 = A): one rule for every restaurant — kitchen staff and dispatchers hold no catalog capability.
+    // The token is the owner's (tokens are not role-bound); the staff publish and the dispatcher save are DECLARED differences below.
+    const s3 = await save(rid, priced(await draftOf(rid), 1), 'owner', await rev(rid));
     out.push(await scenario(`${rid}: staff price publish`, () => publish(rid, s3.body.token, 'staff', { ack: s3.body.diff.largeChangeSet })));
+    // At the base, this publish LANDED wherever no fiscal acknowledgement gated it. The owner lands it here, unrecorded, so
+    // every later scenario starts from the same published state as the golden's walk (the difference stays the one declared).
+    if (!require('../factura/eligibility').usesPlatformFactura(rid)) {
+      const kept = await publish(rid, s3.body.token, 'owner', { ack: s3.body.diff.largeChangeSet });
+      assert.strictEqual(kept.status, 200, `${rid}: the owner lands the walk's publish: ${JSON.stringify(kept.body).slice(0, 200)}`);
+    }
     const s4 = await save(rid, priced(await draftOf(rid), 1), 'owner', await rev(rid));
     out.push(await scenario(`${rid}: owner publish WITHOUT the fiscal ack`, () => publish(rid, s4.body.token, 'owner', { ack: s4.body.diff.largeChangeSet, fiscalAck: false })));
     const big = await save(rid, priced(await draftOf(rid), 5000), 'owner', await rev(rid));
@@ -180,6 +188,12 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
   const declared = { body: new Set(), calls: [] };
   for (let i = 0; i < out.length; i += 1) {
     const c = out[i]; const g = golden[i];
+    if (/staff price publish|dispatcher price save/.test(c.name)) {
+      // G7a A1 (DECLARED, exact): refused at the capability gate, before any Firestore call — at every restaurant alike
+      assert.deepStrictEqual([c.status, c.body, c.calls], [403, { error: 'not_authorized' }, []], `${c.name}: refused with no read and no write`);
+      declared.body.add(`${c.name}: 403 not_authorized (G7a A1 one catalog rule; base ${g.status})`);
+      continue;
+    }
     assert.strictEqual(c.status, g.status, `${c.name}: status`);
     const body = { ...(c.body || {}) };
     if (/price save|stale save|invalid source/.test(c.name) && c.status === 200) delete body.source;
@@ -264,9 +278,9 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
       assert.strictEqual(body.choiceEdit, false, `${c.name}: choiceEdit:false (S3 B1, shipped OFF)`);
       delete body.choiceEdit; declared.body.add(`${c.name}: choiceEdit (S3 B1)`);
     }
-    // S4 (declared, R2.4): the sections switch (shipped OFF), always stated like extrasCatalog
+    // S4 (declared, R2.4): the sections switch, read from the SAME constant the writers enforce (ON since B12b), always stated like extrasCatalog
     if (/getEditableCatalog/.test(c.name) && c.status === 200 && body && !(g.body && Object.prototype.hasOwnProperty.call(g.body, 'sections'))) {
-      assert.strictEqual(body.sections, false, `${c.name}: sections:false (S4, shipped OFF)`);
+      assert.strictEqual(body.sections, require('../catalog/platform-structure').structureCapabilities().sections, `${c.name}: sections is the shipped switch (S4)`);
       delete body.sections; declared.body.add(`${c.name}: sections (S4)`);
     }
     // S2-5 (declared, switch ON): the restaurant's reserved names — asserted EQUAL to the stored docs at the call, then dropped
@@ -292,6 +306,13 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
       assert.strictEqual(body.productRemoval, true, `${c.name}: productRemoval:true («Quitar del menú», switched ON 11-19)`);
       delete body.productRemoval; delete body.liveOrder; delete body.rewardKeys; delete body.pendingRemovals; declared.body.add(`${c.name}: productRemoval / liveOrder / rewardKeys / pendingRemovals (Quitar del menú ON)`);
     }
+    // B5 (declared): a source now STATES its extras model and its weekend policy. The golden predates both, so where the golden's
+    // source lacks them they are asserted on the candidate, then dropped — never silently.
+    if (body && body.source && typeof body.source === 'object' && g.body && g.body.source && !Object.prototype.hasOwnProperty.call(g.body.source, 'extras_model')) {
+      assert.ok(['qty', 'count_once'].includes(body.source.extras_model), `${c.name}: the source states its extras model (B5)`);
+      assert.deepStrictEqual(body.source.structure && body.source.structure.weekend_policy, { authored: true }, `${c.name}: the source states its weekend policy (B5)`);
+      delete body.source.extras_model; delete body.source.structure.weekend_policy; declared.body.add(`${c.name}: source.extras_model / source.structure.weekend_policy (B5)`);
+    }
     assert.deepStrictEqual(body, g.body, `${c.name}: body (beyond the declared fields)`);
     // calls: golden ⊆ candidate (as a multiset), and every EXTRA call is a declared read
     const left = [...c.calls];
@@ -313,11 +334,10 @@ const wipe = async () => { for (const c of await realDb.listCollections()) await
     assert.strictEqual(left.filter(isReservedRead).length, rkWant, `${c.name}: reserved-key activation reads ${JSON.stringify(left.filter(isReservedRead))}`);
     if (rkWant) for (const [re, k] of [[/meta\/reserved_keys$/, 1], [/versions\/<v>\/menu_items$/, 2], [/versions\/<v>\/extras$/, 1]]) assert.strictEqual(left.filter((x) => isReservedRead(x) && re.test(x)).length, k, `${c.name}: ${k} × ${re}`);
     for (let k = left.length - 1; k >= 0; k -= 1) if (isReservedRead(left[k])) left.splice(k, 1);
-    // T-a G3 (DECLARED, exact): the OWNER's getEditableCatalog on a platform-factura brand reads the publish-request slot ONCE
-    // (its pointer reads are the declared active-version reads above); never on any other call or brand
+    // T-a G3 + G7a A1 (DECLARED, exact): the OWNER's getEditableCatalog reads the publish-request slot ONCE at EVERY restaurant
+    // (one catalog rule: a manager's request can wait for the owner anywhere); never on any other call
     const isPublishRequestRead = (x) => /^get restaurants\/[^/]+\/meta\/publish_request$/.test(x);
-    const rqRid = c.name.split(':')[0];
-    const rqExpected = /getEditableCatalog \(owner\)/.test(c.name) && c.status === 200 && require('../factura/eligibility').usesPlatformFactura(rqRid) ? 1 : 0;
+    const rqExpected = /getEditableCatalog \(owner\)/.test(c.name) && c.status === 200 ? 1 : 0;
     assert.strictEqual(left.filter(isPublishRequestRead).length, rqExpected, `${c.name}: publish-request slot reads`);
     for (let k = left.length - 1; k >= 0; k -= 1) if (isPublishRequestRead(left[k])) left.splice(k, 1);
     // F-1 (DECLARED, exact): getEditableCatalog reads the platform-pending stamp ONCE on its own (portal-reads.js readPlatformPending,

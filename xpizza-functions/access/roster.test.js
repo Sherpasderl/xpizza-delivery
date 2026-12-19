@@ -76,7 +76,8 @@ test('«Puede editar el menú y los precios»: a toggle on the manager\'s grant,
   assert.deepStrictEqual(db.get('brand_members/tb/manager_perms/mgr010'), { can_edit_menu: true }, 'ONE per-manager setting (not per branch)');
   assert.strictEqual(db.get('brand_members/tb/managers/tb_sur/mgr010/can_edit_menu'), null, 'the branch grant carries no copy');
   const after = await resolveAccess({ db }, { uid: 'mgr010', token: {} }, 'tb_centro');
-  for (const c of ['catalog.read_editor', 'catalog.edit', 'catalog.add_product', 'catalog.reset_draft', 'catalog.publish']) assert.ok(after.caps.includes(c), c);
+  for (const c of ['catalog.read_editor', 'catalog.edit', 'catalog.add_product', 'catalog.reset_draft', 'catalog.request_publish']) assert.ok(after.caps.includes(c), c);
+  assert.ok(!after.caps.includes('catalog.publish'), '🔴 the owner publishes; the permitted manager sends to the owner (G7a A1 (owner 2026-12-12, P2-13 = A))');
   assert.ok(!after.caps.includes('catalog.fiscal_ack'), '🔴 the fiscal acknowledgement stays OWNER-only');
   assert.deepStrictEqual(await R.mutateRoster(deps(db), 'tb', owner('ownerA'), { type: 'set_manager_perms', uid: 'mgr010', can_edit_menu: true }), { ok: true, outcome: 'noop' });
   assert.deepStrictEqual(await R.mutateRoster(deps(db), 'tb', owner('ownerA'), { type: 'set_manager_perms', uid: 'nobody9', can_edit_menu: true }), { ok: false, code: 'not_a_manager' });
@@ -196,6 +197,8 @@ test('team-core: every write refuses while membership_writes_enabled is OFF (the
   assert.deepStrictEqual(await T.teamRevoke(d, own, { brandId: 'tb', uid: 'mgrT001', rid: 'tb_sur' }), { ok: true, outcome: 'applied' });
   assert.deepStrictEqual(await T.teamList(d, { uid: 'mgrT001', token: {} }, { brandId: 'tb' }), { ok: false, code: 'forbidden' });
   assert.deepStrictEqual(await T.teamList(d, { uid: 'ownerA', token: { handheld: true } }, { brandId: 'tb' }), { ok: false, code: 'forbidden' });
+  // Codex #824 P2 (the same class, every resolver): the owner grant is the caller's OWN stored record — a uid that matches a name every object inherits owns nothing
+  for (const uid of ['__proto__', 'constructor', 'toString']) assert.deepStrictEqual(await T.teamList(d, { uid, token: {} }, { brandId: 'tb' }), { ok: false, code: 'forbidden' }, `🔴 ${uid} is not an owner`);
 });
 
 test('SUPERSESSION (codex build r1 P1-2): A, then B for the same email; accept B; revoke; accept A → refused (A is not current)', async () => {

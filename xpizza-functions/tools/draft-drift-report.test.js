@@ -10,7 +10,7 @@ const A = require('../catalog/add-product');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const SRC = { x_pizza: canonicalize(buildSourceFromCode('x_pizza')), la_musa: canonicalize(buildSourceFromCode('la_musa')) };
-const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
   return { built: { items: b.items, structure: b.structure }, extraRecords: b.extras }; };
 
 (async () => {

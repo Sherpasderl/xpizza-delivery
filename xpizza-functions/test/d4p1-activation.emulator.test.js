@@ -303,7 +303,12 @@ const publish = async (expectedActive, tag) => {
        read as proof of activation. */
     const { writeVersion, serverNow } = require('../catalog/catalog-publish');
     const { input } = buildPublishCandidate(RID, { activeVersionId: live.version }, { source_sha: 'never-live' });
-    const staged = await writeVersion(db, RID, { ...input, baseline: live }, await serverNow(db, RID));
+    /* B5: a version is written WITH its weekend policy — the publisher derives it and hands it to writeVersion. The staged
+       candidate is the same code seed as the live version, so it carries the policy the REAL publisher derived for that source
+       (read off the live record, never rebuilt here). */
+    const livePolicy = ((await db.collection('restaurants').doc(RID).collection('versions').doc(live.version).get()).data() || {}).weekend_policy;
+    assert.ok(livePolicy && livePolicy.authored === true, 'premise — the live version states its weekend policy (the real publisher wrote it)');
+    const staged = await writeVersion(db, RID, { ...input, weekend_policy: livePolicy, baseline: live }, await serverNow(db, RID));
     const stagedId = staged.versionId || staged.version || staged;
 
     const rec = await db.collection('restaurants').doc(RID).collection('versions').doc(stagedId).get();
@@ -318,6 +323,20 @@ const publish = async (expectedActive, tag) => {
     const after = await getActivePointer(db, RID);
     assert.strictEqual(after.version, live.version, '…and the pointer did not move');
     assert.strictEqual(after.generation, live.generation, '…and the fence did not advance');
+
+    /* B5 — A PRE-MIGRATION TARGET IS REFUSED BY NAME. A retained version that states no weekend policy (written before the
+       migration: here, the same candidate written WITHOUT the policy) could be activated and then never priced. The rollback
+       answers rollback_target_pre_migration and moves nothing. */
+    {
+      const pre = await writeVersion(db, RID, { ...input, baseline: live }, await serverNow(db, RID));
+      const preId = pre.versionId || pre.version || pre;
+      assert.strictEqual(((await db.collection('restaurants').doc(RID).collection('versions').doc(preId).get()).data() || {}).weekend_policy, undefined, 'premise — the pre-migration version states no weekend policy');
+      let refused = null;
+      try { await rollbackVersion(db, RID, preId, { expected: { activeVersionId: live.version } }); } catch (e) { refused = e; }
+      assert.ok(refused && /rollback_target_pre_migration/.test(String(refused.message)), `🔴 D4P1-RB-PRE-MIGRATION: a rollback to a version that states no pricing pair / weekend policy is refused by name: ${refused && refused.message}`);
+      const still = await getActivePointer(db, RID);
+      assert.deepStrictEqual([still.version, still.generation], [live.version, live.generation], '🔴 D4P1-RB-PRE-MIGRATION: …and the pointer and the fence did not move');
+    }
 
     /* SENSITIVITY — a rollback to a genuinely ACTIVATED version still works. Without this the refusal
        above is satisfied by a rollback path that refuses everything, which would be a worse bug than

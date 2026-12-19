@@ -15,7 +15,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const built = (rid, src = canonicalize(buildSourceFromCode(rid))) => {
   const i = sourceToBuildInputs(src);
-  return buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras });
+  return buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode });
 };
 
 (async () => {

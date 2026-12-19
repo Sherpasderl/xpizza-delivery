@@ -29,7 +29,8 @@ const { usesPlatformFactura } = require('../factura/eligibility');   // 2b-2b: t
 // would make every save fail the CAS — the exact bug the emulator e2e caught one layer down.
 const { encodeUpdateTime } = require('./edit-catalog-handler');
 
-const { can, myLocations, resolveAccess } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
+const { catalogOf } = require('./catalog-binding');   // G7a A1: the id this request reads at
+const { can, myLocations } = require('../access/membership');   // PLAN-portal-membership r3 §3.2 — the ONE capability table
 const reply = (status, body) => ({ status, body });
 
 // The display name only.
@@ -102,16 +103,20 @@ async function getMyRestaurantsCore({ db, verifyIdToken }, req) {
 // READ-ONLY. Nothing in this module writes catalog or merchant state. (F-1: the ONE exception is a best-effort, deduped owner ALERT
 // when a platform-pending stamp is malformed — a permanent lock must never be silent; injected as `alertMalformed`.)
 // ---------------------------------------------------------------------------
-async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, alertMalformed = null, _resolveAccess = resolveAccess, now = () => Date.now() }, req) {
+async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId, readActiveBuilt = null, photoReads = null, readReservedKeys = null, _sourceRefOf = sourceRefOf, _validateSource = validateSource, _readPublishRequest = null, _readRequestSent = null, alertMalformed = null, now = () => Date.now() }, req) {
   if (!req || req.method !== 'GET') return reply(405, { error: 'method_not_allowed' });
-  const rid = req.query && req.query.restaurantId;
+  const loc = req.query && req.query.restaurantId;
 
   // authorizeCatalogEdit owns id validation, the customer rejection and the membership lookup, and its
   // statuses pass through verbatim — an authorization OUTAGE must stay a 503 rather than reading as a
   // permissions refusal.
-  const auth = await authorize(rid, req);
+  const auth = await authorize(loc, req);
   if (!auth || !auth.ok) return reply((auth && auth.status) || 403, { error: (auth && auth.error) || 'not_authorized' });
   if (!can(auth, 'catalog.read_editor')) return reply(403, { error: 'not_owner', detail: 'the merchant portal serves restaurant owners' });
+  // G7a A1 (plan r1 §6): authorized at the LOCATION `loc`; the draft, the live version, the request, the photos and every
+  // other catalog read below are at the CATALOG id from that same result (a founder: the same string). The restaurant's
+  // display name and its fiscal capability stay the location's.
+  let rid; try { rid = catalogOf(auth, loc).id; } catch (_) { return reply(503, { error: 'source_unavailable', retryable: true }); }
 
   let doc;
   try {
@@ -125,17 +130,25 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   if (!doc || !doc.exists) return reply(404, { error: 'source_absent', detail: 'this restaurant has no catalog source yet' });
 
   const source = doc.data();
+  let firstMenu = false;   // B12b: true ⇔ this catalog has no active pointer (decided below, from the store)
   try {
     // Against the AUTHORIZED rid, not the document's own restaurant_id — otherwise a mis-filed document
     // would certify itself and a merchant could be shown another restaurant's menu as their own.
     _validateSource(source, rid);
-  } catch (e) {
+  } catch (e0) {
+    // B12b (r3 §2.2): a catalog with NO active pointer is in the authoring state — its source may still be empty. Only then, and only
+    // after the strict check refused, the pointer is read and the source is validated with that trusted context; a catalog that HAS a
+    // pointer, an unreadable pointer, or a source that fails anyway gets today's answer below, unchanged.
+    let e = e0;
+    try { if ((await readActiveVersionId(fsdb, rid)) == null) { _validateSource(source, rid, { firstMenu: true }); firstMenu = true; e = null; } } catch (e1) { if (e1 && /^source_malformed/.test(String(e1.message))) e = e1; }
+    if (e) {
     console.error('portal_source_invalid', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 200) }));
     // 1D add-product A §0.1: still a 503 (it cannot be edited), but now it says WHY and carries the revision, so
     // the portal can offer "Volver al menú publicado" (resetDraftToLive) instead of a dead end.
     return reply(503, { error: 'source_unavailable', retryable: false, detail: 'the stored catalog failed validation and cannot be edited',
       draft_unpublishable: { code: 'invalid_source', detail: String((e && e.message) || e).slice(0, 300) },
       sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null });
+    }
   }
 
   let activeVersionId;
@@ -157,7 +170,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
        structural drift or an unbuildable draft) — the portal then offers "Volver al menú publicado".
      An assessment that cannot be made (the live read failed) is simply omitted: the editor still loads. */
   let renderedCategories = [];
-  try { renderedCategories = rendererContract(rid).renderedCategories; } catch (_) { renderedCategories = []; }
+  try { renderedCategories = rendererContract(rid, source).renderedCategories; } catch (_) { renderedCategories = []; }
   /* 1D add-product B (§0b.3(e), §0c.7) — may the drawer OFFER "Elección requerida"? The SAME platform constant editCatalog
      and publishEdited enforce, so the portal never shows a control the server would refuse (off ⇒ the Phase A drawer,
      unchanged). choiceBadges: the badges this brand's picker draws on an option (e.g. "recommended"), from the generated
@@ -165,9 +178,9 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
   let groupAuthoring = false;
   try { groupAuthoring = groupCapabilities().authoring === true; } catch (_) { groupAuthoring = false; }
   let choiceBadges = [];
-  try { choiceBadges = [...rendererContract(rid).choiceBadges]; } catch (_) { choiceBadges = []; }
-  let restaurantName = rid;
-  try { restaurantName = await displayName(db, rid); } catch (_) { restaurantName = rid; }
+  try { choiceBadges = [...rendererContract(rid, source).choiceBadges]; } catch (_) { choiceBadges = []; }
+  let restaurantName = loc;
+  try { restaurantName = await displayName(db, loc); } catch (_) { restaurantName = loc; }
   /* S2-5 (S2-DESIGN §1.1; advisor rulings 2 + 3): the item_text_edit switch, ALWAYS stated (fail-closed like groupAuthoring) —
      false ⇒ today's drawer; while it is on, THIS restaurant's reserved names, normalized exactly as the server judges them
      (the reserved-key doc ∪ the draft's frozen values), for the drawer's live «Ese nombre no está disponible». Advisory: the
@@ -299,30 +312,33 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     }
   }
 
-  /* PLAN-portal-team-invites G3 — «Enviar al dueño para publicar»: on a platform-factura brand the OWNER (the one who holds
-     catalog.fiscal_ack) also receives the manager's pending request, its state DERIVED against this very draft + pointer
+  /* PLAN-portal-team-invites G3 — «Enviar al dueño para publicar» (G7a A1: at EVERY restaurant): whoever PUBLISHES (the owner,
+     catalog.publish) also receives the manager's pending request, its state DERIVED against this very draft + pointer
      (fresh / draft_changed; a published or stale one is never sent). Nobody else ever receives the field. Best effort: a
      failed read omits it and the editor still loads. */
   let publishRequest = null;
-  if (can(auth, 'catalog.fiscal_ack') && usesPlatformFactura(rid)) {
+  const requestBase = () => ({ sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),
+    activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() });
+  if (can(auth, 'catalog.publish')) {
     try {
-      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, {
-        sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null, sourceHash: require('./catalog-edit').sha256(source),
-        activeVersionId: activeVersionId == null ? null : activeVersionId, now: now() });
+      publishRequest = await (_readPublishRequest || require('./publish-request').readRequestForOwner)(fsdb, rid, requestBase());
     } catch (e) {
       console.warn('portal_publish_request_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) }));
     }
   }
 
   /* T-d — «Enviar al dueño para publicar»: does THIS caller send instead of publish? Decided by the SAME predicate
-     catalogRequestPublish enforces (publish-request.js canRequestPublish), never guessed by the client from caps (dispatchers
-     and staff also hold catalog.publish). Only a non-owner on a platform-factura brand can qualify, so only that caller pays
-     the one extra resolve (the caller was verified and context-checked by authorize above). Fail CLOSED (false): the editor
-     then shows today's path, and the server's fiscal gate still decides any publish. */
-  let publishViaRequest = false;
-  if (usesPlatformFactura(rid) && !can(auth, 'catalog.fiscal_ack') && typeof auth.uid === 'string') {
-    try { publishViaRequest = require('./publish-request').canRequestPublish(await _resolveAccess({ db }, { uid: auth.uid, token: {} }, rid), rid); }
-    catch (_) { publishViaRequest = false; }
+     catalogRequestPublish enforces (publish-request.js canRequestPublish) over the capabilities `authorize` already resolved
+     for this request — no second resolve (G7a A1: the answer is the capability table's, at every restaurant). */
+  const publishViaRequest = require('./publish-request').canRequestPublish(auth, loc);
+  /* publish_request_sent (Codex #824 fold; portal-ui, owner-approved copy «Tu cambio … está con el dueño»): the SENDER's side of
+     the same derived state — a boolean, only for a caller who sends instead of publishing; true exactly while a request for
+     THIS draft is fresh (false once the draft changed, the owner published, or it aged out). The same best effort as the
+     owner's field: a failed read OMITS it (never a guessed false) and the editor still loads. */
+  let publishRequestSent = null;
+  if (publishViaRequest) {
+    try { publishRequestSent = (await (_readRequestSent || require('./publish-request').isRequestSent)(fsdb, rid, requestBase())) === true; }
+    catch (e) { console.warn('portal_publish_request_unavailable', JSON.stringify({ rid, error: String((e && e.message) || e).slice(0, 160) })); }
   }
 
   /* DISH PHOTOS A2 step 9 (E-P3) — photos / photoPreviews / legacyPreviews / photosEnabled, each OMITTED when empty or off (a restaurant
@@ -344,6 +360,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     groupAuthoring,
     ...(publishRequest ? { publish_request: publishRequest } : {}),
     publish_via_request: publishViaRequest,
+    ...(publishRequestSent === null ? {} : { publish_request_sent: publishRequestSent }),
     choiceBadges,
     restaurantName,
     ...(draftUnpublishable ? { draft_unpublishable: draftUnpublishable } : {}),
@@ -366,6 +383,9 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     deletionBase,
     deletionClaim: { ids: (Array.isArray(source && source.deleted_ids) ? source.deleted_ids : (source && source.deleted_ids && Array.isArray(source.deleted_ids.ids) ? source.deleted_ids.ids : [])).map(String).sort() },
     ...photoOut,   // DISH PHOTOS A2 step 9 (E-P3)
+    // B12b (r3 §2.2): a catalog with NO active pointer is being authored for its first publication — stated only then (a published
+    // catalog's read is unchanged). It can be published once it holds a product.
+    ...(activeVersionId == null ? { first_publication: true, ...(Array.isArray(source.items) && source.items.length > 0 ? { can_publish: true } : { can_publish: false, publish_blocked: 'no_products' }) } : {}),
     source,
     // The CAS baseline. Byte-identical to editCatalog's baseSourceUpdateTime by construction.
     sourceUpdateTime: doc.updateTime ? encodeUpdateTime(doc.updateTime) : null,
@@ -378,7 +398,7 @@ async function getEditableCatalogCore({ db, fsdb, authorize, readActiveVersionId
     //
     // Reported for every restaurant, always a boolean — an absent field would make the UI guess, and
     // the safe guess and the correct guess are not the same for a merchant who does owe a factura.
-    usesPlatformFactura: usesPlatformFactura(rid),
+    usesPlatformFactura: usesPlatformFactura(loc),
   });
 }
 

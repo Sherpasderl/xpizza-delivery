@@ -32,7 +32,7 @@ const { buildTablesFromDocs } = require('./catalog-transform');
 const { getActiveVersionId } = require('./catalog-firestore');
 const { assertComplete } = require('./catalog-integrity');
 const { contentHash } = require('./content-hash');
-const { resolveVariants } = require('./form-menu-source');
+const { resolveVariants } = require('./catalog-build');
 
 const SCHEMA_VERSION = 2;
 

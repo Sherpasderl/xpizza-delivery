@@ -13,13 +13,14 @@
 // have stopped them drifting apart or drifting together away from production while still agreeing with
 // each other. A parity test whose fixtures can rot passes vacuously.
 const assert = require('assert');
+const { seedPair, codeTables } = require('./test/_code-tables');   // B5: tables state their pair; hand-built ones get the code seed's
 const { computeServerNet } = require('./compute-server-net');
 const { computeServerTotal, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { orderBreakdownCents } = require('./order-money');
 const { applyRedemptionToPricing } = require('./rewards-redeem-pricing');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const T = (rid) => ({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
+const T = (rid) => seedPair({ restaurantId: rid, menu: { ...MENU_BY_RESTAURANT[rid] }, extras: { ...EXTRAS_BY_RESTAURANT[rid] } });
 const { CARTS } = require('./parity-carts.fixture');
 
 // What the order path charges today, written out separately so a divergence would actually show.
@@ -183,7 +184,7 @@ const todaysCharge = (items, rid, tables) => {
 // reachable, row 1) and that Math.round(NaN*100) is 0 (it is NaN). A reachability claim and an
 // arithmetic claim are both things to run, not things to assert.
 {
-  const corrupt = (price) => ({ restaurantId: 'x_pizza', menu: { Margherita: price }, extras: {} });
+  const corrupt = (price) => seedPair({ restaurantId: 'x_pizza', menu: { Margherita: price }, extras: {} });
   const rows = [
     // price,  qty, what breaks, and WHERE
     [1e308, 2, 'the base total itself overflows to Infinity — computeServerTotal returns {total: Infinity, error: null}'],

@@ -15,8 +15,8 @@
 //
 // Run (owner, controlled):  GOOGLE_CLOUD_PROJECT=xpizza-delivery node tools/seed-source-store.js
 // ---------------------------------------------------------------------------
-const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, defaultKeyMode } = require('../menu-pricing');
-const { formSource, readLiteral, readSetLiteral, pricingKeyOf } = require('../catalog/form-menu-source');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+const { formSource, readLiteral, readSetLiteral, pricingKeyOf, codeSeedPairOf: seedPairOf } = require('../catalog/form-menu-source');   // B5: the seed's pair is stated beside the forms it describes
 const { attachRedeemFields } = require('../catalog/redeem-source');
 const { attachExposure } = require('../catalog/exposure-source');
 const { applyBootstrapRows } = require('../catalog/menu-structure-rows');
@@ -32,7 +32,7 @@ function buildSourceFromCode(restaurantId) {
   const dishes = readLiteral(src, 'MENU');
   const hasPhoto = restaurantId === 'la_musa' ? new Set(readSetLiteral(src, 'HAS_PHOTO')) : null;
   const items = dishes.map((display) => {
-    const key = pricingKeyOf(restaurantId, display);
+    const key = pricingKeyOf(restaurantId, display, seedPairOf(restaurantId).key_mode);
     if (typeof key !== 'string' || !key) throw new Error(`seed_bad_key: ${restaurantId}`);
     if (!Object.prototype.hasOwnProperty.call(priceTable, key)) throw new Error(`seed_unpriced_item: ${restaurantId}/${key}`);
     const it = { key, price: priceTable[key], display };          // price from the AUTHORITY, not the form
@@ -46,7 +46,7 @@ function buildSourceFromCode(restaurantId) {
   // rule lives in one place, and validateSource re-checks it.
   const extrasDisplay = readLiteral(src, 'EXTRAS');
   const extras = extrasDisplay.map((display) => {
-    const key = extrasKeyOf(restaurantId, display);
+    const key = extrasKeyOf(restaurantId, display, seedPairOf(restaurantId).key_mode);
     if (typeof key !== 'string' || !key) throw new Error(`seed_bad_extra_key: ${restaurantId}`);
     if (!Object.prototype.hasOwnProperty.call(extrasTable, key)) throw new Error(`seed_unpriced_extra: ${restaurantId}/${key}`);
     return { key, price: extrasTable[key], display };
@@ -125,7 +125,8 @@ function buildSourceFromCode(restaurantId) {
     byItem: safeLiteral('EXTRAS_BY_ITEM'),
   });
 
-  const source = { restaurant_id: restaurantId, schema_version: 2, key_mode: defaultKeyMode(restaurantId), items, extras, structure };   // S0: the legacy code-seeded brands' mode is their default (= their seeded profile pricing_key_mode)
+  structure.weekend_policy = { authored: true };   // B5: the statement — the list stays weekend_only_cats; absent means none
+  const source = { restaurant_id: restaurantId, schema_version: 2, ...seedPairOf(restaurantId), items, extras, structure };   // B5: the seed states the whole pair and the weekend statement — the only shape that can be published
   validateSource(source, restaurantId);   // fail closed at assembly, not at publish time
   return source;
 }
@@ -171,4 +172,4 @@ admin.initializeApp({ credential: admin.credential.applicationDefault(), project
 // the locations with a code seed (the membership cutover compare's publish fixture picks from these)
 const seededRestaurantIds = () => Object.keys(MENU_BY_RESTAURANT).sort();
 
-module.exports = { buildSourceFromCode, seedSourceStore, seededRestaurantIds };
+module.exports = { buildSourceFromCode, seedSourceStore, seededRestaurantIds, seedPairOf };

@@ -20,7 +20,8 @@ const CV = require('./candidate-validate');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const oldBuild = (rid, src) => { const i = sourceToBuildInputs(src); return buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }); };
+const { preB5, dropB5 } = require('../test/_code-tables');   // B5 adds extras_model + the weekend-policy statement; this suite's claim is about everything else
+const oldBuild = (rid, src) => { const i = sourceToBuildInputs(src); const { key_mode: _km, ...rest } = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }); return rest; };
 const EXTRA = { x_pizza: 'Salsa Roja', la_musa: 'rice_white' };
 const editExtra = (src, rid, delta) => {
   const s = clone(src); const e = s.extras.find((x) => x.key === EXTRA[rid]);
@@ -33,8 +34,8 @@ const editExtra = (src, rid, delta) => {
     const src = canonicalize(buildSourceFromCode(rid));
     const { built } = CV.buildSourceCandidate(rid, src);
     const { key_mode: builtMode, ...builtRest } = built;   // S0: the source's key mode rides the build; everything else is the old call's
-    assert.strictEqual(builtMode, require('../menu-pricing').defaultKeyMode(rid), `${rid}: the built candidate carries the seeded (default) key mode`);
-    assert.deepStrictEqual(builtRest, oldBuild(rid, src), `${rid}: an unedited source builds BYTE-IDENTICALLY to the old call`);
+    assert.strictEqual(builtMode, require('./form-menu-source').codeSeedPairOf(rid).key_mode, `${rid}: the built candidate carries the seed's key mode`);
+    assert.deepStrictEqual(preB5(builtRest), dropB5(oldBuild(rid, src)), `${rid}: an unedited source builds BYTE-IDENTICALLY to the old call`);
     assert.doesNotThrow(() => CV.assertBuiltValid(rid, built, 'golden'), `${rid}: and the candidate is valid`);
     // sensitivity: an extra-price edit is exactly where the two builds part
     const edited = editExtra(src, rid, 7);

@@ -35,7 +35,7 @@ const PROD_DECODE = (() => {
   return new Function('FirestoreTimestamp', `${m[0]}; return decodeUpdateTimeForEdit;`)(require('firebase-admin/firestore').Timestamp);
 })();
 const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandidate(rid, src);
-  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }; };
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }; };
 function removed(src, key) {   // the portal's removal: the row, its order slot and its OWN references (P-R4)
   const s = clone(src);
   s.items = s.items.filter((i) => i.key !== key);

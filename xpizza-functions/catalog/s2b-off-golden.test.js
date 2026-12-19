@@ -65,7 +65,7 @@ const canon = (v) => {
 };
 const dump = (db) => canon(Object.fromEntries([...db._raw.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([p, d]) => [p, { data: d.data, updateTime: d.updateTime }])));
 const inputOf = (rid, src, sha) => { const { inputs, built } = buildSourceCandidate(rid, src);
-  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }; };
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }; };
 const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@x.hn' });
 
 async function scenarios(rid) {
@@ -99,7 +99,7 @@ async function scenarios(rid) {
   const judged = clone(body); judged.items_text = 'cualquier texto';
   const rl = resolveLines(rid, judged, tables);
   const total = computeServerTotal(clone(body.items), rid, tables);
-  const norm = normalizeCartForFingerprint(clone(body.items), rid, tables.keyMode);
+  const MPK = R('menu-pricing'); const norm = normalizeCartForFingerprint(clone(body.items), rid, typeof MPK.keyModeOfTables === 'function' ? MPK.keyModeOfTables(tables) : tables.keyMode);   // B5: the fingerprint keys by the tables' stated mode (no default)
   out.INTAKE = { resolve: canon(rl), total: canon(total), fingerprint: norm ? cartFingerprint(norm, null) : null };
   out.FACTURA = canon(pricedLineItems(clone(body.items), tables.menu, tables.extras, labels, tables.versionId));
   out.REORDER = canon(normalizeReorderItemsWithPrices(clone(body.items), rid, tables));
@@ -200,6 +200,45 @@ function normalize(out) {
   };
   for (const [label, set] of [['OFF', now], ['ON', on]]) if (set) for (const rid of Object.keys(set)) if (set[rid].REORDER) set[rid].REORDER = peelSnapV2(set[rid].REORDER, `${label} ${rid} REORDER`);
   assert.ok(Object.values(golden).some((g) => g.REORDER && g.REORDER.snapshot && g.REORDER.snapshot.v === 1), 'premise: the base golden holds S-D\'s v:1 snapshot (the peel is not vacuous)');
+  /* ── B5 (commit B): the code seed STATES its pricing pair and its weekend policy. So every document that carries a source, a version
+     record, a snapshot or a mirror payload gains exactly those two fields, and the three content hashes computed over them change.
+     NOTHING ELSE may differ from the base bytes. The peel removes exactly that delta from the tip's side — each removed leaf is
+     asserted for its VALUE first, each replaced hash for its shape — and the set of peeled paths is PINNED below, so a difference
+     this does not explain still fails the byte comparison, and a peel that stops finding one of them fails the pin. ── */
+  const B5_FIELDS = { extras_model: 'model', extrasModel: 'model', weekend_policy: 'policy', weekendPolicy: 'policy' };
+  const B5_HASHES = new Set(['content_hash', 'ch', 'sourceHash']);
+  const WP = require('./weekend-policy'); const seedModel = (rid) => require('./form-menu-source').codeSeedPairOf(rid).extras_model;
+  const peelB5 = (set, label) => {
+    const seen = new Set();
+    for (const rid of Object.keys(golden)) for (const k of Object.keys(golden[rid])) {
+      (function walk(x, y, p) {
+        if (!x || typeof x !== 'object' || !y || typeof y !== 'object') return;
+        for (const key of Object.keys(x)) {
+          const at = `${p}/${key}`; const pat = `${k}${at}`.replace(new RegExp(`/${rid}(?=/|$)`, 'g'), '/R').replace(/\/g0+\d+(?=\/|$)/g, '/G').replace(/\/\d+(?=\/|$)/g, '/#');
+          if (B5_FIELDS[key] && !Object.prototype.hasOwnProperty.call(y, key)) {
+            if (B5_FIELDS[key] === 'model') assert.strictEqual(x[key], seedModel(rid), `🔴 S2B-B5-DELTA ${label} ${rid} ${k}${at}: the added extras model is the seed's own`);
+            else assert.ok(WP.isStatement(x[key]) || (x[key] && x[key].authored === true && WP.readPublished(x[key])), `🔴 S2B-B5-DELTA ${label} ${rid} ${k}${at}: the added weekend policy is the statement or its published wrapper (${JSON.stringify(x[key]).slice(0, 80)})`);
+            delete x[key]; seen.add(pat);
+          } else if (B5_HASHES.has(key) && typeof x[key] === 'string' && typeof y[key] === 'string' && x[key] !== y[key]) {
+            assert.ok(x[key].length === y[key].length && /^[A-Za-z0-9_-]+$/.test(x[key]), `🔴 S2B-B5-DELTA ${label} ${rid} ${k}${at}: a content hash of the same shape`);
+            x[key] = y[key]; seen.add(pat);
+          } else walk(x[key], y[key], at);
+        }
+      })(set[rid][k], golden[rid][k], '');
+    }
+    return [...seen].sort();
+  };
+  const B5_DELTA = [
+    'EXTRA_ALLOC/fresh/source/extras_model', 'EXTRA_ALLOC/fresh/source/structure/weekend_policy',
+    ...['PUBLISH', 'ROLLBACK'].flatMap((sc) => [`${sc}/mirrors/#/extrasModel`, `${sc}/mirrors/#/weekendPolicy`, `${sc}/rtdb/#/value/extras_model`, `${sc}/rtdb/#/value/weekend_policy`,
+      `${sc}/store/restaurants/R/identity_evidence/G/data/ch`, `${sc}/store/restaurants/R/meta/active_snapshot/data/extras_model`, `${sc}/store/restaurants/R/meta/active_snapshot/data/weekend_policy`]),
+    ...[['PUBLISH', 'v#1'], ['ROLLBACK', 'v#1'], ['ROLLBACK', 'v#2']].flatMap(([sc, v]) => ['data/content_hash', 'data/extras_model', 'data/weekend_policy', 'meta/menu_structure/data/weekend_policy'].map((t) => `${sc}/store/restaurants/R/versions/${v}/${t}`)),
+    'RESET/source/extras_model', 'RESET/source/structure/weekend_policy',
+    'SAVE/body/source/extras_model', 'SAVE/body/source/structure/weekend_policy', 'SAVE/body/sourceHash', 'SAVE/stored/extras_model', 'SAVE/stored/structure/weekend_policy',
+  ].sort();
+  assert.deepStrictEqual(peelB5(now, 'OFF'), B5_DELTA, '🔴 S2B-B5-DELTA OFF: the tip differs from the base bytes by EXACTLY the B5 fields and the hashes over them');
+  if (on) assert.deepStrictEqual(peelB5(on, 'ON'), B5_DELTA, '🔴 S2B-B5-DELTA ON: the same delta, nothing more');
+  console.log(`  ✓ ${++n} B5 delta: exactly ${B5_DELTA.length} path patterns (the pair, the weekend policy, three content hashes) — each value asserted, the set pinned`);
   for (const rid of Object.keys(golden)) for (const k of Object.keys(golden[rid])) {
     assert.deepStrictEqual(now[rid][k], golden[rid][k], `🔴 S2B-OFF ${rid} ${k}: differs from the base (e97f70f2) bytes`);
     console.log(`  ✓ ${++n} ${rid} ${k} byte-identical to the base`);

@@ -233,13 +233,13 @@ const TWO = {
   // found. That hardcoded key strategy is the known prerequisite the relay flags for the WRITE slices;
   // a name-keyed fixture is what any new merchant gets by default, so it is also the honest one.
   const realSource = (rid) => ({
-    restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+    restaurant_id: rid, schema_version: 2, key_mode: 'name',   // 1A Task 2: the complete display schema; B5: a source states its key mode (these fixtures are name-keyed)
     items: [
       { key: 'Plato Uno', price: 250, display: { id: 1, cat: 'principales', name: 'Plato Uno', price: 250, desc: 'a dish' } },
       { key: 'Plato Dos', price: 310, display: { id: 2, cat: 'principales', name: 'Plato Dos', price: 310, desc: 'another' } },
     ],
     extras: [{ key: 'Queso', price: 40, display: { id: 'e1', cat: 'Quesos', name: 'Queso', price: 40 } }],
-    structure: { schema_version: 2, item_order: ['Plato Uno', 'Plato Dos'], categories: [{ id: 'principales' }], extra_categories: ['Quesos'],
+    structure: { schema_version: 2, item_order: ['Plato Uno', 'Plato Dos'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
       exposure: { category_allow: { principales: ['Quesos'] }, item_overrides: {} } },
   });
   const TS = { seconds: 1788754374, nanoseconds: 634000000 };
@@ -427,16 +427,16 @@ const TWO = {
     const asOwner2 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
     const gReq2 = (rid) => ({ method: 'GET', query: { restaurantId: rid }, get: () => 'Bearer tok' });
     const nameKeyed = (rid) => ({
-      restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+      restaurant_id: rid, schema_version: 2, key_mode: 'name',   // 1A Task 2: the complete display schema; B5: a source states its key mode (these fixtures are name-keyed)
       items: [{ key: 'Plato Uno', price: 250, display: { id: 1, cat: 'principales', name: 'Plato Uno', price: 250 } }],
       extras: [{ key: 'Queso', price: 40, display: { id: 'e1', cat: 'Quesos', name: 'Queso', price: 40 } }],
-      structure: { schema_version: 2, item_order: ['Plato Uno'], categories: [{ id: 'principales' }], extra_categories: ['Quesos'],
+      structure: { schema_version: 2, item_order: ['Plato Uno'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
         exposure: { category_allow: { principales: ['Quesos'] }, item_overrides: {} } },
     });
     // la_musa keys by id, so its fixture must too — otherwise validateSource rejects it and this would
     // be measuring the validator rather than the flag.
     const idKeyed = (rid) => ({
-      restaurant_id: rid, schema_version: 2,   // 1A Task 2: the complete display schema
+      restaurant_id: rid, schema_version: 2, key_mode: 'id',   // 1A Task 2: the complete display schema; B5: a source states its key mode (this fixture is id-keyed)
       items: [{ key: 'plato_01', price: 250, display: { id: 'plato_01', cat: 'principales', name: 'Plato Uno', price: 250 } }],
       extras: [{ key: 'queso', price: 40, display: { id: 'queso', cat: 'Quesos', name: 'Queso', price: 40 } }],
       structure: { schema_version: 2, item_order: ['plato_01'], categories: [{ id: 'principales', name: 'Principales' }], extra_categories: ['Quesos'],
@@ -522,27 +522,44 @@ const TWO = {
     // T-d — publish_via_request is the SHARED canRequestPublish over the CALLER's resolved facts: the same predicate
     // catalogRequestPublish enforces, so the «Enviar al dueño» CTA exists exactly when the endpoint accepts.
     const PR = require('./publish-request');
+    const quietWarn = async (f) => { const keep = console.warn; console.warn = () => {}; try { return await f(); } finally { console.warn = keep; } };
     const gq = { method: 'GET', query: { restaurantId: 'x_pizza' }, get: () => 'Bearer tok' };
     const asMgr = async () => ({ ok: true, uid: 'mgr1', role: 'manager', actor: 'm@m.hn', caps: ['catalog.read_editor', 'catalog.edit', 'catalog.publish'] });
     const asOwnerCaps = async () => ({ ok: true, uid: 'o1', role: 'owner', actor: 'o@m.hn', caps: ['catalog.read_editor', 'catalog.publish', 'catalog.fiscal_ack'] });
-    const facts = (f, state = 'member') => ({ ok: true, facts: f, state, caps: [] });
-    const run = async (resolved, authorize = asMgr) => {
+    // (G7a A1, owner 2026-12-12 P2-13 = A) the answer is the CAPABILITY TABLE's over the capabilities `authorize` already resolved — the real capsFor,
+    // never a hand-built list — at every restaurant, with no second resolve
+    const M = require('../access/membership');
+    const who = (f, state = 'member', role = 'manager') => async () => ({ ok: true, uid: 'u1', role, actor: 'u@m.hn', caps: [...new Set([...M.capsFor(f, state), 'catalog.read_editor'])] });
+    const run = async (authorize, rid = 'x_pizza', sent = undefined) => {
+      // every MEMBERSHIP read is counted: the read resolves nobody a second time (it has no resolver dependency any more)
       let calls = 0;
-      const r = await getEditableCatalogCore({ db: {}, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...mkFs(realSource('x_pizza')),
-        _resolveAccess: async () => { calls += 1; if (resolved instanceof Error) throw resolved; return resolved; } }, gq);
-      return { v: r.body.publish_via_request, calls };
+      const r = await getEditableCatalogCore({ db: { ref: (p) => { if (/^(brand_members|brands|dispatchers|member_of)\b|\/(kitchen_staff|identity\/brand_id)\b/.test(String(p))) calls += 1; throw new Error('no rtdb in this cell'); } }, fsdb: NO_STAMP, authorize, readActiveVersionId: async () => 'v-9', ...(sent === undefined ? {} : { _readRequestSent: sent }), ...mkFs(realSource(rid)) }, { ...gq, query: { restaurantId: rid } });
+      assert.strictEqual(r.status, 200, `premise — the editor loads at ${rid}: ${JSON.stringify(r.body).slice(0, 200)}`);
+      return { v: r.body.publish_via_request, calls, ...(sent === undefined ? {} : { sent: 'publish_request_sent' in r.body ? r.body.publish_request_sent : 'absent' }) };
     };
-    assert.deepStrictEqual(await run(facts({ manager: true, manager_menu: true })), { v: true, calls: 1 }, 'a manager with the menu permission on a factura brand SENDS');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: false }))).v, false, 'no menu permission → no send');
-    assert.strictEqual((await run(facts({ dispatcher: true }))).v, false, 'a dispatcher (who holds catalog.publish) never sends');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: true }, 'retired'))).v, false, 'a retired location → no send');
-    assert.strictEqual((await run(facts({ manager: true, manager_menu: true, owner: true }))).v, false, 'the owner (also a manager) publishes');
-    assert.strictEqual((await run(new Error('rtdb down'))).v, false, 'a failed resolve fails CLOSED');
-    assert.deepStrictEqual(await run(facts({ owner: true }), asOwnerCaps), { v: false, calls: 0 }, 'the owner: no extra read at all');
-    assert.strictEqual(PR.canRequestPublish(facts({ manager: true, manager_menu: true }), 'la_musa'), false, 'a non-factura brand: the manager publishes directly');
-    assert.ok(/if \(!canRequestPublish\(a, rid\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
+    void asMgr; void asOwnerCaps;
+    assert.deepStrictEqual(await run(who({ manager: true, manager_menu: true })), { v: true, calls: 0 }, '🔴 a manager with the menu permission SENDS — and the read makes no second resolve');
+    assert.deepStrictEqual(await run(who({ owner: true }, 'member', 'owner')), { v: false, calls: 0 }, 'the owner publishes');
+    assert.strictEqual((await run(who({ manager: true, manager_menu: true, owner: true }, 'member', 'owner'))).v, false, 'the owner (also a manager) publishes');
+    // the predicate takes NO restaurant condition: the same answer at a restaurant with no platform factura (this fixture's
+    // source is x_pizza-shaped, so the second restaurant is asked of the predicate the read calls; the endpoint's own 200 there
+    // is publish-request.test.js WHO)
+    for (const rid of ['x_pizza', 'la_musa']) assert.deepStrictEqual([PR.canRequestPublish(await who({ manager: true, manager_menu: true })(), rid), PR.canRequestPublish(await who({ owner: true })(), rid)], [true, false], `🔴 ${rid}: platform factura or not`);
+    assert.strictEqual((await run(who({ manager: true, manager_menu: false }))).v, false, 'no menu permission → no send');
+    assert.strictEqual((await run(who({ dispatcher: true }, 'member', 'dispatcher'))).v, false, 'a dispatcher never sends');
+    assert.strictEqual((await run(who({ manager: true, manager_menu: true }, 'retired'))).v, false, 'a retired location → no send');
+    assert.strictEqual(PR.canRequestPublish({ ok: false, caps: ['catalog.request_publish'] }, 'x_pizza'), false, 'an unresolved caller fails CLOSED');
+    assert.ok(/if \(!canRequestPublish\(a, loc\)\) return reply\(403/.test(require('fs').readFileSync(require('path').join(__dirname, 'publish-request.js'), 'utf8')),
       'premise: requestPublishCore enforces the SAME function');
-    ok('T-d publish_via_request: the shared canRequestPublish — manager + menu permission on a factura brand only; fail closed; no extra read for the owner');
+    {   // publish_request_sent (Codex #824 fold): only for a caller who SENDS; the derived boolean; a failed read omits it
+      const sender = who({ manager: true, manager_menu: true }); let asked = 0;
+      assert.deepStrictEqual([(await run(sender, 'x_pizza', async () => true)).sent, (await run(sender, 'x_pizza', async () => false)).sent], [true, false], '🔴 a sender receives the boolean the request state gives');
+      assert.strictEqual((await run(sender, 'x_pizza', async () => 'fresh')).sent, false, '🔴 only a real true is true');
+      assert.strictEqual((await quietWarn(() => run(sender, 'x_pizza', async () => { throw new Error('firestore down'); }))).sent, 'absent', '🔴 a failed read OMITS the field (never a guessed false) and the editor still loads');
+      assert.deepStrictEqual([(await run(who({ owner: true }, 'member', 'owner'), 'x_pizza', async () => { asked += 1; return true; })).sent, (await run(who({ manager: true, manager_menu: false }), 'x_pizza', async () => { asked += 1; return true; })).sent, asked], ['absent', 'absent', 0],
+        '🔴 the owner and a manager without the permission never receive it — and the slot is not even read for them');
+    }
+    ok('T-d publish_via_request: the shared canRequestPublish — a manager with the menu permission, at every restaurant; fail closed; no extra read for anyone');
   }
 
   {
@@ -648,7 +665,7 @@ const TWO = {
     const { canonicalize, sourceToBuildInputs } = require('./source-store');
     const { buildCatalogV2 } = require('./form-menu-source');
     const asOwner3 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
-    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
       return { built: { items: b.items, structure: b.structure, extras: i.extras }, versionId: 'v-9', extraRecords: b.extras }; };
     const rtdbName = (name) => ({ ref: () => ({ get: async () => ({ val: () => name }) }) });
     const call = (rid, src, extra = {}) => getEditableCatalogCore({ db: rtdbName('X. Pizza'), fsdb: NO_STAMP, authorize: asOwner3,
@@ -698,7 +715,7 @@ const TWO = {
     const { canonicalize, sourceToBuildInputs } = require('./source-store');
     const { buildCatalogV2 } = require('./form-menu-source');
     const asOwner4 = async () => ({ ok: true, uid: 'u1', role: 'owner', actor: 'o@m.hn' });
-    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+    const activeOf = (rid, src) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
       return { built: { items: b.items, structure: b.structure, extras: i.extras }, versionId: 'v-9', extraRecords: b.extras }; };
     const call = (rid, src, active) => getEditableCatalogCore({ db: { ref: () => ({ get: async () => ({ val: () => 'Marca' }) }) }, fsdb: NO_STAMP, authorize: asOwner4,
       readActiveVersionId: async () => 'v-9', readActiveBuilt: active, ...mkFs(src) }, { method: 'GET', query: { restaurantId: rid }, get: () => 'Bearer tok' });

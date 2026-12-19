@@ -6,6 +6,7 @@ const { publishVersion, rollbackVersion } = require('../catalog/catalog-publish'
 const { sourceToBuildInputs, encodeUpdateTime, sourceRefOf } = require('../catalog/source-store');
 const { buildCatalogV2 } = require('../catalog/form-menu-source');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { withCategoryNames } = require('./_formless-names');   // B12: a made-up restaurant has no order form, so its categories are named
 const { bootstrapIdentityStamps } = require('../catalog/identity-bootstrap');
 const { getActivePointer } = require('../catalog/catalog-firestore');
 const { createIdentityIntegrityMonitor, INTEGRITY_PATH } = require('../catalog/identity-integrity-monitor');
@@ -25,15 +26,15 @@ function synthSource(rid, dishes = null) {
     t.items = Array.from({ length: dishes }, (_, i) => { const key = `Synth Dish ${String(i).padStart(4, '0')}`; return { ...JSON.parse(JSON.stringify(proto)), key, price: 100 + (i % 50), display: { ...(proto.display || {}), id: 10000 + i, name: key, price: 100 + (i % 50), cat: cats[i % cats.length] } }; });
     t.structure.item_order = t.items.map((x) => x.key);
   }
-  return { ...t, restaurant_id: rid };
+  return withCategoryNames({ ...t, restaurant_id: rid });
 }
 function fixture({ db, rtdb, now, sleep } = {}) {
   const versionsColOf = (rid) => db.collection('restaurants').doc(rid).collection('versions');
   async function candidateFromSource(rid) {
     const src = (await sourceRefOf(db, rid).get()).data();
     const inputs = sourceToBuildInputs(src);
-    const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
-    return { items: built.items, structure: built.structure, extras: inputs.extras,
+    const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+    return { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,   // B5: the pair the builder states (Codex #744 P2-3)
       extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
   }
   // onboarding creates the restaurant's own document (restaurants/{rid}) — the monitor's bounded reader enumerates DOCUMENTS (rail (ii))

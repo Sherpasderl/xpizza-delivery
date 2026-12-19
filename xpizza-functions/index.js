@@ -314,7 +314,7 @@ const ALLOWED_PAYMENT_METHODS = ['cash', 'card_delivery', 'online'];
 // had already moved to the resolved tables. Dead imports of a retired authority are exactly what a
 // future edit reaches for, so they are gone and catalog/no-code-authority.guard.test.js keeps them gone.
 // ---------------------------------------------------------------------------
-const { computeServerTotal, summaryLines, weekendOnlyViolation, resolvePriceTables, keyModeOfTables } = require('./menu-pricing');
+const { computeServerTotal, summaryLines, weekendRefusal, resolvePriceTables, keyModeOfTables } = require('./menu-pricing');
 const { orderContentKey, isContentRetap, rateLimitKey } = require('./order-dedup');   // Layer 2 — content-aware phone rate limit; rateLimitKey shared with the F3 guard
 /* serial3:begin require */
 const { readContentStamp, contentKeysRecord } = require('./order-dedup');   // §3: the content stamp under the order-independent OR the pre-§3 verbatim key; r3: the keys persisted on the pending order
@@ -440,10 +440,10 @@ const menuNamesOf = (rid, tables) => gateReader().peekMenuNames(rid, menuOrderVe
 // version's menu_structure, cached by the IMMUTABLE version id. Singleton for the same reason the
 // resolver is — the caches must survive across requests on a warm instance.
 //
-// It NEVER throws and never opens: every failure (pointer, structure, timeout, un-migrated flat
-// restaurant, a pre-2a version with no authored gate) returns the static X_PIZZA_WEEKEND_ONLY set,
-// which is exactly today's behaviour. A pre-charge gate that fails OPEN would accept a weekday order
-// for a weekend-only item; being briefly stale is strictly the better failure.
+// It NEVER throws and never opens: a failure (pointer, structure, timeout, a version that states no
+// weekend policy) reports the weekend set as UNKNOWN, and the order handler then takes the policy from
+// the tables that priced the request (B5); unknown from both refuses a weekday order, retryably. A
+// pre-charge gate that fails OPEN would accept a weekday order for a weekend-only item.
 const { createGateReader } = require('./catalog/menu-gates');
 const { absentFromMenu, MENU_UPDATING } = require('./catalog/menu-gates');   // 1D add-product A §0b.1: keys the gate snapshot cannot classify
 const GI = require('./catalog/group-intake');   // 1D add-product B (rev 6): the group rules at intake / quote (render capability only)
@@ -565,7 +565,6 @@ function buildRewardStamp(items, restaurantId, subtotalCents, redemptionCanonica
         : (freeName ? [{ name: freeName, qty: 1, ...(typeof redemptionCanonical.free_item_key === 'string' && redemptionCanonical.free_item_key ? { item_key: redemptionCanonical.free_item_key } : {}) }] : (redemptionCanonical.free_item_key ? [{ name: redemptionCanonical.free_item_key, qty: 1, item_key: redemptionCanonical.free_item_key }] : []));
     redArg = { model: 'add_free', items: arr };
   }
-  require('./pricing-shadow').noteSummaryRedemption(items, redArg);   // B5 commit A: the pricing shadow builds its two summaries with THIS redemption (a hidden note on the cart array; never throws)
   const summary_lines = summaryLines(items, restaurantId, redArg, tables);   // 1b-1: guarded catalog tables (null → code default)
   return { earn_preview, ...(summary_lines ? { summary_lines } : {}) };
 }
@@ -831,7 +830,6 @@ createOrderApp.all('*', async (req, res) => {
      would have been selected anyway. A disagreement stamps nothing and is logged.
      getFirestore is passed as a GETTER so a cold-instance throw is caught inside the guard rather than
      failing the request — the lesson D3 paid for. */
-  require('./pricing-shadow').begin(res, { endpoint: 'createOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
   const grace = await resolveGraceKeys(getFirestore, restaurantId, body.items, { stamp: PRICING_KEY_STAMP, keyMode: keyModeOfTables(pricingTables) });
   reportForwardCoverage(String(body.order_id || ''), restaurantId, grace.coverage, grace.disagreements); { const rl = RL.resolveLines(restaurantId, body, pricingTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json(rf.body); } if (usesPlatformFactura(restaurantId) && RL.labelGap(body, pricingTables)) return res.status(503).json({ error: 'labels_unavailable', retryable: true }); }   // S1b: every line resolves to a key the tables hold, before any check or price
 
@@ -1024,11 +1022,11 @@ createOrderApp.all('*', async (req, res) => {
     }
     /* extras:end cash */
     const weekendKeys = intakeGates.weekend;
-    require('./pricing-shadow').of(res).set({ fulfillmentMs: fMs, gates: intakeGates, recipeStored: !!customer_uid });   // B5 commit A: the shadow takes the weekend decision the handler takes HERE — this fulfillment time, the gates THIS request read
-    const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys);
-    if (weekendBad) {
-      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad,
-        message: 'Las pizzas de 18" solo están disponibles viernes, sábado y domingo.' });
+    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
+    if (weekendBad.refused) { console.warn(`weekend_policy_unknown: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }
+    if (weekendBad.violation) {
+      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
+        message: weekendBad.message });
     }
   } const dqAdmit = await DW.deliveryFor(db, { rid: restaurantId, mode: orderType, pin: DW.orderPin(body), customerUid: customer_uid, getIdentity: getRestaurantIdentity, pricingP: dpP, tip: body.tip_cents, app: DW.isApp(body) }); { const early = await DW.refusalGate(dqAdmit, async () => {}, orderId); if (early) return res.status(early.refuse.status).json(early.refuse.body); }   // envío limit (Codex build r1 P1): the delivery admission (limit + bands) BEFORE the content stamp, prune, rate tokens and reserve — same refusal bytes, nothing written
 
@@ -1307,7 +1305,6 @@ createOrderApp.all('*', async (req, res) => {
     await TP.recordLastTip(db, { uid: customer_uid, body, orderType, orderId });   // after the held commit; non-fatal
     /* tippref:end cash-held */
     // No tracking token, no "order received" WhatsApp — the customer got a scheduled confirmation client-side.
-    require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request wrote the (held) order
     return res.status(200).json({ ok: true, scheduled: true, order_id: orderId, scheduled_for: scheduledForRaw, release_at: releaseAt });
   }
 
@@ -1384,7 +1381,7 @@ createOrderApp.all('*', async (req, res) => {
      🔴 NOT Promise.all-ed with the notify. The notify settles on success OR failure OR deadline, so
      racing them would make a fast or disabled notify wait for the check — the response must never wait
      for this, on any path. */
-  const shadowCheck = startShadowCheck(getFirestore, restaurantId, body.items);
+  const shadowCheck = startShadowCheck(getFirestore, restaurantId, body.items, { keyMode: keyModeOfTables(pricingTables) });
 
   const WA_NOTIFY_DEADLINE_MS = parseInt(process.env.CREATEORDER_WA_NOTIFY_MS || '5000', 10);
   await notifyWithinDeadline((async () => {
@@ -1436,7 +1433,6 @@ createOrderApp.all('*', async (req, res) => {
     result: shadowResult,
   });
 
-  require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request wrote the order
   return res.status(200).json({ ok: true, order_id: orderId, tracking_token: trackingToken, ...(require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: updates[`orders/${orderId}`], mode: LA().modeOf({ body, clientHdr }), now: Date.now() }))) });
 });
 
@@ -1582,7 +1578,6 @@ chargeOnlineApp.all('*', async (req, res) => {
      would have been selected anyway. A disagreement stamps nothing and is logged.
      getFirestore is passed as a GETTER so a cold-instance throw is caught inside the guard rather than
      failing the request — the lesson D3 paid for. */
-  require('./pricing-shadow').begin(res, { endpoint: 'chargeOnlineOrder', sdkEndpoint: 'placeSdkOrder', restaurantId, body, tables: pricingTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
   const grace = await resolveGraceKeys(getFirestore, restaurantId, body.items, { stamp: PRICING_KEY_STAMP, keyMode: keyModeOfTables(pricingTables) });
   reportForwardCoverage(String(body.order_id || ''), restaurantId, grace.coverage, grace.disagreements); { const rl = RL.resolveLines(restaurantId, body, pricingTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json(rf.body); } if (usesPlatformFactura(restaurantId) && RL.labelGap(body, pricingTables)) return res.status(503).json({ error: 'labels_unavailable', retryable: true }); }   // S1b: every line resolves to a key the tables hold, before any check or price
 
@@ -1794,7 +1789,7 @@ chargeOnlineApp.all('*', async (req, res) => {
     let clsG;
     // 1D D4-b: a LAZY, request-local memoized thunk — evaluated only for a canonical-tagged order.
     canonicalFpG = CB.once(() => CB.canonicalOrderFingerprint({ orderId, totalCents: totalCentsG,
-      items: body.items, redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables),
+      items: body.items, redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables), keyMode: keyModeOfTables(pricingTables),
       schedExtra: [isScheduledG ? SCHED.fingerprintExtra({ scheduled_for: schedForRawG, order_type: orderType }) : '', TIP.extraOf(body)].filter(Boolean).join('|') }));
     const ctlP = OC.orderControlFor(db, restaurantId);   // D4-c4: read alongside the classify below; decided at the pre-gate
     try {
@@ -1889,11 +1884,16 @@ chargeOnlineApp.all('*', async (req, res) => {
     }
     /* extras:end card */
     const weekendKeys = intakeGates.weekend;
-    require('./pricing-shadow').of(res).set({ fulfillmentMs: fMs, gates: intakeGates, recipeStored: !!customer_uid });   // B5 commit A: the shadow takes the weekend decision the handler takes HERE — this fulfillment time, the gates THIS request read
-    const weekendBad = weekendOnlyViolation(body.items, restaurantId, fMs, weekendKeys);
-    if (weekendBad) {
-      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad,
-        message: 'Las pizzas de 18" solo están disponibles viernes, sábado y domingo.' });
+    const weekendBad = weekendRefusal(body.items, restaurantId, fMs, weekendKeys, pricingTables, RL.redeemedKeys(body, restaurantId));   // B12b: the cart AND the redeemed dish · B5: the policy is this request's gate read, else the tables that priced it; unknown on a weekday ⇒ refused
+    // Codex #874: judged like the gates above. Only a NEW admission (a FRESH issuance, or a classifier that cannot say) is refused here, before any
+    // hold. An existing attempt (reuse, in_progress, paid, closed) resolves through its normal path and ARMS the menu guard in acquireHostedAttempt,
+    // so a drift to a fresh issuance inside this request is refused there (503, retryable) and the retry is judged here as the new admission it is.
+    const weekendGate = OCS.chargePreGate(weekendBad.refused || weekendBad.violation ? 'weekend' : null, clsForMenu);
+    if (weekendGate.arm) menuArmed = true;
+    if ((weekendGate.refuse || weekendGate.arm) && ((weekendGate.refuse && weekendBad.refused) || require('./pixelpay-hosted-charge').admissionStanding(clsForMenu) === 'unknown')) { console.warn(`${weekendGate.refuse && weekendBad.refused ? 'weekend_policy_unknown' : 'weekend_classify_unknown'}: ${orderId} — 503 menu_updating`); res.set('Retry-After', '2'); return res.status(503).json({ ...MENU_UPDATING }); }   // Codex #889 + #890 (rule 17): the decline below needs a POSITIVELY new admission (no order · no attempt referenced · a 'created' attempt past its known expiry and grace). A classification that failed, is malformed, or rests on a missing attempt record or an unrecognised state is UNKNOWN — the retryable 503, never the decline (the checkout may be live or paid)
+    if (weekendGate.refuse && weekendBad.violation) {
+      return res.status(400).json({ ok: false, error: 'weekend_only', item: weekendBad.violation,
+        message: weekendBad.message });
     }
   }
 
@@ -1975,7 +1975,7 @@ chargeOnlineApp.all('*', async (req, res) => {
   // 1D D4-b §B.3: the CANONICAL counterpart of `fingerprint` — same inputs, items_text → the canonical digest. A lazy,
   // memoized thunk: only a canonical-tagged order or reservation record ever evaluates it.
   const canonicalChargeFp = CB.once(() => CB.canonicalOrderFingerprint({ orderId, totalCents: total_cents, items: body.items,
-    redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables),
+    redemption: redemptionResolved, rid: restaurantId, context: contextOfTables(pricingTables), keyMode: keyModeOfTables(pricingTables),
     schedExtra: [isScheduled ? SCHED.fingerprintExtra({ scheduled_for: scheduledForRaw, order_type: orderType }) : '', TIP.extraOf(body)].filter(Boolean).join('|') }));
 
   // Factura inputs (FACTURA_PLAN §2) — structured priced items for the factura trigger.
@@ -2256,7 +2256,6 @@ chargeOnlineApp.all('*', async (req, res) => {
       deliveryResume: (o) => DW.deliveryResumeRefusal(db, o, dpP),   // asm7 gate P1: the stored order's delivery facts, Envío's ONE guard, the request's ONE pricing read
       answerRefusal: (r) => ({ respond: acquireRefusal(r) }),
     });
-    if (fin && fin.createdOrder === true) require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request created the SDK order
     if (!fin.respond && fin.status === 200 && fin.body && typeof fin.body === 'object') Object.assign(fin.body, require('./order-private').noStore(res, await require('./order-private').placementFields(db, { orderId, record: pendingOrderRecord, mode: LA().modeOf({ sdk: true, body, clientHdr }), guest: cappGuest && cappGuest.guest, now: Date.now() }))); return fin.respond ? fin.respond(res) : res.status(fin.status).json(fin.body);
   }
 
@@ -2381,7 +2380,7 @@ chargeOnlineApp.all('*', async (req, res) => {
       cardShadowStarted = true;
       // 🔴 getFirestore, never the RTDB `db` in scope here — see the note on the cash path. Passed as
       // the GETTER so a throw is caught inside startShadowCheck rather than here.
-      cardShadow = startShadowCheck(getFirestore, restaurantId, body.items);
+      cardShadow = startShadowCheck(getFirestore, restaurantId, body.items, { keyMode: keyModeOfTables(pricingTables) });
     },
     attemptId, toLempiras: centsToLempiras,
     chargeRequest: {
@@ -2428,7 +2427,6 @@ chargeOnlineApp.all('*', async (req, res) => {
   }
 
   console.log(`chargeOnlineOrder: created hosted checkout ${pixelpayOrderId} (mode=${pp.mode}, ${flow.amountLempiras} HNL)`);
-  require('./pricing-shadow').of(res).mark('placement');   // B5 commit A: this request issued a FRESH checkout for the order it wrote
   return res.status(200).json({
     ok: true,
     order_id: orderId,
@@ -7429,7 +7427,6 @@ exports.quoteOrder = onRequest(
       const tables = await resolvePricingTables(restaurantId);
       // 2c: a quote is display-only, so it fails SOFT — the client keeps its own total and checkout is
       // never blocked by a pricing outage. (The ORDER still fail-closes; only the preview degrades.)
-      require('./pricing-shadow').begin(res, { endpoint: 'quoteOrder', restaurantId, body, tables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
       if (!tables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, tables); if (!rl.ok) return res.status(200).json({ ok: false, error: rl.code }); } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(tables), keyMode: keyModeOfTables(tables), kind: 'quote', body, gates: gateReader() }); if (pk) { if (pk.status === 503) res.set('Retry-After', '2'); return res.status(pk.status).json(pk.body); } }   // S1b: fail-soft, as every quote refusal (S2-8, Codex r1 P2-4: the backstop's own 409 / retryable 503, as the contract states)
       // 1D add-product B: a bare launcher quotes as choice_required (render capability on only — no read otherwise)
       if (groupCapabilities().render) {
@@ -7500,7 +7497,6 @@ exports.quoteRedemption = onRequest(
       // 2c: fail SOFT, and this one MUST be guarded rather than left to throw — quoteRedemptionCore
       // calls requireTables, which throws on a null and would surface as a 500 instead of a clean
       // ok:false the client can degrade from.
-      require('./pricing-shadow').begin(res, { endpoint: 'quoteRedemption', restaurantId, body, tables: quoteTables });   // B5 commit A: the pricing shadow (pricing-shadow.js) — compared and logged once, before the response; never affects it
       if (!quoteTables) return res.status(200).json({ ok: false, error: 'pricing_unavailable' }); { const rl = RL.resolveLines(restaurantId, body, quoteTables); if (!rl.ok) { const rf = RL.resolutionRefusal(rl); return res.status(rf.status).json({ ok: false, ...rf.body }); } } { const pk = await require('./catalog/pickup-backstop').pickupRefusal({ restaurantId, versionId: menuOrderVersionOf(quoteTables), keyMode: keyModeOfTables(quoteTables), kind: 'quote', body, gates: gateReader() }); if (pk) return res.status(pk.status).json(pk.body); }   // S1b: its own envelope ({ ok:false, … }) (S2-8: an explicit delivery quote with a pickup-only item)
       // 2a: the quote must preview on the SAME allowlist the order enforces, or a customer is shown a
       // redemption the order then refuses (or vice versa).
@@ -8002,3 +7998,4 @@ exports.setDeliveryPinConfig = onRequest({ region: 'us-central1', cors: require(
 // §P the owner-checked private read (PLAN-capp-v6-gaps-r4 §P): the PIN + the consenting driver's phone, to the order's owner only
 const ORDER_PRIVATE = require('./order-private').makeOrderPrivate({ verifyIdToken: (t) => getAuth().verifyIdToken(t), getDatabase });
 exports.getOrderPrivate = onRequest({ region: 'us-central1', cors: ACCOUNT_ORIGINS, timeoutSeconds: 20, memory: '256MiB', maxInstances: 10 }, ORDER_PRIVATE.getOrderPrivate); exports.adminListBrands = require('./admin/functions').adminListBrands; exports.adminGetBrand = require('./admin/functions').adminGetBrand; exports.getSherpaSettings = require('./admin/functions').getSherpaSettings; exports.adminInitConfig = require('./admin/functions').adminInitConfig; exports.adminSetConfigSection = require('./admin/functions').adminSetConfigSection; exports.adminPublishConfig = require('./admin/functions').adminPublishConfig; exports.adminMaterialize = require('./admin/functions').adminMaterialize; exports.adminSetLocation = require('./admin/functions').adminSetLocation; exports.adminPreviewMessages = require('./admin/functions').adminPreviewMessages; exports.sweepAdminAudit = require('./admin/functions').sweepAdminAudit; exports.adminRename = require('./admin/functions').adminRename;   // G6 S1 (PLAN-5f-G6-B13-admin-cores): the «Restaurantes» Sherpa-admin reads + the merchant's read-only Sherpa settings; S2: the first admin writes, the preview read, the audit sweep
+exports.adminCreateBrand = require('./admin/functions').adminCreateBrand; exports.adminResendOwnerInvite = require('./admin/functions').adminResendOwnerInvite; exports.adminMarkOwnerInviteSent = require('./admin/functions').adminMarkOwnerInviteSent; exports.adminGetReadiness = require('./admin/functions').adminGetReadiness; exports.adminActivateBrand = require('./admin/functions').adminActivateBrand; exports.adminDeactivateBrand = require('./admin/functions').adminDeactivateBrand; exports.adminDeleteDraftBrand = require('./admin/functions').adminDeleteDraftBrand;   // G6 S4 (PLAN-5f-G6-B13-admin-cores): a new brand + its owner invite · G6 S5a: readiness + the brand's activation · S5b: the delete of a never-opened brand

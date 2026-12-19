@@ -95,8 +95,9 @@ const brief = (r) => JSON.stringify(r && r.body).slice(0, 220);
 
 (async () => {
   for (const RID of ['x_pizza', 'la_musa']) {
-    const seed = buildSourceFromCode(RID); const pop = populated(seed, RID);
-    assert.ok(seed.extras_model === undefined && seed.structure.weekend_policy === undefined, `premise ${RID}: the seed is the legacy shape`);
+    // COMMIT B: the seed emits the full shape; the PRE-MIGRATION shape (a draft the founders loaded before the populate) is the seed without the two fields
+    const full = buildSourceFromCode(RID); const seed = clone(full); delete seed.extras_model; delete seed.structure.weekend_policy; const pop = populated(seed, RID);
+    assert.deepStrictEqual(pop, full, `premise ${RID}: populating the pre-migration shape gives exactly the seed`);
 
     // ── today, byte for byte: a restaurant with neither field ──
     {

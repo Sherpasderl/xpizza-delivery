@@ -44,7 +44,7 @@ const hn = (y, mo, d, h = 0, mi = 0) => Date.UTC(y, mo - 1, d, h + 6, mi);
 const OWNER = 'ownerMk01';
 const K1 = 'i_aaaaaaaaaaaa', K2 = 'i_bbbbbbbbbbbb', K3 = 'i_cccccccccccc';
 const MENU = { [K1]: 150, [K2]: 220, [K3]: 90 }; const EXTRAS = { Queso: 30 };
-const TABLES = { restaurantId: 'tb_centro', menu: MENU, extras: EXTRAS };
+const TABLES = require('../menu-pricing').withPair({ restaurantId: 'tb_centro', menu: MENU, extras: EXTRAS }, { key_mode: 'name', extras_model: 'count_once' });   // B5: tables state their pair
 const verifyIdToken = async (t) => { if (t !== `t-${OWNER}`) throw new Error('bad token'); return { uid: OWNER }; };
 
 async function world({ offers_enabled = true, audience_enabled = undefined } = {}) {

@@ -107,6 +107,9 @@ const D = {
     // B5 — the owner's pricing-pair CLIs: the populate tool (dry run unless --apply) and the READ-ONLY preflight (names / counts only):
     // requireProject({ requireFlag: true }) before any client
     'populate-pricing-pair', 'pricing-pair-preflight',
+    // B5 commit B — the owner's activation-admit flag CLI (status / release gate read-only; set / revoke dry run unless --apply):
+    // requireProject({ requireFlag: true }) before any client
+    'pricing-meta-live',
     // PAYOUTS S2 — the owner's payee CLI (map log + record revisions; dry run unless --apply): requireProject({ requireFlag: true }), then
     // parseArgs, then the verified-owner gate (tools/payout-owner-gate.js), all before any client
     'payout-payee',

@@ -41,7 +41,7 @@ const STATUS = {
   stale_branch: 409, name_taken: 409, op_conflict: 409, brand_busy: 409, not_a_draft: 409, not_a_branch: 409, legacy_branch: 409,
   rename_cli_only: 409, not_ready: 409, brand_lists_draft: 409, brand_has_drafts: 409, identity_conflict: 409, rid_conflict: 409,
   rid_exhausted: 409, brand_not_found: 409, interrupted: 409, lease_lost: 409, draft_changed: 409, draft_conflict: 409,
-  unavailable: 503, writes_disabled: 503,
+  unavailable: 503, writes_disabled: 503, pricing_meta_not_live: 503,   // B5: the platform's activation gate — retryable, never a readiness code
 };
 const statusOf = (code) => STATUS[code] || (/^bad_/.test(String(code)) ? 400 : 409);
 const refuse = (code, extra = {}) => reply(statusOf(code), { error: code, ...extra });
@@ -182,7 +182,7 @@ async function setBranchActiveCore(deps, req) {
   if (isLegacyBranch(loc.rec, rid)) return refuse('legacy_branch');   // R-LEGACY: before ANY mutation, both directions
   let r;
   try {
-    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId) });
+    r = await S.setBranchActive(db, { rid, active, expectedVersion, now: (deps.now || Date.now)(), clock: deps.clock, readers: portalReaders(db, brandId, deps.fs) });
   } catch (e) { return refuse('unavailable', { retryable: true }); }
   if (r && r.ok === true) {
     const out = { ok: true, state: r.state };
@@ -192,6 +192,7 @@ async function setBranchActiveCore(deps, req) {
   }
   if (r && r.error === 'noop') return reply(200, { noop: true });
   if (r && r.error === 'not_ready') return refuse('not_ready', { unmet: r.unmet, ...(r.identity_gaps ? { identity_gaps: r.identity_gaps } : {}) });
+  if (r && r.error === 'pricing_meta_not_live') return refuse('pricing_meta_not_live', { retryable: true });
   return refuse((r && r.error) || 'unavailable');
 }
 

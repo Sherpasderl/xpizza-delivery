@@ -14,6 +14,7 @@ const P = require('./aggregate-producer');
 const { rateOrderCore } = require('./rate-order');
 const { stampRatingFulfilment } = require('./rating-fulfilment');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 const { hnDateISO } = require(path.join(FN, 'lib', 'hn-date'));
 const vm = require('vm');
 const fsys = require('fs');
@@ -40,9 +41,9 @@ async function served(db, { at, phone, dish = { d1: 1 }, uid = null, status = 'd
     fields: { customer_name: 'Ana', customer_phone: phone || `5049${String(1000000 + seq).slice(-7)}`, items_text: '1x', notes: '', payment_method: 'cash' },
     hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid,
     priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-  if (uid) attachCustomerAttribution(u, id, uid, { now: at, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'Margherita', qty: 1 }] });
+  if (uid) attachCustomerAttribution(u, id, uid, { now: at, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: [{ name: 'Margherita', qty: 1 }], tables: await publishedTables(rid) });
   // the REAL intake hunk stamps dish_qty from the charged body lines
-  vm.runInNewContext(SB_CASH, { updates: u, orderId: id, restaurantId: rid, pricingTables: { restaurantId: rid }, contextOfTables: () => CTX,
+  vm.runInNewContext(SB_CASH, { updates: u, orderId: id, restaurantId: rid, pricingTables: await publishedTables(rid), contextOfTables: () => CTX,
     body: { items: Object.entries(dish).map(([cid, qty]) => ({ name: DISH_OF[cid], qty })) }, require: (m) => require(m.startsWith('./') ? path.join(FN, m) : m) });
   assert.deepStrictEqual(u[`orders/${id}`].dish_qty, dish, 'premise: the intake hunk stamped dish_qty');
   await db.ref().update(u);

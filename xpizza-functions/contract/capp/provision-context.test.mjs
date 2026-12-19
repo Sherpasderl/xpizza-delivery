@@ -19,7 +19,7 @@ try {
     assert.strictEqual(context.usableAsIdentity, true, `premise ${rid}: the resolver attached a usable context`);
     const keys = Object.keys(tables.menu).slice(0, 2);
     assert.strictEqual(keys.length, 2, `premise ${rid}: the published menu has dishes`);
-    const field = availIdentityField(rid, keyMode);
+    const field = availIdentityField(keyMode);
     const items = [{ [field]: keys[0], qty: 2 }, { [field]: keys[1], qty: 1 }, { [field]: keys[0], qty: 1 }];
     const dq = dishQtyOf(items, rid, context, keyMode);
     assert.ok(dq && typeof dq === 'object', `${rid}: dishQtyOf yields a dish_qty (got ${JSON.stringify(dq)})`);

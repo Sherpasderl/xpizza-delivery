@@ -31,7 +31,7 @@ function assessDraft(rid, source, activeRes) {
       draftBuilt,
       activeBuilt,
       draftAuthored: Object.keys(source.structure || {}),
-      renderedCategories: rendererContract(rid).renderedCategories,
+      renderedCategories: rendererContract(rid, source).renderedCategories,
       deletedIds: source.deleted_ids && Array.isArray(source.deleted_ids.ids) ? source.deleted_ids.ids : [],
       // 1D add-product B (PB-3): judged by the switch the save was judged by — without it a SAVED, unpublished group read as
       // choices_not_supported_yet once authoring is on, and the reloaded editor offered "Volver al menú publicado" instead
@@ -39,14 +39,17 @@ function assessDraft(rid, source, activeRes) {
       extrasAuthoring: extrasCapabilities().authoring, textEdit: textEditCapabilities().enabled, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,   // per-product extras (the narrow deny_extras / extras_policy exception)
     });
     // PLAN-public-menu-display T1 (portal r1 #3) — what the saved draft has PENDING against the published menu, from the SAME
-    // comparison a save and a publish are judged by: the section names that differ (paired by index — compareToActive has
-    // just proved the ids, order and count equal), and whether ANYTHING besides a name differs (changesNothingElse, the
-    // rule rename_not_alone enforces). A publishable draft never has both: that is exactly rename_not_alone.
+    // comparison a save and a publish are judged by: the section names that differ, paired BY SECTION ID (B12b, Codex #889: with
+    // the sections switch a save may reorder, add or promote sections, so a position says nothing — a swap read back as two
+    // renames and held the editor), and whether ANYTHING besides a name differs: changesNothingElse (the rule rename_not_alone
+    // enforces) or a section operation, by the ONE definition the save and the review use (review-diff s4OpPresent: a reorder,
+    // a new section, subsections, staging, availability). A publishable draft never has both: that is exactly rename_not_alone.
     const nameOf = (c) => (c && c.name !== undefined ? c.name : null);
     const ac = Array.isArray(activeBuilt.structure.categories) ? activeBuilt.structure.categories : [];
     const dc = Array.isArray(draftBuilt.structure.categories) ? draftBuilt.structure.categories : [];
-    const renames = dc.map((c, i) => ({ id: c && c.id, from: nameOf(ac[i]), to: nameOf(c) })).filter((x) => x.from !== x.to);
-    const other = !AP.changesNothingElse(draftBuilt, activeBuilt, r.additions, r.removals);
+    const liveById = new Map(ac.filter((c) => c && c.id !== undefined).map((c) => [c.id, c]));
+    const renames = dc.filter((c) => c && liveById.has(c.id)).map((c) => ({ id: c.id, from: nameOf(liveById.get(c.id)), to: nameOf(c) })).filter((x) => x.from !== x.to);
+    const other = !AP.changesNothingElse(draftBuilt, activeBuilt, r.additions, r.removals) || require('./review-diff').s4OpPresent(activeBuilt, draftBuilt);
     return { publishable: true, additions: r.additions, removals: r.removals, renames, other };
   } catch (e) {
     if (e instanceof AP.AddProductError) return { publishable: false, code: e.code, detail: e.detail, ...(e.key ? { key: e.key } : {}), ...(e.field ? { field: e.field } : {}), ...(e.group != null ? { group: e.group } : {}) };

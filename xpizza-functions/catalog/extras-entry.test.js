@@ -23,7 +23,7 @@ async function cell(label, fn) { try { await fn(label); console.log(`  ✓ ${++n
   const dish = 'rice_02', denied = 'rice_white';
   src.structure.exposure.item_overrides[dish] = { ...(src.structure.exposure.item_overrides[dish] || {}), deny_extras: [denied] };
   const { built } = buildSourceCandidate(rid, src);
-  const tables = { ...attachTablesKeyMode({ restaurantId: rid, ...buildTablesFromDocs(built.items.map((i) => ({ key: i.key, price: i.price })), built.extras.map((e) => ({ key: e.key, price: e.price }))) }, built.key_mode), versionId: 'v1' };
+  const tables = require('../menu-pricing').withPair({ restaurantId: rid, ...buildTablesFromDocs(built.items.map((i) => ({ key: i.key, price: i.price })), built.extras.map((e) => ({ key: e.key, price: e.price }))), versionId: 'v1' }, { key_mode: built.key_mode, extras_model: built.extras_model });   // B5: the built version's own pair
   const doc = buildEligibilityDoc({ items: built.items, extras: built.extras, structure: built.structure });
   const items = [{ id: dish, name: dish, qty: 1, price: 0, extras: [{ id: denied, qty: 1, price: 1 }] }];
   const check = (mode) => EI.extrasCheck({ mode, tables, items, rid, envelopeOf: (t) => ({ versionId: t.versionId }), readEligibility: async () => doc });

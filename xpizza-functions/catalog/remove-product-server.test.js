@@ -32,8 +32,8 @@ const T0 = '2026-10-24T10:00:00.000000Z'; const T1 = '2026-10-24T11:00:00.000000
 const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@x.hn' });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = (rid) => { const s = clone(buildSourceFromCode(rid)); for (const it of s.items) it.display.identity_id = `id_${String(it.key).replace(/[^A-Za-z0-9]/g, '_')}`; return s; };
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
-const activeOf = (rid, src = base(rid)) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable });
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
+const activeOf = (rid, src = base(rid)) => { const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode });
   return { built: { items: b.items, structure: b.structure, extras: i.extras }, versionId: ACTIVE, generation: 0, extraRecords: b.extras }; };
 function saveDb(rid) {
   const state = { source: { data: base(rid), updateTime: T0 } };
@@ -165,7 +165,8 @@ let PORTAL = null;   // the portal's ONE claim writer (xpizza-portal/editor.js m
       const p = await publishOf(rid, saved, r.body.token);
       assert.deepStrictEqual([p.r.status, p.pubs.length], [200, 1], `${L}: removal-only publishes without the ack (${show(p.r)})`);
       const d = await publishOf(rid, saved, r.body.token, { role: 'dispatcher' });
-      assert.deepStrictEqual([d.r.status, d.r.body.error], [403, 'not_owner'], `${L}: the owner rule stands (${show(d.r)})`);
+      // G7a A1 (owner 2026-12-12, P2-13 = A): a dispatcher holds no catalog capability, so it is refused at the publish gate itself
+      assert.deepStrictEqual([d.r.status, d.r.body.error, d.pubs.length], [403, 'not_authorized', 0], `${L}: only the owner publishes (${show(d.r)})`);
       const both = removed(base(rid), 'Carnivora'); const o = both.items.find((i) => i.key !== 'Carnivora' && !i.display.variantOf); o.price += 5; o.display.price = o.price;
       const { r: r2, saved: s2 } = await save(rid, both, [stamp(rid, 'Carnivora')]);
       assert.strictEqual(r2.status, 200, show(r2));

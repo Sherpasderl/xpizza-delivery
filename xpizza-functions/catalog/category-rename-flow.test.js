@@ -10,6 +10,10 @@ process.env.EDIT_TOKEN_SECRET = process.env.EDIT_TOKEN_SECRET || 'x'.repeat(32);
 // the platform extras-authoring switch, made settable (shipped OFF; cell 4 turns it ON) — before the handlers load it
 const EXTRAS = { authoring: false };
 { const p = require.resolve('./platform-extras'); require.cache[p] = { id: p, filename: p, loaded: true, exports: { extrasCapabilities: () => ({ ...EXTRAS }) } }; }
+// B12b: the shipped sections switch is ON. The cells that pin the switch-OFF behaviour STATE it off through this record (the handlers
+// read the capability live at each call); everything else runs on the shipped switch.
+const SECTIONS = { off: false };
+{ const p = require.resolve('./platform-structure'); const real = require(p); require.cache[p].exports = { ...real, structureCapabilities: () => ({ ...real.structureCapabilities(), ...(SECTIONS.off ? { sections: false } : {}) }) }; }
 const { editCatalogCore } = require('./edit-catalog-handler');
 const { publishEditedCore } = require('./publish-edited-handler');
 const { catalogDiff, issueEditToken, sha256 } = require('./catalog-edit');
@@ -30,10 +34,10 @@ const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const asRole = (role) => async () => ({ ok: true, uid: `u_${role}`, role, actor: `${role}@x.hn` });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = (rid) => clone(buildSourceFromCode(rid));
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const liveRead = (rid) => async () => {
   const src = base(rid); const i = sourceToBuildInputs(src);
-  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras };
+  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras };
 };
 const NAMES = { x_pizza: ['Pizzas de 12', 'NY de 18'], la_musa: ['Dim Sum de la Casa'] };
 const renamed = (rid) => { const s = base(rid); NAMES[rid].forEach((nm, i) => { s.structure.categories[i].name = nm; }); return s; };
@@ -127,9 +131,15 @@ async function served(rid, captured) {
     const r0 = await publishEditedCore(p0.deps, { restaurantId: rid, token: r.body.token }, {});
     assert.strictEqual(r0.status, 403, 'a rename with no fiscalAck → 403');
     assert.strictEqual(r0.body.error, 'fiscal_ack_required', 'fiscal_ack_required — a rename gets no exemption');
-    const pd = publishDeps(rid, draft, { authorize: asRole('dispatcher') });
+    // G7a A1 (owner 2026-12-12, P2-13 = A): a dispatcher holds no catalog.publish — refused at the publish gate itself
+    const px = publishDeps(rid, draft, { authorize: asRole('dispatcher') });
+    const rx = await publishEditedCore(px.deps, { restaurantId: rid, token: r.body.token, fiscalAck: true }, {});
+    assert.deepStrictEqual([rx.status, rx.body.error, px.state.publishes.length], [403, 'not_authorized', 0], 'a dispatcher sending fiscalAck → refused before the fiscal gate');
+    // the FISCAL gate stays its own gate: a caller holding catalog.publish WITHOUT catalog.fiscal_ack (no role holds that pair
+    // today — the gate must not depend on that) is refused not_owner even with the ack
+    const pd = publishDeps(rid, draft, { authorize: async () => ({ ok: true, uid: 'u_pub', actor: 'pub@x.hn', caps: ['catalog.edit', 'catalog.publish'] }) });
     const rd = await publishEditedCore(pd.deps, { restaurantId: rid, token: r.body.token, fiscalAck: true }, {});
-    assert.strictEqual(rd.status, 403, 'a dispatcher sending fiscalAck → 403');
+    assert.strictEqual(rd.status, 403, 'a publisher without the fiscal capability sending fiscalAck → 403');
     assert.strictEqual(rd.body.error, 'not_owner', 'not_owner');
     assert.strictEqual(p0.state.publishes.length + pd.state.publishes.length + pa.state.publishes.length + pf.state.publishes.length, 0, 'none of the refusals published');
   }
@@ -155,8 +165,14 @@ async function served(rid, captured) {
     const tsw = issueEditToken({ rid, baseActiveVersionId: ACTIVE, sourceUpdateTime: T1, sourceHash: sha256(swap), diff: catalogDiff(builtOf(base(rid), rid), builtOf(swap, rid)) });
     const psw = publishDeps(rid, swap);
     const rsw = await publishEditedCore(psw.deps, { restaurantId: rid, token: tsw, fiscalAck: true }, {});
-    assert.strictEqual(rsw.status, 400, `publish: reordered categories → 400 (got ${rsw.status})`);
-    assert.strictEqual(rsw.body.error, 'structure_changed', 'structure_changed at publish');
+    // B12b: the shipped switch is ON — a reorder is a reviewable section change, so a token that was not issued over the section diff
+    // is the stale-review refusal; with the switch STATED off it is today's structure_changed. Nothing is published either way.
+    assert.deepStrictEqual([rsw.status, rsw.body.error, rsw.body.reason], [409, 'edit_superseded', 'token_mismatch'], `publish (shipped switch, sections ON): reordered categories under a token not bound to the section diff → 409 (${JSON.stringify(rsw.body).slice(0, 200)})`);
+    assert.strictEqual(psw.state.publishes.length, 0, 'nothing published (ON)');
+    SECTIONS.off = true; let roff; const poff = publishDeps(rid, swap);
+    try { roff = await publishEditedCore(poff.deps, { restaurantId: rid, token: tsw, fiscalAck: true }, {}); } finally { SECTIONS.off = false; }
+    assert.deepStrictEqual([roff.status, roff.body.error], [400, 'structure_changed'], `publish (sections STATED off): reordered categories → 400 structure_changed (${JSON.stringify(roff.body).slice(0, 200)})`);
+    assert.strictEqual(poff.state.publishes.length, 0, 'nothing published (OFF)');
     // the ordinary price edit, unchanged
     const price = base(rid); const m = price.items.find((i) => i.key === 'Margherita'); m.price += 10; m.display.price = m.price;
     const sp = await save(rid, price);

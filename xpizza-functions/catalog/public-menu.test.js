@@ -282,15 +282,16 @@ async function seeded(rid, over = {}) {
     // naming one restaurant cannot be read under another — the reader refuses it outright. (Found by
     // trying the lazy version of this fixture, which is the identity check doing its job.)
     const twinDb = makeDb();
-    const CLONE = 'x_pizza_two';
+    const ONE = 'x_pizza_one'; const CLONE = 'x_pizza_two';   // B12: BOTH twins are restaurants with no shipped form (one contract, one carry set), so the same menu serves identically and the rid alone separates them
     const { input } = buildPublishCandidate('x_pizza', { activeVersionId: null }, { source_sha: '1b' });
-    await publishVersion(twinDb, 'x_pizza', input, { expected: { activeVersionId: null } });
-    await publishVersion(twinDb, CLONE, input, { expected: { activeVersionId: null } });
+    const twinInput = { ...input, structure: require('../test/_formless-names').withCategoryNames(input.structure) };   // a form-less restaurant names its categories
+    await publishVersion(twinDb, ONE, twinInput, { expected: { activeVersionId: null } });
+    await publishVersion(twinDb, CLONE, twinInput, { expected: { activeVersionId: null } });
 
     // PLAN-public-menu-display T2: `photos` is per brand (its order site's origin), so the twin gets an order site with the
     // SAME origin — the bodies stay identical in content and the etags must still differ for the rid alone
-    const twinSites = { deployments: ['x_pizza', CLONE].map((r) => ({ app: 'orders', context: r, origins: ['https://orders.tb-twin.test'] })) };
-    const one = await buildPublicMenu(twinDb, 'x_pizza', { known, ...active, sites: twinSites });
+    const twinSites = { deployments: [ONE, CLONE].map((r) => ({ app: 'orders', context: r, origins: ['https://orders.tb-twin.test'] })) };
+    const one = await buildPublicMenu(twinDb, ONE, { known: new Set([...known, ONE]), ...active, sites: twinSites });
     const two = await buildPublicMenu(twinDb, CLONE, { known: new Set([...known, CLONE]), ...active, sites: twinSites });
     assert.ok(one.body.photos && Object.keys(one.body.photos).length > 0, 'non-vacuity: the twins carry photos, and the same ones');
     /* 🔴 THE PREMISE, MINUS IDENTITY — and the change is worth naming. Before D1 two restaurants with
@@ -315,7 +316,7 @@ async function seeded(rid, over = {}) {
        brands' bodies are equal byte for byte, and the etags must still differ. */
     const [TWIN_A, TWIN_B] = [one.rid, two.rid];   // the pair above, by its own ids — no brand named here
     for (const p of [...twinDb._raw.keys()]) if ([TWIN_A, TWIN_B].some((r) => p.startsWith(`restaurants/${r}/identity/`))) twinDb._raw.delete(p);
-    const bare1 = await buildPublicMenu(twinDb, TWIN_A, { known, ...active, sites: twinSites });
+    const bare1 = await buildPublicMenu(twinDb, TWIN_A, { known: new Set([...known, TWIN_A]), ...active, sites: twinSites });
     const bare2 = await buildPublicMenu(twinDb, TWIN_B, { known: new Set([...known, TWIN_B]), ...active, sites: twinSites });
     assert.strictEqual(JSON.stringify(bare2.body), JSON.stringify(bare1.body),
       'premise: with no identity applied, the two restaurants serve a byte-identical body');

@@ -12,21 +12,17 @@
 //   adminListBrands      POST { after? } → { brands: [{ brand_id, name, chip, activation_state, ever_activated, generation, branches: { total, staged, member }, owners, ready_summary? } | { brand_id, invalid: true }], next }
 //   adminGetBrand        POST { brand_id } → { brand: { brand_id, name, chip, activation_state, ever_activated, generation }, branches: [{ rid, name, lifecycle, … }],
 //                                         owner_invite?: { name, email_masked, status, sent_at, accepted_at, invite_rev } (S4), team: { owners, managers } }
-//   adminGetReadiness    POST { brand_id, open, expected_generation } → { generation, branches: [{ rid, items }], closes: [rid] }
-//   adminCreateBrand     POST { op_id, name, first_branch, owner } → { outcome, brand_id, rid, draft_token, invite: { invite_id, invite_rev } }
-//   adminMarkOwnerInviteSent POST { brand_id, invite_rev, ok } → { outcome }
-//   adminResendOwnerInvite   POST { brand_id, invite_rev } → { outcome, invite_id, invite_rev, email }
-//   adminActivateBrand / adminDeactivateBrand POST { brand_id, open, expected_generation } → { outcome, generation }
+//   adminGetReadiness    POST { brand_id, open, expected_generation } → S5a's answer with every item met (the checklist's own cells run on the real endpoint)
+//   (adminCreateBrand / adminMarkOwnerInviteSent / adminResendOwnerInvite: REAL since 5f S4 cc6926cbe — restaurantes-s1-world.mjs; not here)
 //   adminDeleteDraftBrand POST { brand_id, op_id, expected_generation } → { outcome }
 const KEYS = ['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'marca';
 const mask = (e) => { const [u, d] = String(e).split('@'); return `${u.slice(0, 1)}•••@${d}`; };
 const ok = (body) => ({ status: 200, body: { outcome: 'committed', ...body } });
 const no = (status, error, extra = {}) => ({ status, body: { ok: false, error, ...extra } });
 
 export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(2026, 11, 1, 22, 5) } = {}) {
-  const st = { brands: new Map(), ops: new Map(), names: new Set(), invites: 0, calls: [], uid: 'uAdmin', readiness: new Map(), mailOut: [], publishNow: true };
+  const st = { brands: new Map(), ops: new Map(), calls: [], uid: 'uAdmin', mailOut: [], publishNow: true };
   const chipOf = (b) => (b.activation === 'on' || b.activation === 'legacy' ? 'active'
     : b.activation === 'off' && b.ever_activated ? 'off'
     : b.activation === 'off' && b.branches.some((x) => x.lifecycle === 'staged') ? 'pending' : 'draft');
@@ -36,7 +32,6 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   const listed = (b, st) => b.branches.filter((x, i) => (st === 'staged' ? x.lifecycle === 'staged' || (x.lifecycle === 'draft' && i === 0) : x.lifecycle === 'active' || x.lifecycle === 'inactive')).length;
   const row = (b) => ({ ...brandOut(b), branches: { total: b.branches.filter((x) => x.lifecycle !== 'retired').length, staged: listed(b, 'staged'), member: listed(b, 'member') },
     owners: b.owners, ...(b.ready_summary !== undefined ? { ready_summary: b.ready_summary } : {}) });
-  const itemsFor = (b, rid) => { const set = st.readiness.get(`${b.id}/${rid}`) || {}; return KEYS.map((key) => (set[key] ? { key, ok: false, fix_hint: set[key] } : { key, ok: true, fix_hint: null })); };
   // PROVISIONAL (5f 12-02, S1 read firm): branches[i].config; drift is the checker's state, seeded by the cells
   // 5f S2 (13a55a2ed): + saved_at / saved_by (the stamp of the save that wrote source_rev), published_at (the projection's generated_at)
   // and published_rev (the version the app runs on: the projection's source_version, null when never projected)
@@ -80,62 +75,9 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (!Array.isArray(open) || !open.length) return no(400, 'open_required');
       if (expected_generation !== b.generation) return no(409, 'stale');
       const closes = b.branches.filter((x) => x.lifecycle === 'active' && !open.includes(x.rid)).map((x) => x.rid);
-      return { status: 200, body: { generation: b.generation, branches: open.map((rid) => ({ rid, items: itemsFor(b, rid) })), closes } };
+      return { status: 200, body: { generation: b.generation, ready: true, branches: open.map((rid) => ({ rid, items: KEYS.map((key) => ({ key, ok: true })) })), closes, closing: closes.map((rid) => ({ rid, key: 'closing', ok: true })) } };
     },
-    adminCreateBrand(body) {
-      const r = replay(body.op_id, body); if (r) return r;
-      const name = String(body.name || '').trim();
-      if (!name) return no(400, 'bad_name');
-      if ([...st.brands.values()].some((x) => x.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-      if (!/^\+504[3789]\d{7}$/.test(body.first_branch && body.first_branch.phone)) return no(400, 'bad_phone');
-      const hrs = body.first_branch && body.first_branch.hours;
-      if (!isObj(hrs) || ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].some((k) => !isObj(hrs[k]) || (hrs[k].open && !(hrs[k].start < hrs[k].end)))) return no(400, 'bad_hours');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.owner && body.owner.email)) return no(400, 'bad_email');
-      let id = slug(name), n = 2; while (st.brands.has(id)) id = `${slug(name)}_${n++}`;
-      const rid = `${id}_${slug(body.first_branch.name)}`;
-      const b = { id, name, activation: 'off', ever_activated: false, generation: 1, owners: 0, members: 0, managers: 0,
-        branches: [{ rid, name: body.first_branch.name, lifecycle: 'draft' }], founding: rid,
-        invite: { id: `inv_${++st.invites}`, rev: 1, name: body.owner.name, email: body.owner.email, status: 'sent', sent_at: null },
-        last_change: { by_name: null, at: now(), op: 'create_brand' } };
-      st.brands.set(id, b);
-      const out = ok({ brand_id: id, rid, draft_token: `dt_${rid}`, invite: { invite_id: b.invite.id, invite_rev: b.invite.rev } });
-      st.ops.set(body.op_id, { payload: body, out });
-      return out;
-    },
-    adminMarkOwnerInviteSent({ brand_id, invite_rev, ok: sent }) {
-      const b = st.brands.get(brand_id); if (!b || !b.invite) return no(404, 'not_found');
-      if (invite_rev !== b.invite.rev) return no(409, 'stale');
-      b.invite.status = sent === true ? 'sent' : 'failed'; b.invite.sent_at = sent === true ? now() : null;
-      return ok({});
-    },
-    adminResendOwnerInvite({ brand_id, invite_rev }) {
-      const b = st.brands.get(brand_id); if (!b || !b.invite) return no(404, 'not_found');
-      if (b.invite.status === 'accepted') return no(409, 'already_accepted');
-      if (invite_rev !== b.invite.rev) return no(409, 'stale');
-      b.invite = { ...b.invite, id: `inv_${++st.invites}`, rev: b.invite.rev + 1, status: 'sent', sent_at: null };
-      return ok({ invite_id: b.invite.id, invite_rev: b.invite.rev, email: b.invite.email });
-    },
-    adminActivateBrand({ brand_id, open, expected_generation }) {
-      const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      if (!Array.isArray(open) || !open.length) return no(400, 'open_required');
-      if (expected_generation !== b.generation) return no(409, 'stale');
-      if (b.activation === 'on' || b.activation === 'legacy') return no(409, 'brand_already_on');
-      if (!open.includes(b.branches[0].rid)) return no(400, 'open_required');
-      const unmet = open.map((rid) => ({ rid, items: itemsFor(b, rid) })).filter((x) => x.items.some((i) => !i.ok));
-      if (unmet.length) return no(409, 'not_ready', { generation: b.generation, branches: open.map((rid) => ({ rid, items: itemsFor(b, rid) })) });
-      b.activation = 'on'; b.ever_activated = true; b.generation++;
-      for (const x of b.branches) x.lifecycle = open.includes(x.rid) ? 'active' : (x.lifecycle === 'active' ? 'inactive' : x.lifecycle);
-      b.last_change = { by_name: null, at: now(), op: 'activate_brand' };
-      return ok({ generation: b.generation });
-    },
-    adminDeactivateBrand({ brand_id, expected_generation }) {
-      const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      if (expected_generation !== b.generation) return no(409, 'stale');
-      b.activation = 'off'; b.generation++;
-      for (const x of b.branches) if (x.lifecycle === 'active') x.lifecycle = 'inactive';
-      b.last_change = { by_name: null, at: now(), op: 'deactivate_brand' };
-      return ok({ generation: b.generation });
-    },
+    // (adminActivateBrand / adminDeactivateBrand: REAL since 5f S5a 00072dea1 — restaurantes-s1-world.mjs activationWorld; not here)
     // PROVISIONAL (5f S2 not built; body keys + refusals firm, success body NOT — the page re-reads)
     adminInitConfig(body) {
       if (!keysAre(body, ['rid', 'expected_rev', 'value']) || body.expected_rev !== null) return no(400, 'bad_request');
@@ -206,7 +148,6 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
         invite: invite ? { id: invite.id || 'inv_s', rev: invite.rev || 1, name: invite.name, email: invite.email, status: invite.status || 'sent', sent_at: invite.sent_at || null, accepted_at: invite.accepted_at || null } : null,
         ...(ready_summary !== undefined ? { ready_summary } : {}), last_change: null });
     },
-    unmet(brandId, rid, map) { st.readiness.set(`${brandId}/${rid}`, map); },
     brandOf: (id) => st.brands.get(id),
     as(uid) { st.uid = uid; },
     publishNow(v) { st.publishNow = v; },

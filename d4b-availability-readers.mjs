@@ -53,15 +53,15 @@ async function serverDecisions() {
     for (const [c, v] of Object.entries(ENTRY_CASES)) {
       // RTDB never stores a null/undefined leaf; the fake normalises exactly as RTDB does
       const db = createFakeRtdb({ restaurants: { [rid]: { item_availability: mapWith([[raw, v]]) } } });
-      out[`${rid}.${c}`] = (await checkItemAvailability(db, [line], rid)).blocked;
+      out[`${rid}.${c}`] = (await checkItemAvailability(db, [line], rid, require('./menu-pricing').keyModeOfTables(require('./test/_code-tables').codeTables(rid)))).blocked;
     }
     // malformed WHOLE node shapes (not via the fake: RTDB can hand back a primitive at the node)
     for (const [c, node] of Object.entries({ node_null: null, node_string: 'x', node_array: [{ available: false }] })) {
       const db = { ref: () => ({ once: async () => ({ val: () => node }) }) };
-      out[`${rid}.${c}`] = (await checkItemAvailability(db, [line], rid)).blocked;
+      out[`${rid}.${c}`] = (await checkItemAvailability(db, [line], rid, require('./menu-pricing').keyModeOfTables(require('./test/_code-tables').codeTables(rid)))).blocked;
     }
     const failing = { ref: () => ({ once: async () => { throw new Error('UNAVAILABLE'); } }) };
-    out[`${rid}.read_failure`] = (await checkItemAvailability(failing, [line], rid)).blocked;
+    out[`${rid}.read_failure`] = (await checkItemAvailability(failing, [line], rid, require('./menu-pricing').keyModeOfTables(require('./test/_code-tables').codeTables(rid)))).blocked;
   }
   return out;
 }

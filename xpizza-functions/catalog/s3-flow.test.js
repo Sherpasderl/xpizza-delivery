@@ -26,10 +26,10 @@ const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const clone = (x) => JSON.parse(JSON.stringify(x));
 // certified rows (identity stamps) in the live AND the stored draft, so a removal can be declared
 const base = (rid) => { const s = clone(buildSourceFromCode(rid)); for (const it of s.items) it.display.identity_id = `id_${String(it.key).replace(/[^A-Za-z0-9]/g, '_')}`; return s; };
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const liveRead = (rid, liveSrc = null) => async () => {
   const src = liveSrc ? clone(liveSrc) : base(rid); const i = sourceToBuildInputs(src);
-  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras };
+  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras };
 };
 function saveDb(rid, liveSrc = null) {
   const state = { source: { data: liveSrc ? clone(liveSrc) : base(rid), updateTime: T0 } };

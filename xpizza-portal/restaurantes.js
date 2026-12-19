@@ -4,11 +4,12 @@
 // admin — a DISPLAY hint: the server decides every request (5f's admin cores behind the shared platform_admins admit()).
 //
 // ⚠ DARK: RESTAURANTES_LIVE is false. 5f's admin cores (S1 reads, S4 create + invite, S5 activation + delete) are not deployed yet, so
-// the nav entry never shows. It is flipped in its own commit after every cell is re-pinned to 5f's REAL writers (advisor 12-02).
+// the nav entry never shows. ⛔ It stays false until 5f's S5b (adminDeleteDraftBrand) is FINAL (advisor 12-16): a create interrupted for good
+// leaves a brand with no owner invite and no resend, and «Eliminar borrador» + create again is its only recovery. It is flipped in its own commit after every cell is re-pinned to 5f's REAL writers (advisor 12-02).
 //
 //   • Every decision is restaurantes-logic.js's (chips, hints, steps, bodies, outcomes, checklist, who · when). This file is the DOM.
 //   • One write per user action. Create and delete carry ONE op_id each (minted when the builder / the confirm opens) and every
-//     retry reuses it; a lost create answer re-sends the SAME request («No sabemos si se creó»), so a second brand can never appear.
+//     retry reuses it (create: a definitive refusal spends it and the next send gets a new one, restaurantes-logic.js createRefusal); a lost create answer re-sends the SAME request («No sabemos si se creó»), so a second brand can never appear.
 //     Activation / deactivation bind to the generation the admin reviewed and are never re-sent blind: an unknown answer re-reads.
 //   • The owner invite: the server sends no mail (r3 §2). The portal sends the sign-in link through invite-mail.js (the team-invite
 //     path) and reports it with adminMarkOwnerInviteSent. A resend's `email` is used ONCE for that link and dropped (advisor 12-02):
@@ -16,7 +17,7 @@
 //   • The portal never computes readiness: it renders the server's checklist and the server re-checks at «Activar».
 //   • «Nombre», «Configuración de plataforma», «Ubicación», «Agregar sucursal» and «Equipos» open G6-b / G6-c / G6-f screens that land
 //     in the next commits (each its own Codex round); until then those entries are drawn and inert (the whole area is dark).
-import { registerView } from './shell.js';
+import { registerView, goto, requestNavRefresh } from './shell.js';
 import { token } from './auth.js';
 import { adminRaw } from './api.js';
 import { sendInviteLink } from './invite-mail.js';
@@ -67,12 +68,14 @@ const COPY = Object.freeze({
 
 const S = {
   gen: 0, uid: null, host: null, root: null,
-  page: 'list',                 // list | create | detail | rename | config
+  page: 'list',                 // list | create | detail | correct | rename | config
   config: null,                 // { brandId, brandName, branches, at, mode: overview|wa|rt|init, draft, step, confirm, phase, refusal, fieldErr, toast }
   list: { status: 'idle', rows: null, foot: null },   // foot: { toast, who } after a delete (frame 13 phone)
   rename: null,                 // { brandId, targets, at, value, opId, phase, confirm, refusal, taken, status, staleNote }
-  create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|resolved, refusal, result }
-  detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, deleteOp, prevRows, inviteToast, inviteErr }
+  correct: null,                // «Corregir correo»: { brandId, brandName, ownerName, masked, rev, value, phase: null|sending, fieldErr, refusal, unsure }   (unsure: one had no answer ⇒ read before the next)
+  create: null,                 // { draft, shownErr: Set(step), fieldErr: { field: code }, phase: null|sending|unknown|offline|held|conflict, refusal }
+  detail: null,                 // { brandId, status, data, ready, ticked: Set, confirm, phase, refusal, banner, delRefusal, prevRows, inviteToast, inviteErr }
+  dels: {},                     // brand_id → { body, name, inflight, held }: the delete request still waiting for its final answer — a cache of this tab's sessionStorage (restoreDels)
 };
 // a new generation makes every request in flight obsolete: a list page that was out dies with it, so its cursor is released here —
 // the ONE place, for every path (remount, a restaurant, «Crear restaurante», leaving the list; codex #641/#646)
@@ -95,13 +98,13 @@ async function call(fn, g, { params, body } = {}) {
 function revoke() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} }); forgetDels(null);
   if (S.host) S.host.replaceChildren();
 }
 function forbid() {
   bump();
   if (S.uid) store.del(CACHE(S.uid));
-  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
+  Object.assign(S, { page: 'list', list: { status: 'forbidden', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} }); forgetDels(null);
   render();
 }
 
@@ -125,7 +128,7 @@ function refuseBox(title, detail, actions, beside = false) {
   if (actions && actions.length) { const a = el('div', 'rs-acts'); a.append(...actions); (beside ? b : s).append(a); }
   return b;
 }
-function backLink(onClick) { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode('Restaurantes')); return b; }
+function backLink(onClick, label = 'Restaurantes') { const b = button('rs-back', null, onClick); b.append(ic('back'), document.createTextNode(label)); return b; }
 function card(title, hint, ...kids) {
   const c = el('div', 'rs-card'); const h = el('h3', null, title); if (hint !== null && hint !== undefined) h.append(el('span', 'rs-h3hint', hint));
   c.append(h, ...kids.filter(Boolean)); return c;
@@ -138,6 +141,7 @@ function render() {
   if (S.list.status === 'forbidden') rs.append(el('p', 'rs-lede', COPY.forbidden));
   else if (S.page === 'create') renderCreate(rs);
   else if (S.page === 'detail') renderDetail(rs);
+  else if (S.page === 'correct') renderCorrect(rs);
   else if (S.page === 'config') renderConfig(rs);
   else if (S.page === 'rename') { const rn = el('div', 'rn'); renderRename(rn); S.root.replaceChildren(rn); return; }
   else renderList(rs);
@@ -232,7 +236,7 @@ async function loadList() {
 // frames 3–7: the stepped create
 function openCreate() {
   bump();
-  S.create = { draft: L.newCreateDraft(opId()), shownErr: new Set(), fieldErr: {}, phase: null, refusal: null, result: null };
+  S.create = { draft: L.newCreateDraft(opId()), shownErr: new Set(), fieldErr: {}, phase: null, refusal: null };
   S.page = 'create'; S.list.foot = null; render();
 }
 function headCreate() {
@@ -240,8 +244,12 @@ function headCreate() {
   left.append(h1, el('p', 'rs-lede', COPY.cLede)); top.append(left);
   return [backLink(leaveCreate), top];
 }
+// codex #917: the ONE rule for a create with no definitive answer yet. Its request and op_id are the only way to finish it (the brand may
+// exist without its owner invite), so every way out asks this: «Restaurantes», canLeave / pending (brand switch, self-update), the tab's close
+const UNRESOLVED = new Set(['sending', 'unknown', 'held', 'offline']);
+const unresolvedCreate = () => !!S.create && UNRESOLVED.has(S.create.phase);
 function leaveCreate() {
-  if (S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) return;   // never abandon an unresolved create
+  if (unresolvedCreate()) { S.root.querySelector('.rs-cards').lastElementChild.scrollIntoView({ block: 'center' }); return; }   // to the unfinished create: nothing is sent
   bump(); S.create = null; S.page = 'list'; render(); loadList();
 }
 function steps(cur) {
@@ -341,68 +349,92 @@ function hoursEditor(d) {
   else if (S.create.fieldErr.hours) { const e = el('span', 'rs-ferr'); e.append(ic('alert'), el('span', null, L.FIELD_COPY.hours_missing)); h.append(e); }
   return h;
 }
+// the schedule: each run («vie–sáb 11:00 a. m. – 11:00 p. m.») moves to the next line whole (16b); the text reads exactly as hoursSummary
+function runsOf(text) { const f = document.createDocumentFragment(); const runs = text.split(' · '); runs.forEach((r, i) => { if (i) f.append(document.createTextNode(' ')); f.append(el('span', 'rs-run', i < runs.length - 1 ? `${r} ·` : r)); }); return f; }
 function drow(k, v, mono) { const r = el('div', 'rs-drow'); r.append(el('span', 'rs-k', k), el('span', `rs-v ${mono ? 'rs-mono' : ''}`, v)); return r; }
+function hoursRow(text) { const r = drow('Horario', ''); r.lastChild.append(runsOf(text)); return r; }
 function reviewCards(d) {
   const editBtn = (step) => act('Editar', () => goStep(step), 'act q2');
-  const mk = (title, step, rows) => { const c = el('div', 'rs-card'); const h = el('h3', null, title); const hint = el('span', 'rs-h3hint'); hint.append(editBtn(step)); h.append(hint); const dr = el('div', 'rs-drows'); dr.append(...rows); c.append(h, dr); return c; };
+  const mk = (title, step, rows) => { const c = el('div', 'rs-card'); const h = el('h3', null, title); const hint = el('span', 'rs-h3hint'); if (!S.create.phase) hint.append(editBtn(step)); h.append(hint);   // a send with no result yet freezes its request: an edited one must never go out under its op_id
+    const dr = el('div', 'rs-drows'); dr.append(...rows); c.append(h, dr); return c; };
   const two = el('div', 'rs-two');
   two.append(mk('Marca', 1, [drow('Nombre', d.name.trim()), drow('Identificador', 'Lo asigna Sherpa al crear', true)]),
     mk('Dueño', 3, [drow('Nombre', d.owner.name.trim()), drow('Correo', d.owner.email.trim()), drow('Invitación', 'Se envía al crear')]));
   const body = L.createBody(d);
-  return [two, mk('Primera sucursal', 2, [drow('Nombre', body.first_branch.name), drow('Teléfono', body.first_branch.phone.replace(/^\+504(\d{4})(\d{4})$/, `+504${NB}$1-$2`)),
-    drow('Preparación', `${body.first_branch.prep}${NB}min`), drow('Horario', L.hoursSummary(body.first_branch.hours)), drow('Ubicación y zona', 'Las definís después, desde «Ubicación»')])];
+  return [two, mk('Primera sucursal', 2, [drow('Nombre', body.first_branch.location_name), drow('Teléfono', body.first_branch.phone.replace(/^\+504(\d{4})(\d{4})$/, `+504${NB}$1-$2`)),
+    drow('Preparación', `${body.first_branch.prep_default_min}${NB}min`), hoursRow(L.hoursSummary(body.first_branch.hours)), drow('Ubicación y zona', 'Las definís después, desde «Ubicación»')])];
 }
 function confirmCreate(d) {
   const c = S.create; const k = el('div', 'rs-card');
   if (c.phase === 'unknown') { k.append(box('result sky', 'spin', 'No sabemos si se creó. Revisando…', `Se perdió la conexión justo al crear. Estamos comprobando con Sherpa si ${d.name.trim()} quedó creado. No vamos a crear otro.`)); return k; }
   if (c.phase === 'offline') { k.append(box('result neu', 'info', 'Seguimos sin conexión', 'Tus datos siguen acá. Volvé a intentar cuando tengás internet: usamos la misma solicitud, así que no se crea dos veces.', [btn('', 'Reintentar', () => submitCreate(true), 'refresh')])); return k; }
+  // the server answered but the create has no result yet (a 503, audit_voided, brand_busy…): the same request again (advisor 12-15)
+  if (c.phase === 'held') { k.append(box('result neu', 'info', 'No se pudo completar.', 'Tus datos siguen acá. Volvé a intentar en un momento; no se va a crear dos veces.', [btn('', 'Reintentar', () => submitCreate(true), 'refresh')])); return k; }
+  if (c.phase === 'conflict') { k.append(box('result neu', 'info', 'Esta solicitud ya se había enviado con otros datos.', 'Puede que el restaurante ya se haya creado. Buscalo en la lista antes de crear otro.', [btn('', 'Volver a la lista', leaveCreate)])); return k; }
   if (c.refusal) { const [t, s] = L.refusalCopy(c.refusal); k.append(refuseBox(t, s)); }
   const conf = el('div', 'rs-confirm'); const p = el('p'); p.append(el('b', null, `Vas a crear ${d.name.trim()}`), document.createTextNode(` con la sucursal ${d.branch.name.trim()} en borrador y a invitar a ${d.owner.name.trim()} como dueño por correo. No recibe pedidos hasta que lo activés.`));
   const a = el('div', 'rs-acts'); const go = btn('accent', COPY.create, () => submitCreate(false), 'check'); go.disabled = c.phase === 'sending';
-  a.append(btn('ghost', 'Volver', () => goStep(3)), go); conf.append(p, a); k.append(conf);
+  const back = btn('ghost', 'Volver', () => goStep(3)); back.disabled = c.phase === 'sending';
+  a.append(back, go); conf.append(p, a); k.append(conf);
   return k;
 }
+// One create = one request under one op_id. `isRetry` re-sends it: «Reintentar», or the page coming back to a create it left mid-send.
 async function submitCreate(isRetry) {
-  const c = S.create; if (!c || c.phase === 'sending') return;
-  const body = L.createBody(c.draft);   // the SAME op_id on every send (frozen in the draft when the builder opened)
-  c.phase = isRetry ? 'unknown' : 'sending'; c.refusal = null; render();
-  const g = snap();
+  const c = S.create; if (!c || (c.phase === 'sending' && !isRetry)) return;
+  const lost = c.phase === 'unknown' || c.phase === 'offline';   // an answer was lost on the way: «ya estaba creado» is the honest success
+  c.phase = lost ? 'unknown' : 'sending'; c.refusal = null; render();
+  const g = snap(); let answered = false;
   for (let attempt = 0; attempt < 3; attempt++) {
-    let res; try { res = await call('adminCreateBrand', g, { body }); } catch (_) { return; }
+    let res; try { res = await call('adminCreateBrand', g, { body: L.createBody(c.draft) }); } catch (_) { return; }
     if (!g.alive()) return;
-    const k = L.classify(res);
-    if (k.kind === 'retry') continue;                               // audit_voided: nothing committed; the same request again
+    const k = L.classify(res); answered = Number.isInteger(res && res.status);
+    if (k.kind === 'retry') continue;                               // audit_voided: this attempt wrote nothing; the same request again
     if (k.kind === 'forbidden') { forbid(); return; }
     if (k.kind === 'committed' || k.kind === 'deferred') {
       const r = L.createResult(k.body);
-      if (!r) { c.phase = attempt < 2 ? 'unknown' : 'offline'; render(); continue; }
+      if (!r) continue;                                             // a 200 without the ids proves nothing: the same request again
       await afterCreate(r, c.draft, g, c.phase === 'unknown');
       return;
     }
     if (k.kind === 'refused') {
-      const f = L.refusalField(k.code);
+      const what = L.createRefusal(k.code, res.status);
+      if (L.SPENT.includes(k.code)) c.draft = L.renewOp(c.draft, opId());   // nothing was created and that op_id is used up
+      if (what === 'renew' && attempt < 2) { c.phase = 'sending'; continue; }
+      if (what === 'held' || what === 'conflict') { c.phase = what; render(); return; }
       c.phase = null;
+      const f = L.refusalField(k.code);
       if (f) { c.fieldErr = { [f.field]: k.code === 'bad_hours' ? 'hours_missing' : k.code }; c.draft = L.editCreate(c.draft, { step: f.step }); }
       else c.refusal = k.code;
       render(); return;
     }
-    // unknown: the server may have created it — re-send the SAME request (op_id replay answers the same brand); never a new one
-    c.phase = 'unknown'; render();
+    // no result: the server may have created it — the SAME request again (its op_id answers the same brand), never a new one
+    if (!answered) { c.phase = 'unknown'; render(); }
   }
-  if (g.alive()) { c.phase = 'offline'; render(); }
+  c.phase = answered ? 'held' : 'offline'; render();
 }
 // the invite link (r3 §2): sent from the admin's session with the create's invite id, then reported. A failed send is a created brand
 // whose invite status is «failed» (frame 6 crop C), never a failed create.
+// The one place a link is mailed (create, resend, correction), so the one place it is checked (Codex #923 P2-2): the invite is read again
+// first — a superseded link is never mailed, an unreadable one neither — and a stale mark means it moved while the mail was leaving.
+// → 'sent' | 'failed' | 'changed' | null (the page is gone)
 async function sendAndMark(brandId, invite, email, g) {
+  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: brandId } }); } catch (_) { return null; }
+  if (!g.alive()) return null;   // left or signed out during the read: an obsolete page never mails (Codex #924); every later call asserts it itself
+  const k = L.classify(res); const now = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+  if (now && (!L.canResend(now.ownerInvite) || now.ownerInvite.invite_rev !== invite.inviteRev)) return 'changed';
   let sent = false;
-  try { await sendInviteLink(email, invite.inviteId); sent = true; } catch (_) { sent = false; }
-  try { await call('adminMarkOwnerInviteSent', g, { body: { brand_id: brandId, invite_rev: invite.inviteRev, ok: sent } }); } catch (_) { /* the detail read shows the server's status */ }
-  return sent;
+  if (now) try { await sendInviteLink(email, invite.inviteId); sent = true; } catch (_) { sent = false; }
+  let mark = null; try { mark = L.classify(await call('adminMarkOwnerInviteSent', g, { body: { brand_id: brandId, invite_rev: invite.inviteRev, ok: sent } })); } catch (_) { /* the detail read shows the server's status */ }
+  if (mark && mark.kind === 'refused' && (mark.code === 'stale' || mark.code === 'already_accepted')) return 'changed';
+  return sent ? 'sent' : 'failed';
 }
+const CHANGED = { kind: 'inviteRefused', code: 'stale' };   // «Algo cambió mientras revisabas.» on the detail, which shows the invite as it is
 async function afterCreate(r, draft, g, wasUnknown) {
-  const sent = r.invite ? await sendAndMark(r.brandId, r.invite, draft.owner.email.trim(), g) : false;
+  // the create's own invite is revision 1: a replay answering a later one is an invite already reported, resent or re-addressed — not ours to mail
+  const out = !r.invite ? null : r.invite.inviteRev !== 1 ? 'changed' : await sendAndMark(r.brandId, r.invite, draft.owner.email.trim(), g);
   if (!g.alive()) return;
-  const banner = { kind: sent ? (wasUnknown ? 'resolved' : 'created') : 'inviteFailed', name: draft.name.trim(), branch: draft.branch.name.trim(), owner: draft.owner.name.trim() };
+  // no invite in the answer ⇒ the owner already accepted it (a late replay): there was nothing to send, and nothing failed
+  const banner = out === 'changed' ? CHANGED : { kind: out === 'failed' ? 'inviteFailed' : wasUnknown ? 'resolved' : 'created', name: draft.name.trim(), branch: draft.branch.name.trim(), owner: draft.owner.name.trim() };
   S.create = null;
   openDetail(r.brandId, banner);
 }
@@ -410,18 +442,18 @@ async function afterCreate(r, draft, g, wasUnknown) {
 // frames 7–13: the brand detail
 function openDetail(brandId, banner = null) {
   bump();
-  S.detail = { brandId, status: 'loading', data: null, ready: null, ticked: new Set(), confirm: null, phase: null, refusal: null, banner, deleteOp: null, changed: new Set(), inviteToast: null, inviteErr: false };
+  S.detail = { brandId, status: 'loading', data: null, ready: null, ticked: new Set(), confirm: null, phase: null, refusal: null, banner, delRefusal: null, changed: new Set(), inviteToast: null, inviteErr: false };
   S.page = 'detail'; S.list.foot = null; render(); loadDetail();
 }
 function leaveDetail() { bump(); S.detail = null; S.page = 'list'; render(); loadList(); }
-async function loadDetail({ keepRefusal = false } = {}) {
+async function loadDetail({ keepRefusal = false, prevRows = null } = {}) {   // prevRows: the list as reviewed, to mark what turned
   const d = S.detail; if (!d) return;
   const g = snap();
   let res; try { res = await call('adminGetBrand', g, { body: { brand_id: d.brandId } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
-  if (k.kind === 'refused' && k.code === 'not_found') { leaveDetail(); return; }
+  if (k.kind === 'refused' && k.code === 'not_found') { dropDel(S.uid, d.brandId); leaveDetail(); return; }   // gone: a kept delete of it is over (Codex #939-1)
   // any other definitive refusal of the read (5f #610 fold: 409 brand_too_large, a >100-branch brand) ⇒ the family copy, no retry
   // (advisor 12-03: no new copy, 6c — practically unreachable)
   if (k.kind === 'refused' && !d.data) { d.status = 'refused'; d.readRefusal = k.code; render(); return; }
@@ -431,7 +463,7 @@ async function loadDetail({ keepRefusal = false } = {}) {
   for (const b of data.branches) if (founding(b)) d.ticked.add(b.rid);   // «Primera sucursal · siempre incluida»: always in the open set
   if (!d.ticked.size) { const o = data.branches.filter(openable); if (o.length === 1) d.ticked.add(o[0].rid); }
   render();
-  if (data.brand.chip !== 'active') loadReadiness();
+  if (data.brand.chip !== 'active') loadReadiness(prevRows);
 }
 // codex #635-5: S1 sorts branches by rid, so array order says nothing about which branch came first. The founding branch is the
 // server's is_founding (5f S2: the brand record's founding_rid, until the first activation) — locked and ticked (frames 9/10/12) once
@@ -447,7 +479,7 @@ async function loadReadiness(prevRows = null) {
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
-  if (k.kind === 'refused' && k.code === 'stale') { loadDetail(); return; }
+  if (k.kind === 'refused' && (k.code === 'stale' || k.code === 'brand_already_on')) { loadDetail(); return; }
   const parsed = k.kind === 'committed' ? L.parseReadiness(k.body) : null;
   d.ready = parsed ? { ...parsed, open } : null; d.readyFailed = !parsed;
   d.changed = prevRows ? changedKeys(prevRows, parsed) : new Set();
@@ -455,10 +487,15 @@ async function loadReadiness(prevRows = null) {
 }
 function changedKeys(prev, parsed) {   // frame 12: the item that turned since the admin reviewed is marked
   const out = new Set(); if (!parsed) return out;
-  for (const b of parsed.branches) for (const it of b.items) { const was = prev.get(`${b.rid}/${it.key}`); if (was === true && it.ok !== true) out.add(`${b.rid}/${it.key}`); }
+  for (const [k, ok] of rowsMap(parsed)) if (prev.get(k) === true && !ok) out.add(k);
   return out;
 }
-function rowsMap(ready) { const m = new Map(); if (ready) for (const b of ready.branches) for (const it of b.items) m.set(`${b.rid}/${it.key}`, it.ok === true); return m; }
+function rowsMap(ready) {
+  const m = new Map(); if (!ready) return m;
+  for (const b of ready.branches) for (const it of b.items) m.set(`${b.rid}/${it.key}`, it.ok === true);
+  for (const c of ready.closing) m.set(`${c.rid}/closing`, c.ok === true);
+  return m;
+}
 function headDetail(data) {
   const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, data.brand.name); const c = chip(L.chipOf(data.brand.chip), true); if (c) h1.append(c);
   const lede = el('p', 'rs-lede'); lede.append(document.createTextNode('Identificador '), el('span', 'rs-mono', data.brand.brand_id || S.detail.brandId), document.createTextNode(' · asignado por Sherpa al crear.'));
@@ -477,7 +514,8 @@ function renderDetail(rs) {
   const data = d.data;
   rs.append(...headDetail(data));
   const cards = el('div', 'rs-cards');
-  if (d.banner) cards.append(bannerOf(d.banner));
+  if (d.banner && d.banner.kind === 'corrected') { const t = el('div', 'toast rs-toast'); t.append(ic('check'), document.createTextNode(`Invitación enviada a ${d.banner.to}`)); rs.append(t); }
+  else if (d.banner) cards.append(bannerOf(d.banner));
   const active = data.brand.chip === 'active';
   const two = el('div', 'rs-two'); two.append(cardBranches(data), cardOwner(data));
   const entries = el('div', 'rs-two');
@@ -487,12 +525,15 @@ function renderDetail(rs) {
   rs.append(cards);
   if (L.canDeleteDraft(data.brand)) rs.append(pfootDelete(data));
 }
+const inviteActs = () => [btn('accent', 'Reenviar invitación', resend, 'mail'), btn('ghost', 'Corregir correo', openCorrect)];   // crop C
 function bannerOf(b) {
-  const whoTxt = S.detail && S.detail.data && S.detail.data.lastChange ? L.whoLine(S.detail.data.lastChange.op, S.detail.data.lastChange.at) : null;
+  const whoTxt = S.detail && S.detail.data ? L.whoLine(S.detail.data.lastChange) : null;
   if (b.kind === 'inviteFailed') {
-    const n = box('result neu', 'info', 'Restaurante creado, pero la invitación no salió', `${b.name} ya existe en borrador. No pudimos enviar el correo de invitación. Revisá la dirección y reenviá; no se creó nada dos veces.`, [btn('accent', 'Reenviar invitación', resend, 'mail')]);
+    const n = box('result neu', 'info', 'Restaurante creado, pero la invitación no salió', `${b.name} ya existe en borrador. No pudimos enviar el correo de invitación. Revisá la dirección y reenviá; no se creó nada dos veces.`, inviteActs());
     const w = who(whoTxt); if (w) n.querySelector('.rs-rb').append(w); return n;
   }
+  if (b.kind === 'correctedFailed') return box('result neu', 'info', 'Correo corregido, pero la invitación no salió', 'Ya guardamos el correo nuevo. Volvé a enviar la invitación.', inviteActs());
+  if (b.kind === 'inviteRefused') { const [t, x] = L.refusalCopy(b.code); return refuseBox(t, x); }
   if (b.kind === 'resolved') return box('result', 'check', `Listo: ${b.name} ya estaba creado`, `La invitación a ${b.owner} salió con la creación.`);
   const n = box('result', 'check', 'Restaurante creado', `${b.name} está en borrador con la sucursal ${b.branch}. Le enviamos la invitación a ${b.owner}. Siguiente: definí la ubicación de ${b.branch} y esperá que el dueño acepte.`);
   const w = who(whoTxt); if (w) n.querySelector('.rs-rb').append(w); return n;
@@ -505,8 +546,9 @@ function entry(iconKey, title, sub, onClick = null) {
 function cardBranches(data) {
   const rows = el('div', 'rs-rows');
   for (const b of data.branches) {
-    const r = el('div', 'rs-row'); const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, L.branchSub(b)));
-    r.append(t); const c = chip(L.branchChipOf(b.lifecycle)); if (c) r.append(c); r.append(act('Ubicación', null, 'act', 'chev'));
+    const shown = L.shownLifecycle(b, data.brand);
+    const r = el('div', 'rs-row'); const t = el('span', 'rs-t'); t.append(el('b', null, b.name), el('s', null, L.branchSub({ lifecycle: shown })));
+    r.append(t); const c = chip(L.branchChipOf(shown)); if (c) r.append(c); r.append(act('Ubicación', null, 'act', 'chev'));
     rows.append(r);
   }
   const add = button('rs-dash', null, null); add.append(ic('plus'), document.createTextNode('Agregar sucursal'));
@@ -517,8 +559,12 @@ function cardOwner(data) {
   if (inv) {
     const r = el('div', 'rs-row rs-own'); const t = el('span', 'rs-t'); t.append(el('b', null, inv.name || ''), el('s', null, inv.email_masked || ''));
     r.append(t); const ch = L.INVITE_CHIP[inv.status]; if (ch) r.append(el('span', `rs-chip ${pfx(['rs'], ch[0])}`, ch[1]));
-    if (L.canResend(inv)) { const b = act('Reenviar invitación', resend); b.disabled = d.phase === 'resending'; r.append(b); }
     rows.append(r);
+    if (L.canResend(inv)) {   // both actions on their own line, until the owner accepts
+      const a = el('div', 'rs-ownacts'); a.append(act('Reenviar invitación', resend), act('Corregir correo', openCorrect));
+      for (const b of a.children) b.disabled = d.phase === 'resending';
+      rows.append(a);
+    }
     const note = L.inviteNote(inv); if (note) rows.append(el('span', 'rs-fnote', note));
   }
   const tr = el('div', 'rs-row'); const tt = el('span', 'rs-t'); tt.append(el('b', null, 'Equipo'), el('s', null, L.teamLine(data.team))); tr.append(tt, act('Equipos', null, 'act', 'chev')); rows.append(tr);
@@ -529,22 +575,94 @@ function cardOwner(data) {
 }
 async function resend() {
   const d = S.detail; if (!d || !d.data || !L.canResend(d.data.ownerInvite) || d.phase === 'resending') return;
-  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; render();
+  d.phase = 'resending'; d.inviteToast = null; d.inviteErr = false; if (d.banner && (d.banner.kind === 'corrected' || d.banner.kind === 'inviteRefused')) d.banner = null; render();
   const g = snap();
   let res; try { res = await call('adminResendOwnerInvite', g, { body: { brand_id: d.brandId, invite_rev: d.data.ownerInvite.invite_rev } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   if (k.kind === 'forbidden') { forbid(); return; }
   d.phase = null;
+  if (k.kind === 'refused' && k.code === 'brand_closing') { d.banner = { kind: 'inviteRefused', code: 'brand_closing' }; render(); return; }   // 5f S5b: it is being deleted — said, never a silent re-read
   if (k.kind === 'refused') { d.refusal = null; loadDetail(); return; }   // stale / already_accepted: the page re-reads
   const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
   if (!r) { d.inviteErr = true; render(); return; }
-  const sent = await sendAndMark(d.brandId, { inviteId: r.inviteId, inviteRev: r.inviteRev }, r.email, g);   // the email lives only in this call
+  const out = await sendAndMark(d.brandId, r, r.email, g);   // the email lives only in this call
   if (!g.alive() || S.detail !== d) return;
-  if (sent) { d.inviteToast = `Invitación reenviada a ${d.data.ownerInvite.email_masked || ''}`.trim(); d.banner = d.banner && d.banner.kind === 'inviteFailed' ? null : d.banner; }
+  if (out === 'changed') d.banner = CHANGED;
+  else if (out === 'sent') { d.inviteToast = `Invitación reenviada a ${L.maskEmail(r.email)}`; d.banner = d.banner && (d.banner.kind === 'inviteFailed' || d.banner.kind === 'correctedFailed') ? null : d.banner; }
   else d.inviteErr = true;
   loadDetail();
 }
+
+// ── «Corregir correo» (mockup owner-approved 12-17): one field, sent at once. Server = S5a's resend with `email`: the old link and the old
+// address die in the same write. The typed address lives in S.correct only, until the correction settles.
+function openCorrect() {
+  const d = S.detail; if (!d || !d.data || !L.canResend(d.data.ownerInvite) || d.phase) return;
+  bump();
+  S.correct = { brandId: d.brandId, brandName: d.data.brand.name, ...L.inviteBasis(d.data), value: '', phase: null, fieldErr: false, refusal: null, unsure: false };
+  S.page = 'correct'; render();
+}
+function leaveCorrect() { if (!S.correct || S.correct.phase !== 'sending') endCorrect(null); }
+function endCorrect(banner) { const id = S.correct.brandId; S.correct = null; openDetail(id, banner); }
+function renderCorrect(rs) {
+  const c = S.correct; const sending = c.phase === 'sending';
+  const top = el('div', 'rs-top'); const left = el('div'); const h1 = el('h1', null, 'Corregir correo'); h1.append(pillAdm());
+  left.append(h1, el('p', 'rs-lede', 'Cambiá el correo del dueño y le enviamos la invitación de nuevo.')); top.append(left);
+  const cards = el('div', 'rs-cards');
+  if (c.refusal === 'lost') cards.append(refuseBox('No pudimos confirmar el cambio', 'Revisá tu internet y volvé a intentar. El correo que escribiste sigue acá.'));
+  else if (c.refusal) { const [t, x] = L.refusalCopy(c.refusal); cards.append(refuseBox(t, x)); }
+  const cur = el('div', 'rs-cur'); cur.append(el('b', null, c.ownerName), el('s', null, `Invitación actual: ${c.masked}`));
+  const go = btn('accent', 'Enviar invitación', sendCorrect, 'mail'); const back = btn('ghost', 'Volver', leaveCorrect); back.disabled = sending;
+  // the field's error and the button follow the typing in place: the input is never rebuilt under the cursor
+  const sync = () => { go.disabled = sending || !L.validEmail(c.value); const f = mk(); fld.replaceChildren(f.firstChild, wrap, f.lastChild); wrap.classList.toggle('rs-bad', c.fieldErr); };
+  const wrap = textInput('rs-cemail', c.value, (v) => { c.value = v; c.fieldErr = false; sync(); }, { type: 'email' });
+  const input = wrap.querySelector('input'); input.disabled = sending;
+  input.addEventListener('change', () => { c.fieldErr = !!c.value.trim() && !L.validEmail(c.value); sync(); });
+  const mk = () => field('Correo nuevo', el('span'), 'Le enviamos una invitación nueva a este correo. La anterior deja de funcionar.', c.fieldErr ? L.FIELD_COPY.bad_email : null);
+  const fld = el('div', 'rs-fld'); sync(); fld.firstChild.htmlFor = input.id;
+  const acts = el('div', 'rs-acts'); acts.append(back, go); const foot = el('div', 'rs-ffoot'); foot.append(el('span', 'rs-help'), acts);
+  const form = el('div', 'rs-form'); form.append(cur, fld, foot); const k = card('Dueño', null, form); k.classList.add('rs-narrow'); cards.append(k);
+  rs.append(backLink(leaveCorrect, c.brandName), top, cards);
+}
+async function sendCorrect() {
+  const c = S.correct; if (!c || c.phase === 'sending' || !L.validEmail(c.value)) return;
+  c.phase = 'sending'; c.refusal = null; c.fieldErr = false; render();
+  const g = snap();
+  if (c.unsure && !(await settleCorrect(g, c))) return;   // an earlier one had no answer: read before anything is sent again
+  let res; try { res = await call('adminResendOwnerInvite', g, { body: { brand_id: c.brandId, invite_rev: c.rev, email: c.value.trim() } }); } catch (_) { return; }
+  if (!g.alive() || S.correct !== c) return;
+  const k = L.classify(res); const stop = (refusal) => { c.phase = null; c.refusal = refusal; render(); };
+  if (k.kind === 'forbidden') { forbid(); return; }
+  if (k.kind === 'refused') {
+    if (k.body.field === 'email') { c.fieldErr = true; stop(null); return; }
+    if (k.code === 'not_found') { endCorrect(null); return; }   // the detail's read answers it (the list, when the restaurant is gone)
+    if (k.code !== 'stale' && k.code !== 'already_accepted') { stop(k.code); return; }
+    if (await settleCorrect(g, c)) stop(k.code);
+    return;
+  }
+  const r = k.kind === 'committed' ? L.resendResult(k.body) : null;
+  if (!r) { c.unsure = true; if (await settleCorrect(g, c)) stop('lost'); return; }
+  const out = await sendAndMark(c.brandId, r, r.email, g);
+  if (!g.alive() || S.correct !== c) return;
+  if (out === 'changed') { if (await settleCorrect(g, c)) stop('lost'); return; }
+  endCorrect(out === 'sent' ? { kind: 'corrected', to: L.maskEmail(r.email) } : { kind: 'correctedFailed' });
+}
+// the fresh read decides → true: the invite is as this correction found it. Anything else is already on screen when it returns false
+async function settleCorrect(g, c) {
+  let res; try { res = await call('adminGetBrand', g, { body: { brand_id: c.brandId } }); } catch (_) { return false; }
+  if (!g.alive() || S.correct !== c) return false;
+  const k = L.classify(res);
+  if (k.kind === 'forbidden') { forbid(); return false; }
+  if (k.kind === 'refused' && k.code === 'not_found') { endCorrect(null); return false; }
+  const data = k.kind === 'committed' ? L.parseDetail(k.body) : null;
+  if (!data) { c.phase = null; c.refusal = 'lost'; render(); return false; }
+  const o = L.correctionOutcome(c.rev, data);
+  if (o === 'open') return true;
+  if (o === 'accepted') { endCorrect({ kind: 'inviteRefused', code: 'already_accepted' }); return false; }
+  Object.assign(c, L.inviteBasis(data), { phase: null, refusal: 'stale', unsure: false }); render(); return false;
+}
+// left mid-send (or signed out and back): never sent again by itself
+async function resumeCorrect() { const c = S.correct; const g = snap(); c.unsure = true; if (await settleCorrect(g, c)) { c.phase = null; c.refusal = 'lost'; render(); } }
 function ticks(data) {
   const d = S.detail; const w = el('div', 'rs-ticks');
   data.branches.forEach((b, i) => {
@@ -578,15 +696,16 @@ function cardActivate(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Activar restaurante'));
   if (d.refusal) { const [t, s] = L.refusalCopy(d.refusal); c.append(refuseBox(t, s)); }
   c.append(el('p', 'rs-help', 'Elegí qué sucursales abren. Cada una tiene su propia lista; «Activar» se habilita cuando todas las elegidas están completas.'), ticks(data));
-  const ready = d.ready; let allOk = false; let help = 'Revisando la lista…';
+  const ready = d.ready; let allOk = false; let help = L.openSet([...d.ticked]).length ? 'Revisando la lista…' : '';   // nothing chosen: nothing is being checked
   if (ready) {
-    const names = new Map(data.branches.map((b) => [b.rid, b.name]));
+    const names = new Map(data.branches.map((b) => [b.rid, b.name])); const nameOf = (rid) => names.get(rid) || rid;
     let totalUnmet = 0; let worst = null;
-    for (const b of ready.branches) { const rowsArr = L.checklist(b.items, names.get(b.rid) || b.rid); const u = L.unmetCount(rowsArr); totalUnmet += u; if (u && !worst) worst = [u, names.get(b.rid) || b.rid]; c.append(checkList(names.get(b.rid) || b.rid, b.rid, rowsArr)); }
-    if (ready.closes.length) { const cl = el('div', 'rs-closes'); cl.append(ic('info'), el('span', null, `${ready.closes.map((r) => names.get(r) || r).join(', ')} ${ready.closes.length === 1 ? 'queda cerrada' : 'quedan cerradas'}.`)); c.append(cl); }
+    const lists = [...ready.branches.map((b) => [b.rid, L.checklist(b.items)]), ...ready.closing.map((x) => [x.rid, L.closingRows(x, nameOf(x.rid))]).filter(([, rowsArr]) => rowsArr.length)];
+    for (const [rid, rowsArr] of lists) { const u = L.unmetCount(rowsArr); totalUnmet += u; if (u && !worst) worst = [u, nameOf(rid)]; c.append(checkList(nameOf(rid), rid, rowsArr)); }
+    if (ready.closing.length) { const cl = el('div', 'rs-closes'); cl.append(ic('info'), el('span', null, `${ready.closing.map((x) => nameOf(x.rid)).join(', ')} ${ready.closing.length === 1 ? 'queda cerrada' : 'quedan cerradas'}.`)); c.append(cl); }
     allOk = totalUnmet === 0;
     help = allOk ? `Todo listo en ${ready.open.map((r) => names.get(r) || r).join(' y ')}. Al activar, el restaurante aparece en la app y empieza a recibir pedidos.`
-      : `${L.missingText(worst[0])} en ${worst[1]}. Cuando estén, volvé acá: la lista se revisa de nuevo.`;
+      : `${L.missingText(worst[0])} en ${worst[1]}. Cuando ${worst[0] === 1 ? 'esté' : 'estén'}, volvé acá: la lista se revisa de nuevo.`;
   } else if (d.readyFailed) help = 'No pudimos revisar la lista. Volvé a intentar.';
   if (d.confirm === 'activate' && allOk) {
     const names = new Map(data.branches.map((b) => [b.rid, b.name]));
@@ -600,7 +719,7 @@ function cardActivate(data) {
     const f = el('div', 'rs-afoot'); const b = btn('accent', 'Activar restaurante', () => { d.confirm = 'activate'; d.refusal = null; render(); }); b.disabled = !allOk;
     f.append(el('span', 'rs-help', help), b); c.append(f);
   }
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   return c;
 }
 async function doActivate() {
@@ -616,8 +735,11 @@ async function doActivate() {
   if (k.kind === 'committed' || k.kind === 'deferred') { d.ticked = new Set(); d.ready = null; loadDetail(); return; }
   if (k.kind === 'refused') {   // frame 12: the refusal inline, then the list exactly as the server now sees it
     d.refusal = k.code;
-    if (k.code === 'not_ready' && L.parseReadiness(k.body)) { const parsed = L.parseReadiness(k.body); d.changed = changedKeys(prev, parsed); d.ready = { ...parsed, open: d.ready.open }; render(); return; }
-    render(); await loadDetail({ keepRefusal: true }); if (S.detail === d) loadReadiness(prev); return;
+    // not_ready has no generation and needs none: the server refuses `stale` first, so its list is of the generation this page sent. Its
+    // whole list is drawn as it came; one that is not whole (only the closing branch) or any other refusal ⇒ the page reads again, once
+    const parsed = k.code === 'not_ready' ? L.parseReadiness(k.body) : null;
+    if (parsed) { d.changed = changedKeys(prev, parsed); d.ready = { ...parsed, open: d.ready.open }; render(); return; }
+    render(); loadDetail({ keepRefusal: true, prevRows: prev }); return;
   }
   loadDetail();   // unknown / retry: never re-sent blind — the fresh read shows whether it activated
 }
@@ -625,7 +747,7 @@ function cardState(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Estado'));
   const openNames = data.branches.filter((b) => b.lifecycle === 'active').map((b) => b.name);
   const s = el('div', 'rs-state'); s.append(ic('check'), el('span', null, `Activo: recibe pedidos en ${openNames.join(' y ') || 'sus sucursales'}.`)); c.append(s);
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   if (d.refusal) { const [t, x] = L.refusalCopy(d.refusal); c.append(refuseBox(t, x)); }
   if (d.confirm === 'deactivate') {
     const conf = el('div', 'rs-confirm rs-rej'); const p = el('p');
@@ -640,7 +762,7 @@ function cardState(data) {
 function cardOff(data) {
   const d = S.detail; const c = el('div', 'rs-card'); c.append(el('h3', null, 'Estado'));
   const s = el('div', 'rs-state off rs-off'); s.append(ic('power'), el('span', null, 'Desactivado: no recibe pedidos en ninguna sucursal. Sigue en la plataforma y lo podés activar de nuevo.')); c.append(s);
-  const w = who(data.lastChange ? L.whoLine(data.lastChange.op, data.lastChange.at) : null); if (w) c.append(w);
+  const w = who(L.whoLine(data.lastChange)); if (w) c.append(w);
   // re-activation runs the same gate: the activation card's ticks + checklist (G6-e E2 names the branches it closes)
   const act2 = cardActivate(data); act2.querySelector('h3').remove(); const dup = act2.querySelector(':scope > .rs-aud'); if (dup) dup.remove(); c.append(...act2.childNodes);
   return c;
@@ -649,8 +771,7 @@ async function doDeactivate() {
   const d = S.detail; if (!d || d.phase === 'sending') return;
   d.phase = 'sending'; render();
   const g = snap();
-  const open = d.data.branches.filter((b) => b.lifecycle === 'active').map((b) => b.rid);
-  let res; try { res = await call('adminDeactivateBrand', g, { body: { brand_id: d.brandId, open, expected_generation: d.data.brand.generation } }); } catch (_) { return; }
+  let res; try { res = await call('adminDeactivateBrand', g, { body: { brand_id: d.brandId, expected_generation: d.data.brand.generation } }); } catch (_) { return; }
   if (!g.alive() || S.detail !== d) return;
   const k = L.classify(res);
   d.phase = null; d.confirm = null;
@@ -658,46 +779,106 @@ async function doDeactivate() {
   if (k.kind === 'refused') { d.refusal = k.code; render(); loadDetail({ keepRefusal: true }); return; }
   loadDetail();   // committed or unknown: the fresh read decides what is shown
 }
-function pfootDelete(data) {
-  const d = S.detail; const f = el('div', 'rs-pfoot');
+// The delete has ONE request: { brand_id, op_id, expected_generation }, made when «Eliminar» is pressed. Until the server gives it a
+// final answer it is kept, because a delete the server left half-way is finished ONLY by that same request (5f S5b: any other op_id
+// meets brand_busy until then). Codex #939 (advisor design): it is kept in this tab's sessionStorage, one key per admin and restaurant,
+// holding only the ids, the version and the restaurant's name (no token, no email); S.dels is a cache of it, restored on mount, so a
+// reload or a self-update loses nothing — only a closed tab needs the CLI resume. The answer ALWAYS settles it (Codex #937), on the
+// page or off it; once sent it cannot be cancelled or replaced. It is forgotten on a final answer, on not_found (a read's too), and on
+// every change of account, a sign-out included.
+const DEL_KEY = 'sherpa.portal.restaurantes.del.';
+const delKey = (uid, brandId) => `${DEL_KEY}${uid}.${brandId}`;
+function delKeys() { const out = []; try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith(DEL_KEY)) out.push(k); } } catch (_) { /* no storage: memory only */ } return out; }
+function keepDel(uid, kept) {   // true only once the tab holds it (read back): a request the tab cannot keep is never sent (Codex #940-2)
+  const b = kept.body; const k = delKey(uid, b.brand_id); store.set(k, { brand_id: b.brand_id, op_id: b.op_id, expected_generation: b.expected_generation, name: kept.name });
+  const v = store.get(k); return !!v && v.op_id === b.op_id && v.expected_generation === b.expected_generation;
+}
+function dropDel(uid, brandId) { delete S.dels[brandId]; if (uid) store.del(delKey(uid, brandId)); }
+function forgetDels(keepUid) { for (const k of delKeys()) if (!keepUid || !k.startsWith(`${DEL_KEY}${keepUid}.`)) store.del(k); }   // keepUid null ⇒ every one
+function restoreDels(uid) {
+  if (!uid) return;
+  for (const k of delKeys()) {
+    if (!k.startsWith(`${DEL_KEY}${uid}.`)) continue;   // this admin's keys (another admin's were removed at sign-in: the portal:auth listener)
+    const v = store.get(k);
+    const ok = v && typeof v.brand_id === 'string' && typeof v.op_id === 'string' && v.op_id && Number.isInteger(v.expected_generation) && typeof v.name === 'string';
+    if (!ok) { store.del(k); continue; }
+    if (!S.dels[v.brand_id]) S.dels[v.brand_id] = { body: { brand_id: v.brand_id, op_id: v.op_id, expected_generation: v.expected_generation }, name: v.name, inflight: false, held: 'held' };
+  }
+}
+const DEL_WAIT = Object.freeze({
+  held: ['No se pudo completar.', 'Volvé a intentar en un momento.'],                                             // the server answered: busy, or it stopped half-way
+  offline: ['Seguimos sin conexión', 'Volvé a intentar cuando tengás internet: usamos la misma solicitud.'],      // no answer at all
+});
+function confirmText(data) {
   const draftNames = data.branches.filter((b) => b.lifecycle === 'draft').map((b) => b.name);
-  if (d.refusal === 'ever_activated' || (d.refusal === 'stale' && d.confirm === null && d.deleteOp)) {
-    const [t, s] = L.refusalCopy(d.refusal);
-    f.append(refuseBox(t, s, d.refusal === 'stale' ? [btn('', 'Volver a revisar', () => { d.refusal = null; d.deleteOp = null; loadDetail(); }, 'refresh')] : []));
+  const invName = data.ownerInvite && data.ownerInvite.status !== 'accepted' ? data.ownerInvite.name : null;
+  const p = el('p');
+  p.append(el('b', null, `Vas a eliminar ${data.brand.name}:`), document.createTextNode(` se borran ${draftNames.length === 1 ? `su sucursal en borrador ${'('}${draftNames[0]})` : `sus sucursales en borrador ${'('}${draftNames.join(', ')})`}${invName ? ` y la invitación pendiente a ${invName}` : ''}. No se puede deshacer.`));
+  return p;
+}
+function pfootDelete(data) {
+  const d = S.detail; const f = el('div', 'rs-pfoot'); const kept = S.dels[d.brandId];
+  if (kept && kept.inflight && !kept.held) {   // the first send is out: the confirm stays as it was, nothing on it can be pressed
+    const conf = el('div', 'rs-confirm rs-rej'); const a = el('div', 'rs-acts'); const back = btn('ghost', 'Volver', null); const go = btn('rose', 'Eliminar', null);
+    back.disabled = true; go.disabled = true; a.append(back, go); conf.append(confirmText(data), a); f.append(conf);
+  } else if (kept) {   // sent, no final answer yet: the SAME request again
+    const [t, s] = DEL_WAIT[kept.held || 'held']; const again = btn('', 'Reintentar', doDelete, 'refresh'); again.disabled = kept.inflight;
+    f.append(box('result neu', 'info', t, s, [again]));
+  } else if (d.delUnsaved) {   // the tab could not keep a request: none was sent (the held box's copy, the approved family)
+    f.append(box('result neu', 'info', DEL_WAIT.held[0], DEL_WAIT.held[1], [btn('', 'Reintentar', doDelete, 'refresh')]));
+  } else if (d.delRefusal) {   // crop H, where the confirm was. Nothing was deleted; every refusal but ever_activated ends in a fresh read
+    const [t, s] = L.refusalCopy(d.delRefusal);
+    f.append(refuseBox(t, s, d.delRefusal === 'ever_activated' ? [] : [btn('', 'Volver a revisar', () => { d.delRefusal = null; loadDetail(); }, 'refresh')]));
   } else if (d.confirm === 'delete') {
-    const conf = el('div', 'rs-confirm rs-rej'); const p = el('p');
-    const invName = data.ownerInvite && data.ownerInvite.status !== 'accepted' ? data.ownerInvite.name : null;
-    p.append(el('b', null, `Vas a eliminar ${data.brand.name}:`), document.createTextNode(` se borran ${draftNames.length === 1 ? `su sucursal en borrador ${'('}${draftNames[0]})` : `sus sucursales en borrador ${'('}${draftNames.join(', ')})`}${invName ? ` y la invitación pendiente a ${invName}` : ''}. No se puede deshacer.`));
-    const a = el('div', 'rs-acts'); const go = btn('rose', 'Eliminar', doDelete); go.disabled = d.phase === 'sending';
-    a.append(btn('ghost', 'Volver', () => { d.confirm = null; d.deleteOp = null; render(); }), go); conf.append(p, a); f.append(conf);
+    const conf = el('div', 'rs-confirm rs-rej'); const a = el('div', 'rs-acts');
+    a.append(btn('ghost', 'Volver', () => { d.confirm = null; render(); }), btn('rose', 'Eliminar', doDelete)); conf.append(confirmText(data), a); f.append(conf);
   } else {
-    const b = btn('ghost del', 'Eliminar borrador', () => { d.confirm = 'delete'; d.deleteOp = opId(); d.refusal = null; render(); });   // ONE op_id for this confirm's life
+    const b = btn('ghost del', 'Eliminar borrador', () => { d.confirm = 'delete'; d.delRefusal = null; render(); });
     f.append(el('span', 'rs-help', 'Solo mientras esté en borrador y nunca haya estado activo. Se borran la sucursal en borrador y la invitación pendiente.'), b);
   }
   return f;
 }
 async function doDelete() {
-  const d = S.detail; if (!d || !d.deleteOp || d.phase === 'sending') return;
-  const body = { brand_id: d.brandId, op_id: d.deleteOp, expected_generation: d.data.brand.generation };
-  const name = d.data.brand.name;
-  d.phase = 'sending'; render();
-  const g = snap();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let res; try { res = await call('adminDeleteDraftBrand', g, { body }); } catch (_) { return; }
-    if (!g.alive() || S.detail !== d) return;
-    const k = L.classify(res);
-    if (k.kind === 'retry' || k.kind === 'unknown') continue;   // op-keyed: the SAME request again is safe (a replay answers the outcome)
-    d.phase = null;
-    if (k.kind === 'forbidden') { forbid(); return; }
-    if (k.kind === 'committed') {
-      bump(); S.detail = null; S.page = 'list';
-      S.list.foot = { toast: 'Borrador eliminado', who: `${name} (borrador) eliminado por Sherpa · ${L.dateText(Date.now())}` };
-      S.list.rows = S.list.rows ? S.list.rows.filter((r) => r.brand_id !== body.brand_id) : null;
-      render(); loadList(); return;
-    }
-    if (k.kind === 'refused') { d.confirm = null; d.refusal = k.code === 'not_a_draft' ? 'stale' : k.code; if (k.code === 'not_found') { leaveDetail(); return; } render(); return; }
+  const d = S.detail; if (!d || !d.data) return;
+  const brandId = d.brandId; const uid = S.uid;
+  let kept = S.dels[brandId];
+  if (kept && kept.inflight) return;
+  d.delUnsaved = false;
+  if (!kept) {   // stored BEFORE it is sent
+    kept = { body: { brand_id: brandId, op_id: opId(), expected_generation: d.data.brand.generation }, name: d.data.brand.name, inflight: false, held: null };
+    if (!keepDel(uid, kept)) { store.del(delKey(uid, brandId)); d.confirm = null; d.delUnsaved = true; render(); return; }   // nothing sent: the family box, «Reintentar» makes a new one
+    S.dels[brandId] = kept;
   }
-  if (g.alive() && S.detail === d) { d.phase = null; d.confirm = null; d.refusal = null; d.deleteOp = null; loadDetail(); }
+  kept.inflight = true; render();
+  const own = () => S.dels[brandId] === kept && S.uid === uid;   // false only once the account changed: then nothing of it is kept
+  const g = { assertLive: () => { if (!own()) throw Object.assign(new Error('obsolete'), { kind: 'obsolete' }); } };
+  const shown = () => !!S.root && S.page === 'detail' && !!S.detail && S.detail.brandId === brandId;
+  let answered = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res; try { res = await call('adminDeleteDraftBrand', g, { body: kept.body }); } catch (_) { return; }
+    if (!own()) return;
+    const k = L.classify(res); answered = Number.isInteger(res && res.status);
+    if (k.kind === 'refused' && k.code === 'brand_busy') break;   // another request holds the restaurant: pending, and not asked again at once
+    if (k.kind === 'committed' || k.kind === 'refused' || k.kind === 'forbidden') { dropDel(uid, brandId); settledDelete(k, kept, shown); return; }
+    // audit_voided, a 503, no answer: op-keyed — the SAME request again is safe (a replay answers the outcome)
+  }
+  kept.inflight = false; kept.held = answered ? 'held' : 'offline';
+  if (shown()) { S.detail.confirm = null; render(); }
+}
+// a FINAL answer, already settled: what is drawn depends on what is on screen now
+function settledDelete(k, kept, shown) {
+  if (k.kind === 'forbidden') { forbid(); return; }
+  if (k.kind === 'committed') {
+    const foot = { toast: 'Borrador eliminado', who: `${kept.name} (borrador) eliminado por Sherpa · ${L.dateText(Date.now())}` };
+    const onList = !!S.root && S.page === 'list';
+    if (!shown() && !onList) return;   // not on screen: the next read shows it gone
+    if (shown()) { bump(); S.detail = null; S.page = 'list'; }
+    S.list.foot = foot; S.list.rows = S.list.rows ? S.list.rows.filter((r) => r.brand_id !== kept.body.brand_id) : null;
+    render(); loadList(); return;
+  }
+  if (!shown()) return;   // a refusal: nothing was deleted, and the next visit starts from a fresh read
+  if (k.code === 'not_found') { leaveDetail(); return; }   // it no longer exists: the list
+  S.detail.confirm = null; S.detail.delRefusal = k.code === 'not_a_draft' ? 'stale' : k.code; render();
 }
 
 // ── «Nombre» (G6-b frames 3–3d; advisor 12-02 option A: the target choice at the top — rule 13 crop owed before the commit) ──────────
@@ -1189,6 +1370,9 @@ async function saveInit() {
   if (g.alive() && S.config === c) { c.phase = null; render(); }
 }
 
+// work kept while the view is unmounted: it holds every reload, so it must always be reachable
+function keptWork() { return unresolvedCreate() || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending') || !!(S.correct && S.correct.phase === 'sending'); }
+
 // ── registration (FIRST in the 'Sherpa' group: boot.js imports this before envio.js) ─────────────────────────────────────────
 registerView({
   id: 'restaurantes',
@@ -1200,25 +1384,40 @@ registerView({
   revoke,
   mount(host, sel) {
     bump();
-    if (sel.uid !== S.uid) Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, rename: null, config: null });
-    S.uid = sel.uid; S.host = host; S.root = el('div');
+    if (sel.uid !== S.uid) Object.assign(S, { page: 'list', list: { status: 'idle', rows: null, foot: null }, create: null, detail: null, correct: null, rename: null, config: null, dels: {} });
+    S.uid = sel.uid; S.host = host; S.root = el('div'); restoreDels(S.uid);   // a reload / self-update: the kept delete comes back
     host.replaceChildren(S.root);
     const cached = S.uid ? store.get(CACHE(S.uid)) : null;
     if (!S.list.rows && cached && Array.isArray(cached.rows)) { S.list.rows = cached.rows; S.list.status = 'ready'; }   // cached-first (rule 7)
     render();
     if (S.page === 'detail' && S.detail) loadDetail();
+    else if (S.page === 'create' && S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) submitCreate(true);   // left mid-send: the same request again
     else if (S.page === 'list') loadList();
     else if (S.page === 'rename' && S.rename && S.rename.phase === 'sending') recoverRename(snap(), S.rename, S.rename.sent);   // codex #635-2
     else if (S.page === 'config' && S.config && S.config.phase === 'sending') recoverConfig(snap(), S.config);
+    else if (S.page === 'correct' && S.correct && S.correct.phase === 'sending') resumeCorrect();
   },
   unmount() {
     bump();
     if (S.host) S.host.replaceChildren();
     S.host = null; S.root = null;
   },
-  canLeave: () => !(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) && !(S.detail && S.detail.phase === 'sending')
-    && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending'),
-  pending: () => !!(S.create && (S.create.phase === 'sending' || S.create.phase === 'unknown')) || !!(S.rename && S.rename.phase === 'sending') || !!(S.config && S.config.phase === 'sending'),
+  canLeave: () => !unresolvedCreate() && !(S.detail && S.detail.phase === 'sending')
+    && !(S.rename && S.rename.phase === 'sending') && !(S.config && S.config.phase === 'sending') && !(S.correct && S.correct.phase === 'sending'),
+  pending: keptWork,
+});
+
+// closing or reloading the tab (the browser's back included): the browser's own prompt, only while a create is unresolved
+window.addEventListener('beforeunload', (e) => { if (!unresolvedCreate()) return; e.preventDefault(); e.returnValue = ''; });
+// another account signed in: nothing of the previous admin's stays, and its unresolved create never holds the new one's reload
+document.addEventListener('portal:auth', (e) => { const uid = e && e.detail ? e.detail.uid : null; forgetDels(uid); if (uid !== S.uid) S.dels = {}; if (uid && S.uid && uid !== S.uid) { revoke(); S.uid = null; } });   // EVERY auth event removes the delete keys the event's uid does not own (null ⇒ all), mounted or not (#937-4, #939, #940-1)
+// the SAME admin signed in again (Codex #918 P2): the sign-out hid the nav, and the shell's reload (its listener ran first) waits for the kept
+// work — so the work comes back on screen with its nav entries; mount() resumes it as it does when the admin returns from another page
+document.addEventListener('portal:signed-in', () => {
+  if (!keptWork()) return;
+  requestNavRefresh(); goto('restaurantes');
+  // the phone's bar: ventas.js took it away at the sign-out. «Ventas» stays off, as in the sidebar, until the reload proves the owner again
+  document.getElementById('mnventas').classList.add('hidden'); document.getElementById('mnav').classList.add('show');
 });
 
 export const _restaurantesState = S;   // test-only view of the state (never read by the page)

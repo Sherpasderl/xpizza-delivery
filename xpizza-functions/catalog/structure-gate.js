@@ -9,7 +9,7 @@
 // Throws AddProductError (the callers map it); a key-mode / reserved read failure is { unavailable: true } → 503.
 const AP = require('./add-product');
 
-async function judge({ rid, draft, draftRecords, live, liveExtraRecords, addProduct, compare = false, photos = null }) {
+async function judge({ rid, draft, draftRecords, live, liveExtraRecords, addProduct, compare = false, photos = null, firstMenu = false }) {
   const extrasCatalog = require('./platform-structure').structureCapabilities().extrasCatalog;
   const active = { items: live.items, extras: liveExtraRecords || [], structure: live.structure };
   if (!extrasCatalog && require('./review-diff').s2OpPresent({ live: active, liveExtraRecords: active.extras, draftBuilt: draftRecords, draftExtraRecords: draftRecords.extras })) {
@@ -18,10 +18,10 @@ async function judge({ rid, draft, draftRecords, live, liveExtraRecords, addProd
   if (require('./extra-identity').extraIdentityCapabilities().mintExtras) { const np = require('./frozen-extra-keys').renameNameProblems(draft, liveExtraRecords || [])[0]; if (np) throw new AP.AddProductError(np.error, `the option name cannot be used (${np.error})`, { key: np.key, field: np.field }); } if (compare) {   // S2b §1.3 (Codex S2b r1 P1-4): the name rules on the FULL candidate, new keys or not
     require('./choice-compare').compareToActive(rid, {
       draftBuilt: { ...draftRecords, ...(photos ? { photos: photos.draft } : {}) }, activeBuilt: { ...active, ...(photos ? { photos: photos.active } : {}) },
-      draftAuthored: Object.keys(draft.structure || {}), renderedCategories: require('./source-store').rendererContract(rid).renderedCategories,
+      draftAuthored: Object.keys(draft.structure || {}), renderedCategories: require('./source-store').rendererContract(rid, draft).renderedCategories,
       deletedIds: draft.deleted_ids && Array.isArray(draft.deleted_ids.ids) ? draft.deleted_ids.ids : [],
       authoring: require('./platform-groups').groupCapabilities().authoring, extrasAuthoring: require('./platform-extras').extrasCapabilities().authoring,
-      textEdit: require('./item-text-edit').textEditCapabilities().enabled, extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval,
+      textEdit: require('./item-text-edit').textEditCapabilities().enabled, extrasCatalog, productRemoval: require('./platform-removal').removalCapabilities().productRemoval, firstMenu,
     });
   }
   const activeKeys = new Set(active.extras.map((e) => e.key));
@@ -34,7 +34,7 @@ async function judge({ rid, draft, draftRecords, live, liveExtraRecords, addProd
     }
     require('./extras-validate').validateNewExtras({ extras: draftRecords.extras, activeExtras: active.extras, activeItems: live.items, keyMode, reserved, frozenExtraKeys: draft.frozen_extra_keys, mintExtras: require('./extra-identity').extraIdentityCapabilities().mintExtras });   // S2b: a minted row only with its recorded reuse
   }
-  require('./structure-budget').enforce({ rid, source: draft, draft: draftRecords, active, extrasCatalog });
+  require('./structure-budget').enforce({ rid, source: draft, draft: draftRecords, active, extrasCatalog, firstMenu });
   return { ok: true };
 }
 

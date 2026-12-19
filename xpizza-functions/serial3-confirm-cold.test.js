@@ -66,7 +66,7 @@ function liftConfirmDeps(provided) {
   // intake: WARM (the request's intake gates loaded the pricing version)
   const warm = createGateReader({ getVersionId: async () => 'v1', getMenu: menuOf });
   await warm.intakeGatesFor('x_pizza');
-  const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: {}, versionId: 'v1', seq: 1 }) }, alarm: () => {} });
+  const resolver = createPricingResolver({ reader: { getTables: async () => ({ menu: Object.fromEntries(b.items.map((i) => [i.key, i.price])), extras: {}, versionId: 'v1', seq: 1, keyMode: 'name', meta: { extras_model: 'count_once' } }) }, alarm: () => {} });
   const pricingTables = await resolver.getPricingTables('x_pizza');
   // confirm side: COLD — a real reader that is never warmed; every catalog read is counted
   let coldReads = 0;

@@ -11,6 +11,11 @@ const MODELS = Object.freeze(['qty', 'count_once']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const validPair = (keyMode, extrasModel) => MODES.includes(keyMode) && MODELS.includes(extrasModel) && (extrasModel !== 'qty' || keyMode === 'id');
 const MISSING = (why) => ({ missing: true, why });
+// B5-ONBOARD (PLAN-5f-B5-ONBOARD r1 §2; advisor 2026-12-07, Q1): the ONE platform standard for every NEW catalog. A single
+// committed constant, checked by the pair's own validator at load; catalog/brand-catalog.js writes it and takes no pair
+// argument, so no caller can choose another. The founders' seeded values are their own data and are never rewritten from this.
+const PLATFORM_PAIR = Object.freeze({ key_mode: 'id', extras_model: 'qty' });
+if (!validPair(PLATFORM_PAIR.key_mode, PLATFORM_PAIR.extras_model)) throw new Error('pricing-meta: PLATFORM_PAIR is not a valid pair');
 
 // { record: the version record's own two fields } ⇒ { key_mode, extras_model, source: 'version' } | { missing: true, why }
 // The pair comes from the VERSION and from nowhere else (advisor 12-07 on Codex #738 P1-1: no profile fallback — commit B
@@ -50,4 +55,4 @@ function withServerExtrasModel(source, extrasModel) {
   return extrasModel === undefined ? rest : { ...rest, extras_model: extrasModel };
 }
 
-module.exports = { MODES, MODELS, validPair, resolvePricingMeta, sourceShape, serverOwnedExtrasModel, withServerExtrasModel };
+module.exports = { MODES, MODELS, PLATFORM_PAIR, validPair, resolvePricingMeta, sourceShape, serverOwnedExtrasModel, withServerExtrasModel };

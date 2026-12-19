@@ -64,11 +64,11 @@ for (const rid of BRANDS) {
     const source = buildSourceFromCode(rid);
     const after = catalogDocsForRestaurant(MENU_BY_RESTAURANT[rid], EXTRAS_BY_RESTAURANT[rid] || {},
       new Map(source.items.map((i) => [i.key, i])), new Map(source.extras.map((e) => [e.key, e])));
-    const tables = { restaurantId: rid, menu: {}, extras: {} };   // the calculator refuses tables that do not name their brand
+    const tables = require('../test/_code-tables').seedPair({ restaurantId: rid, menu: {}, extras: {} });   // the calculator refuses tables that do not name their brand, or state no pair (B5)
     for (const d of after.itemDocs) tables.menu[d.key] = d.price;
     for (const d of after.extraDocs) tables.extras[d.key] = d.price;
     const fromCatalog = computeServerTotal(carts[rid], rid, tables);
-    const fromCode = computeServerTotal(carts[rid], rid);
+    const fromCode = computeServerTotal(carts[rid], rid, require('../test/_code-tables').codeTables(rid));
     assert.ok(Number.isFinite(fromCode.total) && fromCode.total > 0, `premise: ${rid} cart prices at all (${JSON.stringify(fromCode)})`);
     assert.deepStrictEqual(fromCatalog, fromCode, `🔴 ${rid}: a real cart prices differently off the threaded catalog`);
     ok(`${rid}: a real cart prices identically off the threaded catalog (L ${fromCode.total})`);
@@ -95,7 +95,7 @@ for (const rid of BRANDS) {
 for (const rid of BRANDS) {
   const source = buildSourceFromCode(rid);
   const inputs = sourceToBuildInputs(source);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras });
+  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode });
 
   assert.ok(Array.isArray(built.extras) && built.extras.length === source.extras.length,
     `🔴 ${rid}: buildCatalogV2 must carry the extras it was given (got ${built.extras && built.extras.length})`);
@@ -114,7 +114,7 @@ for (const rid of BRANDS) {
   assert.deepStrictEqual(built.structure.badges, source.structure.badges, `🔴 ${rid}: badge definitions were dropped by the build-input mapper`);
 
   // 🔴 ROUND-TRIP: what comes out must still validate as a complete source.
-  const rebuilt = { restaurant_id: rid, schema_version: 2, items: built.items, extras: built.extras, structure: built.structure };
+  const rebuilt = { restaurant_id: rid, schema_version: 2, key_mode: inputs.keyMode, items: built.items, extras: built.extras, structure: built.structure };   // B5: a source states its key mode
   assert.doesNotThrow(() => validateSource(rebuilt, rid), `🔴 ${rid}: the built catalog is not a valid complete source`);
   ok(`${rid}: buildCatalogV2 carries extras + exposure + namespace, and its output revalidates`);
 }
@@ -156,7 +156,8 @@ for (const rid of BRANDS) {
     if (mutate) mutate(fd);
     return fd;
   };
-  const build = (rid, fd) => buildCatalogV2(rid, { formData: fd, priceTable: MENU_BY_RESTAURANT[rid], extrasTable: EXTRAS_BY_RESTAURANT[rid] });
+  const KMS = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: a form build states its key mode (the code seed's here)
+  const build = (rid, fd) => buildCatalogV2(rid, { formData: fd, priceTable: MENU_BY_RESTAURANT[rid], extrasTable: EXTRAS_BY_RESTAURANT[rid], keyMode: KMS(rid) });
 
   // 🔴 THE PRICE COMES FROM THE AUTHORITY, NOT THE DISPLAY RECORD. They agree in every valid source,
   // so only a deliberately disagreeing one can tell which was read — and reading the display record
@@ -212,7 +213,7 @@ for (const rid of BRANDS) {
   for (const rid of BRANDS) {
     for (const [label, value] of [['absent', undefined], ['null', null], ['false', false], ['empty', []]]) {
       assert.throws(
-        () => buildCatalogV2(rid, { formData: bareFd(rid, value), priceTable: MENU_BY_RESTAURANT[rid], extrasTable: EXTRAS_BY_RESTAURANT[rid] }),
+        () => buildCatalogV2(rid, { formData: bareFd(rid, value), priceTable: MENU_BY_RESTAURANT[rid], extrasTable: EXTRAS_BY_RESTAURANT[rid], keyMode: require('./form-menu-source').codeSeedPairOf(rid).key_mode }),
         /bootstrap_missing_extra_display_record/,
         `🔴 ${rid}: a ${label} display collection must still fail the priced-key bijection, not build 0 extras quietly`);
     }
@@ -222,7 +223,7 @@ for (const rid of BRANDS) {
   // every unusable key also fails the priced-key lookup, so accepting either message left the
   // bad-key rule deletable with the suite green — the error would still fire, but it would tell a
   // merchant their extra is "unpriced" when what is actually wrong is that it has no name.
-  const buildWithExtras = (list) => buildCatalogV2('x_pizza', { formData: bareFd('x_pizza', list), priceTable: MENU_BY_RESTAURANT.x_pizza, extrasTable: EXTRAS_BY_RESTAURANT.x_pizza });
+  const buildWithExtras = (list) => buildCatalogV2('x_pizza', { formData: bareFd('x_pizza', list), priceTable: MENU_BY_RESTAURANT.x_pizza, extrasTable: EXTRAS_BY_RESTAURANT.x_pizza, keyMode: require('./form-menu-source').codeSeedPairOf('x_pizza').key_mode });
   for (const bad of [{ id: 'x', cat: 'Carnes', name: 7 }, { id: 'x', cat: 'Carnes' }, { id: 'x', cat: 'Carnes', name: '' }]) {
     assert.throws(() => buildWithExtras([bad]), /bootstrap_bad_extra_key/,
       `🔴 a record with no usable pricing key is refused AS a bad key: ${JSON.stringify(bad)}`);
@@ -245,7 +246,7 @@ for (const rid of BRANDS) {
 
   const reordered = [...derived].reverse();
   const inputs = sourceToBuildInputs({ ...source, structure: { ...source.structure, extra_categories: reordered } });
-  const built = buildCatalogV2('la_musa', { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras });
+  const built = buildCatalogV2('la_musa', { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode });
   assert.deepStrictEqual(built.structure.extra_categories, reordered,
     '🔴 the merchant\'s authored order is honoured, not re-derived');
   assert.notDeepStrictEqual(built.structure.extra_categories, derived, 'non-vacuity: it really differs from the derivation');
@@ -253,7 +254,7 @@ for (const rid of BRANDS) {
   // ...and the derivation is still the BOOTSTRAP path when nothing is authored
   const { extra_categories: _dropped, ...withoutNamespace } = source.structure;   // eslint-disable-line no-unused-vars
   const bootstrapInputs = sourceToBuildInputs({ ...source, structure: withoutNamespace });
-  const bootstrapped = buildCatalogV2('la_musa', { formData: bootstrapInputs.formData, priceTable: bootstrapInputs.priceTable, extrasTable: bootstrapInputs.extras });
+  const bootstrapped = buildCatalogV2('la_musa', { formData: bootstrapInputs.formData, priceTable: bootstrapInputs.priceTable, extrasTable: bootstrapInputs.extras, keyMode: bootstrapInputs.keyMode });
   assert.deepStrictEqual(bootstrapped.structure.extra_categories, derived,
     'with nothing authored, the namespace is derived — the fallback, not the authority');
   ok('la_musa: an authored option-group order wins; derivation is only the bootstrap');

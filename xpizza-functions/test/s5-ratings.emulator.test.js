@@ -93,7 +93,7 @@ async function placeOrder({ type = 'delivery', uid = 'u_ana' } = {}) {
     hubSnap: { hub_lat: 14.1, hub_lng: -87.2, restaurant_name: 'X Pizza', restaurant_phone: '+504' }, restaurantId: 'x_pizza', priceBreakdown: orderBreakdownCents(340, 'x_pizza'),
     facturaPriced: { items: [] }, cashTenderedCents: 34000, freeOrder: false, rewardStamp: {},
   });
-  if (uid) attachCustomerAttribution(u, orderId, uid, { now: Date.now(), total: 340, orderType: type, items_text: fields.items_text, restaurantId: 'x_pizza', items: fields.items, tables: null });
+  if (uid) attachCustomerAttribution(u, orderId, uid, { now: Date.now(), total: 340, orderType: type, items_text: fields.items_text, restaurantId: 'x_pizza', items: fields.items, tables: await require('./_published-tables').publishedTables('x_pizza') });   // B5: tables that state their pair (the real chain)
   await rtdb.ref().update(u);
   return orderId;
 }

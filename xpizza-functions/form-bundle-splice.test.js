@@ -279,16 +279,21 @@ for (const rid of ['x_pizza', 'la_musa']) {
 // ── 8. GATE PARITY — the client gate arrays must match what the server actually enforces, or a
 //     catalog gate-flag edit could let the cart accept what the server rejects. ─────────────────
 {
-  const { X_PIZZA_WEEKEND_ONLY, weekendOnlyViolation } = require('./menu-pricing');
+  // B5: the server holds no weekend list in code — what it enforces is the set derived from the catalog it serves (the code
+  // seed's source, built by the real builder), so THAT is what the client's gate must equal.
+  const { weekendOnlyViolation } = require('./menu-pricing');
+  const serverWeekend = require('./catalog/menu-gates').weekendOnlyKeysFrom('x_pizza', require('./catalog/candidate-validate').buildSourceCandidate('x_pizza', require('./tools/seed-source-store').buildSourceFromCode('x_pizza')).built);
+  assert.ok(serverWeekend.size > 0, 'premise: the served catalog restricts something');
+  const serverTables = require('./test/_code-tables').codeTables('x_pizza');
   const b = S.extractBundle(html('x_pizza'));
   const weekendCats = new Set(b.weekend_only_cats);
   const clientWeekend = b.dishes.filter((d) => weekendCats.has(d.cat)).map((d) => d.name).sort();
-  assert.deepStrictEqual(clientWeekend, [...X_PIZZA_WEEKEND_ONLY].sort(),
-    'the bundle-derived weekend-only item set must equal the server_s X_PIZZA_WEEKEND_ONLY set');
+  assert.deepStrictEqual(clientWeekend, [...serverWeekend].sort(),
+    'the bundle-derived weekend-only item set must equal the set the server derives from the catalog');
   // and the server agrees item-by-item on a weekday
   const MON = Date.UTC(2026, 8, 7, 18, 0, 0);   // a Monday in Honduras (UTC-6)
   for (const d of b.dishes) {
-    const serverBlocks = weekendOnlyViolation([{ name: d.name }], 'x_pizza', MON) !== null;
+    const serverBlocks = weekendOnlyViolation([{ name: d.name }], 'x_pizza', MON, serverWeekend, serverTables).violation !== null;
     assert.strictEqual(serverBlocks, weekendCats.has(d.cat), `weekend gate disagreement for ${d.name}`);
   }
   ok(`gate parity x_pizza: the bundle's weekend gate matches the server for all ${b.dishes.length} items (checked on a weekday)`);
@@ -309,7 +314,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
     'the bundle-driven picker set must equal the server-honoured redeem set (no offer the server rejects)');
   ok(`rewards picker x_pizza: ${pickerEligible.length} bundle-derived eligible items == the server's redeem-eligible set`);
   const lb = S.extractBundle(html('la_musa'));
-  const laEligible = lb.dishes.map((d) => d.id).filter((id) => isRedeemEligible('la_musa', id));
+  const laEligible = lb.dishes.map((d) => d.id).filter((id) => isRedeemEligible('la_musa', id, require('./test/_code-tables').codeTables('la_musa')));
   assert.ok(laEligible.length > 0 && laEligible.every((id) => !id.startsWith('beer_')),
     'la_musa: bundle ids resolve through the server eligibility rule, alcohol excluded');
   ok(`rewards picker la_musa: ${laEligible.length} bundle ids resolve as server-eligible (alcohol excluded)`);

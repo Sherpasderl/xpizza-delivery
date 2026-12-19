@@ -28,14 +28,17 @@ assert.strictEqual(real.hnDayFromMs(MONDAY), 1, 'weekend clock: MONDAY must be a
 const CLOCK_SKEW_MS = 120000;
 const clock = { ms: SATURDAY };
 const calls = [];
-const weekendOnlyViolation = (items, restaurantId, fulfillmentMs, keys) => {
+// B12b: the handlers' consumer is weekendRefusal (the cart AND the redeemed dish, with the customer sentence); weekendOnlyViolation is the
+// cart-only verdict other readers keep. BOTH are wrapped the same way, so whichever the code under test reads sees the controlled day.
+const controlled = (name) => (items, restaurantId, fulfillmentMs, keys, ...rest) => {   // B5: the tables that priced the request ride through unchanged
   const isNow = Number.isFinite(fulfillmentMs) && Math.abs(fulfillmentMs - Date.now()) <= CLOCK_SKEW_MS;
   const used = isNow ? clock.ms : fulfillmentMs;
-  const out = real.weekendOnlyViolation(items, restaurantId, used, keys);
-  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out });
+  const out = real[name](items, restaurantId, used, keys, ...rest);
+  calls.push({ restaurantId, isNow, day: real.hnDayFromMs(used), result: out, rule: name });
   return out;
 };
-require.cache[P].exports = { ...real, weekendOnlyViolation };
+assert.ok(typeof real.weekendOnlyViolation === 'function' && typeof real.weekendRefusal === 'function', 'weekend clock: the two rules it wraps exist');
+require.cache[P].exports = { ...real, weekendOnlyViolation: controlled('weekendOnlyViolation'), weekendRefusal: controlled('weekendRefusal') };
 
 // set the day the intake gate sees; returns the Honduras day number it now reads
 function setDay(which) {

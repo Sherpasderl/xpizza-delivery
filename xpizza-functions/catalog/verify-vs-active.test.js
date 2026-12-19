@@ -23,7 +23,7 @@ const builtFrom = (rid, mutate) => {
   const s = JSON.parse(JSON.stringify(buildSourceFromCode(rid)));
   if (mutate) mutate(s);
   const i = sourceToBuildInputs(s);
-  return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras };
+  return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras };
 };
 const codeBuilt = (rid) => ({ ...buildCatalogV2(rid), extras: EXTRAS_BY_RESTAURANT[rid] || {} });
 const setPrice = (key, val) => (s) => { const it = s.items.find((x) => x.key === key); it.price = val; it.display.price = val; };

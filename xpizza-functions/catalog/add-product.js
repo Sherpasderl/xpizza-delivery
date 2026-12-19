@@ -108,7 +108,7 @@ function classifyItems(incoming, activeKeys) {
 // validator that runs after allocation still refuses — this only names the field).
 // authoring — the ONE platform authoring switch (catalog/platform-groups.js, §0c.7). Off ⇒ a new required-choice group is
 // refused for EVERY brand (choices_not_supported_yet); on ⇒ a group arrives as ONE atomic unit (see allocateGroups).
-function allocateAdditions({ incoming, stored, activeItems, keyMode, hwm, registryHasKey, fieldProblem = () => null, authoring = false, mint = null, prepareExisting = null }) {
+function allocateAdditions({ incoming, stored, activeItems, keyMode, hwm, registryHasKey, fieldProblem = () => null, authoring = false, mint = null, prepareExisting = null, firstMenu = false }) {
   const source = JSON.parse(JSON.stringify(incoming));
   // S1a: every frozen key — active or inert — stays TAKEN, and every frozen display id stays USED, so a renamed product's key is
   // never minted for another product and its id is never handed to a new one (D1 ruling condition 1).
@@ -118,7 +118,7 @@ function allocateAdditions({ incoming, stored, activeItems, keyMode, hwm, regist
   const storedByKey = new Map(((stored && stored.items) || []).filter((it) => isObj(it) && typeof it.key === 'string').map((it) => [it.key, it]));
   const { existing, fresh, allocated } = classifyItems(source, activeKeys);
 
-  if (fresh.length + allocated.length > MAX_ADDITIONS) {
+  if (!firstMenu && fresh.length + allocated.length > MAX_ADDITIONS) {   // B12b: a per-PUBLICATION budget — off while a catalog has no active version (first-menu.js)
     refuse('too_many_additions', `at most ${MAX_ADDITIONS} new products per publish (this edit has ${fresh.length + allocated.length})`);
   }
 
@@ -420,7 +420,7 @@ const ALWAYS_COMPARED = ['categories', 'variant_items', 'pickup_only_cats', 'wee
 const COMPARED_WHEN_AUTHORED = ['extra_categories', 'badges', 'exposure', 'extras_by_category', 'extras_by_item',
   'redeem_eligible_cats', 'redeem_eligible_items', 'redeem_eligible_extras']; function keepClearedMaps(structure, activeStructure) { return activeStructure && activeStructure.extras_by_item !== undefined && structure && structure.extras_by_item === undefined ? { ...structure, extras_by_item: {} } : structure; } function clearedMapsFor(structure, activeStructure, productRemoval) { const a = activeStructure && activeStructure.extras_by_item; return productRemoval || (isObj(a) && !Object.keys(a).length) ? keepClearedMaps(structure, activeStructure) : structure; }   // A-2 (Codex remove r2): a {} already published stays the clear whatever the switch — «Quitar del menú» (Codex remove-refs r1 P2-1, RULED): a derived extras_by_item that EMPTIES is an explicit clear `{}` (the forms keep an ABSENT map in force) — compared and published as `{}` while the active carries the map; sticky
 
-function compareToActive({ draftBuilt, activeBuilt, draftAuthored, renderedCategories, deletedIds = null, authoring = false, extrasAuthoring = false, textEdit = false, extrasCatalog = false, productRemoval = false, extraRenames = false }) {
+function compareToActive({ draftBuilt, activeBuilt, draftAuthored, renderedCategories, deletedIds = null, authoring = false, extrasAuthoring = false, textEdit = false, extrasCatalog = false, productRemoval = false, extraRenames = false, firstMenu = false }) {
   const active = new Map(activeBuilt.items.map((it) => [it.key, it]));
   const draft = new Map(draftBuilt.items.map((it) => [it.key, it]));
   const declared = deletedIds instanceof Set ? deletedIds : new Set(Array.isArray(deletedIds) ? deletedIds : []);
@@ -455,7 +455,7 @@ function compareToActive({ draftBuilt, activeBuilt, draftAuthored, renderedCateg
   }
 
   const additions = draftBuilt.items.filter((it) => !active.has(it.key));
-  if (additions.length > MAX_ADDITIONS) refuse('too_many_additions', `at most ${MAX_ADDITIONS} new products per publish (this edit has ${additions.length})`);
+  if (!firstMenu && additions.length > MAX_ADDITIONS) refuse('too_many_additions', `at most ${MAX_ADDITIONS} new products per publish (this edit has ${additions.length})`);
   // 1D add-product B (rev 6): the variant map. Every ACTIVE entry (e.g. Pad Thai) is frozen; a NEW entry is a whole new
   // group — its launcher AND every option are additions — and only while the platform authoring switch is on. Choices
   // can never be added to (or claimed by) an existing product.
@@ -714,8 +714,16 @@ function denyExtrasOf(ex) {
 // unpublished group removed, back to today's ABSENT shape) only while the ACTIVE catalog has no variant map at all — so
 // every entry is an unpublished addition, which compareToActive validates as whole new groups. Any other authored field
 // added or dropped is refused exactly as before.
-function assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false } = {}) {
-  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && k === 'staged_categories');   // S4: the sections switch lets a save add / drop staged categories
+// B12b server r3 §2.5 (Codex #867 P2-5) — the authored fields the Extras-page writer's FIRST group introduces on a catalog that has no
+// extras (exposure-transitions group.create: the group order, and the attachment). Each may APPEAR — and, while still unpublished,
+// DISAPPEAR back to absent — only while the ACTIVE structure has no such field (`activeLacks`); the content is then judged as whole new
+// groups by the Extras rules. catalog/new-section-extras.test.js drives the real writer and fails if it introduces a field not listed.
+const FIRST_EXTRAS_FIELDS = Object.freeze(['extra_categories', 'exposure']);
+function assertSameAuthoredFields(incomingStructure, storedStructure, { activeHasVariantItems = true, stagedFree = false, activeLacks = [] } = {}) {
+  // B12b: with the sections switch the two availability lists follow the same door — a first entry makes the key appear, the last
+  // removal makes it disappear (absent = none; section-compare judgeAvailability judges the membership itself)
+  const exempt = (k) => (!activeHasVariantItems && k === 'variant_items') || (stagedFree === true && (k === 'staged_categories' || k === 'pickup_only_cats' || k === 'weekend_only_cats'))
+    || (FIRST_EXTRAS_FIELDS.includes(k) && Array.isArray(activeLacks) && activeLacks.includes(k));   // S4: the sections switch lets a save add / drop staged categories
   const a = Object.keys(incomingStructure || {}).filter((k) => !exempt(k)).sort();
   const b = Object.keys(storedStructure || {}).filter((k) => !exempt(k)).sort();
   if (!sameJson(a, b)) refuse('structure_changed', `the menu's structure fields cannot be added or removed here (${a.join(',')} vs ${b.join(',')})`, { field: 'structure' });
@@ -781,7 +789,7 @@ function rederiveOptionNames(source) {
 module.exports = {
   textCapProblems, rederiveOptionNames, TEXT_FIELDS,   // S1a
   MAX_ADDITIONS, TMP_RE, AddProductError, normalizeName, tidyName, slugify, sameJson,
-  resolveKeyMode, classifyItems, allocateAdditions, compareToActive, assertSameAuthoredFields, isGroupVariant, optionName, prospectiveAdditionNames,
+  resolveKeyMode, classifyItems, allocateAdditions, compareToActive, assertSameAuthoredFields, FIRST_EXTRAS_FIELDS, isGroupVariant, optionName, prospectiveAdditionNames,
   samePhotoStates,      // DISH PHOTOS A2: parity-tested against photos/photo-state.js
   changesNothingElse,   // PLAN-public-menu-display T1 (portal r1 #3): the SAME «anything but a category name» rule, read by draft-assess
   ALWAYS_COMPARED, COMPARED_WHEN_AUTHORED, keepClearedMaps, clearedMapsFor,

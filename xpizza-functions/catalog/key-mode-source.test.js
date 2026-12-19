@@ -18,32 +18,28 @@ const SEEDED_PROFILE_MODE = { x_pizza: 'name', la_musa: 'id' };   // tools/seed-
 
 for (const rid of ['x_pizza', 'la_musa']) {
   const seeded = buildSourceFromCode(rid);
-  assert.strictEqual(seeded.key_mode, MP.defaultKeyMode(rid), `${rid}: the seed writes the default mode`);
+  assert.strictEqual(seeded.key_mode, require('./form-menu-source').codeSeedPairOf(rid).key_mode, `${rid}: the seed writes the code seed's own mode`);
   assert.strictEqual(seeded.key_mode, SEEDED_PROFILE_MODE[rid], `${rid}: which is the profile's seeded pricing_key_mode`);
 
   // validate THROUGH the mode: the right one passes, the other one contradicts every stored key, a malformed one is refused
   assert.doesNotThrow(() => validateSource(seeded, rid));
-  assert.doesNotThrow(() => validateSource(without(seeded), rid), 'a legacy source with no key_mode validates through the default');
+  assert.throws(() => validateSource(without(seeded), rid), /source_malformed: .*key_mode is required/, `🔴 ${rid}: a source with no key_mode is refused (B5: there is no restaurant default)`);
   const other = seeded.key_mode === 'id' ? 'name' : 'id';
-  assert.throws(() => validateSource({ ...clone(seeded), key_mode: other }, rid), /key does not match its display record/, `${rid}: a contradicting mode fails`);
+  // (the other mode with an extras model that is valid under it — `qty` requires `id` — so the refusal asserted is the KEY check's)
+  assert.throws(() => validateSource({ ...clone(seeded), key_mode: other, extras_model: 'count_once' }, rid), /key does not match its display record/, `${rid}: a contradicting mode fails`);
+  if (other === 'name' && seeded.extras_model === 'qty') assert.throws(() => validateSource({ ...clone(seeded), key_mode: other }, rid), /pricing_pair_invalid/, `${rid}: name + qty is not a valid pair`);
   for (const bad of ['ID', '', 1, null, ['id']]) {
     assert.throws(() => validateSource({ ...clone(seeded), key_mode: bad }, rid), /source_malformed: .*key_mode/, `${rid}: key_mode ${JSON.stringify(bad)} is refused`);
   }
 
-  // BUILD ↔ PUBLISH parity: writing the default changes nothing the build produces, and the build carries the mode
+  // BUILD: the build carries the source's mode; a source without one cannot be built (no default to fall to)
   const a = buildSourceCandidate(rid, seeded);
-  const b = buildSourceCandidate(rid, without(seeded));
   assert.strictEqual(a.inputs.keyMode, seeded.key_mode, `SRC-INPUTS ${rid}`);
-  assert.strictEqual('keyMode' in b.inputs, false, 'no mode ⇒ the build inputs are today\'s shape');
   assert.strictEqual(a.built.key_mode, seeded.key_mode, `SRC-BUILT ${rid}`);
-  assert.strictEqual('key_mode' in b.built, false, 'no mode ⇒ the built candidate is today\'s shape');
-  const { key_mode: _km, ...aRest } = a.built;   // eslint-disable-line no-unused-vars
-  assert.deepStrictEqual(aRest, b.built, `${rid}: items / extras / structure are byte-identical with and without the written default`);
-  assert.deepStrictEqual(JSON.stringify(sourceToBuildInputs(without(seeded))), JSON.stringify(b.inputs));
+  assert.throws(() => buildSourceCandidate(rid, without(seeded)), /key_mode/, `🔴 ${rid}: a source with no key_mode cannot be built`);
   // the candidate a publish validates carries it too
   assert.strictEqual(candidateSource(rid, { items: a.built.items, extras: seeded.extras, structure: a.built.structure, key_mode: a.built.key_mode }).key_mode, seeded.key_mode, `SRC-CANDIDATE ${rid}`);
-  assert.strictEqual('key_mode' in candidateSource(rid, { items: b.built.items, extras: seeded.extras, structure: b.built.structure }), false);
-  ok(`${rid}: seed writes the profile's mode; validation derives through it (contradicting / malformed refused); build ↔ publish byte-identical`);
+  ok(`${rid}: seed writes the profile's mode; validation derives through it (absent / contradicting / malformed refused); the build carries it`);
 }
 
 // a config-only third restaurant keyed by id: validates and builds with NO code change, and its keys follow the mode
@@ -55,7 +51,7 @@ for (const rid of ['x_pizza', 'la_musa']) {
   // assertion is on the KEY check alone — with its mode every key passes; without it the first key is a mismatch)
   const reason = (s) => { try { validateSource(s, 'tb_merch_3'); return 'valid'; } catch (e) { return String(e.message); } };
   assert.match(reason(src), /badge \S+ is not one the renderer can select/, `SRC-THIRD id-keyed third restaurant gets past every key and id check to the renderer contract (${reason(src).slice(0, 120)})`);
-  assert.match(reason(without(src)), /key does not match its display record/, 'without its mode it is judged by the default (name) and fails on the key');
+  assert.match(reason(without(src)), /key_mode is required/, 'without its mode it is refused — never judged by a default');
   let built;
   try { built = buildCatalogV2('tb_merch_3', { ...(({ formData, priceTable, extras }) => ({ formData, priceTable, extrasTable: extras }))(sourceToBuildInputs(src)), keyMode: 'id' }); }
   catch (e) { assert.fail(`SRC-THIRD-BUILD the build keys by the mode (it threw: ${String(e && e.message).slice(0, 120)})`); }

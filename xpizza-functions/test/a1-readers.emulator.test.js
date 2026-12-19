@@ -73,7 +73,7 @@ const { sourceRefOf, canonicalize } = require('../catalog/source-store');
 const { publishVersion } = require('../catalog/catalog-publish');
 const { backfillIdentities } = require('../catalog/identity-backfill');
 const { catalogSnapshot } = require('../catalog/generate-form-bundle');
-const { getActivePointer } = require('../catalog/catalog-firestore');
+const { getActivePointer, getRestaurantDocs } = require('../catalog/catalog-firestore');
 const { makeRtdbMirror } = require('../catalog/mirror-rtdb');
 const SCHED = require('../scheduled-orders');
 const T3 = require('../contract/third-brand');   // the R3 third synthetic brand (every dish key renamed — no x_pizza literal can match)
@@ -103,6 +103,30 @@ function resolveBaseId(fromFile, id) {
   const f = rel.endsWith('.js') ? rel : `${rel}.js`;
   return BASE_FILES.includes(f) ? f : null;
 }
+// B5: the BASE revision predates the key mode as an argument — the mode was the restaurant's own, in code, and commit B deleted that
+// default. The BASE files' calls into these five CURRENT modules are given the mode the old rule gave the restaurant: the one its
+// ACTIVE VERSION states (BASE_MODE, recorded from the real reader when each restaurant is seeded). A mode the caller hands in wins.
+const BASE_MODE = {};
+const B5_SHIMS = {
+  'catalog/menu-gates.js': (cur, km) => ({ ...cur, absentFromMenu: (items, rid, known, keyMode) => cur.absentFromMenu(items, rid, known, km(rid, keyMode)) }),
+  'availability-gate.js': (cur, km) => ({ ...cur, checkItemAvailability: (db, items, rid, keyMode) => cur.checkItemAvailability(db, items, rid, km(rid, keyMode)) }),
+  'quote-token.js': (cur, km) => ({ ...cur, normalizeCartForFingerprint: (items, rid, keyMode) => cur.normalizeCartForFingerprint(items, rid, km(rid, keyMode)) }),
+  'catalog/group-intake.js': (cur, km) => ({ ...cur, groupIssues: (a) => cur.groupIssues({ ...a, keyMode: km(a.restaurantId, a.keyMode) }) }),
+  // the weekend verdict: the BASE handlers hand in this request's gate read (a Set) and expect the old answer — the offending dish's
+  // name, or null. The current rule answers { violation } for that same Set; a read that knows nothing has no BASE equivalent here
+  // (the old code rule is deleted), so it fails the premise instead of being guessed.
+  'menu-pricing.js': (cur, km) => ({ ...cur, weekendOnlyViolation: (items, rid, ms, known) => { assert.ok(known instanceof Set, 'premise: the BASE handler\'s gate read knew the weekend keys'); return cur.weekendOnlyViolation(items, rid, ms, known, cur.attachTablesKeyMode({}, km(rid))).violation; } }),   // the keys are read in the restaurant's own mode (BASE_MODE)
+};
+const b5Shims = {};
+function b5Shim(fromFile, id) {
+  if (!id.startsWith('.')) return null;
+  const rel = path.relative(DIR, path.resolve(path.dirname(path.join(DIR, fromFile)), id)).replace(/\\/g, '/');
+  const f = rel.endsWith('.js') ? rel : `${rel}.js`;
+  if (!B5_SHIMS[f]) return null;
+  const km = (rid, given) => { if (given != null) return given; assert.ok(BASE_MODE[rid], `premise: the key mode of ${rid}'s active version was recorded at seed`); return BASE_MODE[rid]; };
+  if (!b5Shims[f]) b5Shims[f] = B5_SHIMS[f](require(path.join(DIR, f)), km);
+  return b5Shims[f];
+}
 function loadBase(rel) {
   if (baseMods[rel]) return baseMods[rel].exports;
   const src = execFileSync('git', ['show', `${BASE}:xpizza-functions/${rel}`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -111,7 +135,7 @@ function loadBase(rel) {
   m.filename = filename;
   m.paths = Module._nodeModulePaths(path.dirname(filename));
   const real = m.require.bind(m);
-  m.require = (id) => { const b = resolveBaseId(rel, id); return b ? loadBase(b) : real(id); };
+  m.require = (id) => { const b = resolveBaseId(rel, id); return b ? loadBase(b) : (b5Shim(rel, id) || real(id)); };
   baseMods[rel] = m;
   m._compile(src, filename);
   return m.exports;
@@ -123,6 +147,7 @@ async function seed(rid) {
   const { input } = buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: `a1-${rid}` });
   await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
   await backfillIdentities(fs, rid, catalogSnapshot(rid), { captured: await getActivePointer(fs, rid) });
+  BASE_MODE[rid] = (await getRestaurantDocs(fs, rid)).keyMode;   // B5: the active version's own key mode (for the BASE handlers' shims)
 }
 function post(handler, body, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -179,6 +204,7 @@ async function failingOrderWrite(oid, fn) {
     const pub = await T3.publishThirdBrand(fs, { mirror: makeRtdbMirror(rtdb) });
     assert.ok(pub.versionId && pub.source.items.every((i) => /^R3 /.test(i.key)), 'premise — the third brand published, every key renamed');
     T3_ITEM = pub.source.items[0];
+    BASE_MODE[T3.THIRD] = (await getRestaurantDocs(fs, T3.THIRD)).keyMode;   // B5: the third brand's active version's own key mode
     await rtdb.ref(`restaurants/${T3.THIRD}/identity`).set(identityFor(T3.THIRD));
   }
   await rtdb.ref('config/redemption_enabled').set(true);

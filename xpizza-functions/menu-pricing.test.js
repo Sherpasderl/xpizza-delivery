@@ -2,12 +2,17 @@
 
 // Unit + golden test for the restaurant-keyed server pricing (menu-pricing.js).
 // Proves: (a) X. Pizza behavior is byte-identical to the original inline computeServerTotal
-// (name-keyed, default restaurantId, same error strings, same qty bounds, extras fold once);
+// (name-keyed, same error strings, same qty bounds, extras fold once);
 // (b) the #1 contract — x_pizza keys by NAME ONLY (a posted id is ignored, no reroute), la_musa
 // keys by id; (c) cross-restaurant isolation; (d) the La Musa 40-item menu prices exactly.
 // Run: node menu-pricing.test.js
 const assert = require('assert');
-const { MENU_BY_RESTAURANT, computeServerTotal } = require('./menu-pricing');
+const MP = require('./menu-pricing');
+const { MENU_BY_RESTAURANT } = MP;
+const { codeTables, tablesWith, withWeekend } = require('./test/_code-tables');
+// B5: pricing takes TABLES THAT STATE THEIR PAIR — no restaurant default, no in-code path. These cells price the two code-seeded
+// restaurants' in-code tables with their seed pair (x_pizza: name + count_once; la_musa: id + qty), handed in as tables.
+const computeServerTotal = (items, rid = 'x_pizza', tables = codeTables(rid)) => MP.computeServerTotal(items, rid, tables);
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
@@ -39,7 +44,31 @@ assert.ok(computeServerTotal([{ name: 'Margherita', qty: 1 }], 'la_musa').error.
 assert.ok(computeServerTotal([{ id: 'dimsum_01', qty: 1 }], 'x_pizza').error.startsWith('unknown menu item')); ok('la_musa id not priceable under x_pizza');
 
 // ── unknown restaurant → fail closed ──
-assert.deepStrictEqual(computeServerTotal([{ name: 'Margherita', qty: 1 }], 'taco_bell'), { total: NaN, error: 'unknown restaurant: taco_bell' }); ok('unknown restaurant rejected');
+assert.throws(() => MP.computeServerTotal([{ name: 'Margherita', qty: 1 }], 'taco_bell'), /pricing_tables_required/); ok('no tables ⇒ a loud throw (the in-code path is retired)');
+assert.throws(() => MP.computeServerTotal([{ name: 'Margherita', qty: 1 }], 'taco_bell', codeTables('x_pizza')), /pricing_tables_restaurant_mismatch/); ok('another restaurant\'s tables ⇒ refused (PIN B)');
+// ── B5: the pair is DATA on the tables — never a restaurant default ──
+{
+  const bare = () => ({ restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: MP.EXTRAS_BY_RESTAURANT.x_pizza });
+  assert.throws(() => MP.computeServerTotal([{ name: 'Margherita', qty: 1 }], 'x_pizza', bare()), /pricing_pair_missing/, '🔴 B5-PAIR-REQUIRED: tables without a pair must never price');
+  assert.throws(() => MP.computeServerTotal([{ name: 'Margherita', qty: 1 }], 'x_pizza', MP.attachTablesKeyMode(bare(), 'name')), /pricing_pair_missing/, '🔴 B5-PAIR-REQUIRED: the key mode alone is not a pair');
+  assert.throws(() => MP.summaryLines([{ name: 'Margherita', qty: 1 }], 'x_pizza', null, bare()), /pricing_pair_missing/, '🔴 B5-PAIR-REQUIRED summary');
+  assert.throws(() => MP.withPair(bare(), { key_mode: 'name', extras_model: 'qty' }), /pricing_pair_invalid/, '🔴 B5-PAIR-VALID: qty requires id');
+  assert.throws(() => MP.effectiveKeyMode(undefined), /key_mode_missing/); assert.throws(() => MP.effectiveKeyMode('slug'), /key_mode_invalid/);
+  assert.throws(() => MP.itemPricingKey({ name: 'Margherita', id: 'x' }, 'x_pizza'), /key_mode_missing/, '🔴 B5-NO-DEFAULT: a key is never read without a stated mode');
+  ok('B5: no tables / no pair / no mode ⇒ a loud throw, never a default');
+  // the SAME restaurant id and the SAME prices, priced under each valid pair — the id decides nothing
+  const t = (pair) => tablesWith({ restaurantId: 'r3', menu: { d1: 100, 'Dish One': 100 }, extras: { e1: 10, 'Extra One': 10 } }, pair);
+  const line = [{ id: 'd1', name: 'Dish One', qty: 2, extras: [{ id: 'e1', name: 'Extra One', qty: 3 }] }];
+  assert.deepStrictEqual(MP.computeServerTotal(line, 'r3', t({ key_mode: 'id', extras_model: 'qty' })), { total: 230, error: null }, '🔴 B5-PAIR id + qty: the stated quantity is charged');
+  assert.deepStrictEqual(MP.computeServerTotal(line, 'r3', t({ key_mode: 'id', extras_model: 'count_once' })), { total: 210, error: null }, '🔴 B5-PAIR id + count_once: each entry once');
+  assert.deepStrictEqual(MP.computeServerTotal(line, 'r3', t({ key_mode: 'name', extras_model: 'count_once' })), { total: 210, error: null }, '🔴 B5-PAIR name + count_once');
+  const dup = [{ id: 'd1', name: 'Dish One', qty: 1, extras: [{ id: 'e1', name: 'Extra One', qty: 1 }, { id: 'e1', name: 'Extra One', qty: 1 }] }];
+  assert.strictEqual(MP.computeServerTotal(dup, 'r3', t({ key_mode: 'id', extras_model: 'qty' })).error, 'duplicate extra e1', '🔴 B5-PAIR qty refuses a duplicate');
+  assert.deepStrictEqual(MP.computeServerTotal(dup, 'r3', t({ key_mode: 'id', extras_model: 'count_once' })), { total: 120, error: null }, '🔴 B5-PAIR count_once counts each entry');
+  // a founder's id with the OTHER founder's pair follows the pair, not the id
+  assert.deepStrictEqual(MP.computeServerTotal([{ id: 'rice_03', qty: 1, extras: [{ id: 'protein_chicken', qty: 2 }] }], 'la_musa', codeTables('la_musa', { key_mode: 'id', extras_model: 'count_once' })), { total: 448 + 65, error: null }, '🔴 B5-NO-BRAND-RULE: the restaurant id decides nothing');
+  ok('B5: the three valid pairs price by the pair the tables state — for any restaurant id');
+}
 
 // ── table integrity ──
 assert.equal(Object.keys(MENU_BY_RESTAURANT.x_pizza).length, 24); ok('x_pizza table has 24 items (NY split: Jamon o Pepperoni → Jamon + Pepperoni)');
@@ -112,26 +141,56 @@ assert.deepStrictEqual(computeServerTotal([{ id: 'noodle_01_pollo', qty: 1 }, { 
 assert.deepStrictEqual(computeServerTotal([{ id: 'noodle_01_camaron', qty: 2 }], 'la_musa'), { total: 828, error: null }); ok('la_musa same protein qty 2 = 828');
 assert.equal(computeServerTotal([{ id: 'noodle_01_bogus', qty: 1 }], 'la_musa').error !== null, true); ok('la_musa unknown variant id rejected');
 
-// ── 18" NY weekend-only availability checker (Fri/Sat/Sun), x_pizza-scoped, schedule-aware ──
-const { hnDayFromMs, weekendOnlyViolation } = require('./menu-pricing');
+// ── the weekend verdict (B5): the policy is DATA — this request's gate read, else the tables that priced it; never a code list ──
+const { hnDayFromMs, weekendOnlyViolation } = MP;
 const FRI = Date.UTC(2026, 7, 15, 0, 0);   // 2026-08-14 18:00 HN = Friday
 const SAT = Date.UTC(2026, 7, 16, 0, 0);
 const SUN = Date.UTC(2026, 7, 17, 0, 0);
 const MON = Date.UTC(2026, 7, 18, 0, 0);   // 2026-08-17 18:00 HN = Monday
 assert.equal(hnDayFromMs(FRI), 5); ok('hnDayFromMs: Fri → 5');
 assert.equal(hnDayFromMs(MON), 1); ok('hnDayFromMs: Mon → 1');
-const ny = [{ name: 'Margherita NY', qty: 1 }];
-assert.equal(weekendOnlyViolation(ny, 'x_pizza', MON), 'Margherita NY'); ok('NY + weekday → blocked (offending name)');
-assert.equal(weekendOnlyViolation(ny, 'x_pizza', FRI), null); ok('NY + Friday → ok');
-assert.equal(weekendOnlyViolation(ny, 'x_pizza', SAT), null); ok('NY + Saturday → ok');
-assert.equal(weekendOnlyViolation(ny, 'x_pizza', SUN), null); ok('NY + Sunday → ok');
-assert.equal(weekendOnlyViolation([{ name: 'Margherita', qty: 1 }], 'x_pizza', MON), null); ok('non-NY item weekday → ok');
-assert.equal(weekendOnlyViolation([{ name: 'Margherita', qty: 1 }, { name: 'Jamon NY', qty: 1 }], 'x_pizza', MON), 'Jamon NY'); ok('mixed cart weekday → the offending NY name');
-assert.equal(weekendOnlyViolation(ny, 'la_musa', MON), null); ok('la_musa → no weekend rule (x_pizza scoped)');
-assert.equal(weekendOnlyViolation([], 'x_pizza', MON), null); ok('empty cart → null');
-assert.equal(weekendOnlyViolation(null, 'x_pizza', MON), null); ok('non-array items → null (defensive)');
-for (const nm of ['Carnivora NY', 'Margherita NY', 'Cacio e Pepe NY', 'Mushroom NY', 'Jamon NY', 'Pepperoni NY', 'Crispy Bacon NY'])
-  assert.equal(weekendOnlyViolation([{ name: nm, qty: 1 }], 'x_pizza', MON), nm);
-ok('all 7 NY names blocked on a weekday');
+// the weekend-only keys, derived by the publisher's own function from the real seed source (never typed here)
+const { buildSourceFromCode } = require('./tools/seed-source-store');
+const { weekendOnlyKeysFrom } = require('./catalog/menu-gates');
+const { sourceToBuildInputs } = require('./catalog/source-store');
+const { buildCatalogV2 } = require('./catalog/form-menu-source');
+const NY = (() => { const src = buildSourceFromCode('x_pizza'); const i = sourceToBuildInputs(src); return weekendOnlyKeysFrom('x_pizza', buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode })); })();
+assert.ok(NY instanceof Set && NY.size >= 1 && [...NY].every((k) => Object.prototype.hasOwnProperty.call(MENU_BY_RESTAURANT.x_pizza, k)), 'premise: the seed source has weekend-only dishes');
+const nyName = [...NY].sort()[0]; const ny = [{ name: nyName, qty: 1 }];
+const plainName = Object.keys(MENU_BY_RESTAURANT.x_pizza).find((k) => !NY.has(k)); const plain = [{ name: plainName, qty: 1 }];
+const X = () => codeTables('x_pizza');                       // tables that state NO weekend policy
+const XW = () => withWeekend('x_pizza', NY);                 // tables whose version published the policy
+// (1) the healthy gate read knows the set
+assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, NY, X()), { violation: nyName }); ok('known set: weekend-only dish on a weekday → blocked (the offending name)');
+for (const d of [FRI, SAT, SUN]) assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', d, NY, X()), { violation: null });
+ok('known set: Fri / Sat / Sun → allowed');
+assert.deepStrictEqual(weekendOnlyViolation(plain, 'x_pizza', MON, NY, X()), { violation: null }); ok('known set: a plain dish on a weekday → allowed');
+assert.deepStrictEqual(weekendOnlyViolation([...plain, ...ny], 'x_pizza', MON, NY, X()), { violation: nyName }); ok('known set: mixed cart → the offending dish');
+for (const k of NY) assert.deepStrictEqual(weekendOnlyViolation([{ name: k, qty: 1 }], 'x_pizza', MON, NY, X()), { violation: k });
+ok(`known set: all ${NY.size} weekend-only dishes blocked on a weekday`);
+assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, new Set(), X()), { violation: null }); ok('known EMPTY set (authored, none): nothing is restricted');
+// (2) the gate read knows nothing ⇒ the policy of the tables that priced the request
+assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, null, XW()), { violation: nyName }, '🔴 B5-WEEKEND-FROM-TABLES: an outage must still block a weekend-only dish on a weekday'); ok('gate unknown: the tables\' policy blocks the dish on a weekday');
+assert.deepStrictEqual(weekendOnlyViolation(plain, 'x_pizza', MON, null, XW()), { violation: null }); ok('gate unknown: a plain dish passes on the tables\' policy');
+assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, null, withWeekend('x_pizza', [])), { violation: null }); ok('gate unknown: tables with an authored EMPTY policy restrict nothing');
+// (3) unknown from both ⇒ FAIL CLOSED on a weekday, open on a weekend day
+assert.deepStrictEqual(weekendOnlyViolation(plain, 'x_pizza', MON, null, X()), { refused: 'menu_updating' }, '🔴 B5-WEEKEND-UNKNOWN-CLOSED: no policy anywhere on a weekday must refuse, never open'); ok('unknown everywhere on a weekday → refused (menu_updating), even a plain dish');
+for (const d of [FRI, SAT, SUN]) assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', d, null, X()), { violation: null });
+ok('unknown everywhere on Fri / Sat / Sun → nothing is restricted, the order proceeds');
+for (const bad of [Promise.resolve(NY), [...NY], { has: () => true }, 'ny', 0, undefined]) assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, bad, X()), { refused: 'menu_updating' }, '🔴 B5-WEEKEND-MALFORMED: a malformed set is «unknown», never open');
+ok('a malformed injected set (a Promise, an array, a look-alike) is unknown → refused on a weekday');
+for (const badPolicy of [{ keys: [...NY] }, { authored: false, keys: [] }, { authored: true, keys: 'ny' }, { authored: true, keys: [1] }, { authored: true, keys: [], more: 1 }])
+  assert.deepStrictEqual(weekendOnlyViolation(ny, 'x_pizza', MON, null, tablesWith({ restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: {} }, { key_mode: 'name', extras_model: 'count_once', weekend_policy: badPolicy })), { refused: 'menu_updating' }, '🔴 B5-WEEKEND-MALFORMED wrapper');
+ok('a malformed published wrapper is unknown → refused on a weekday');
+// (4) no restaurant rule: the SAME policy blocks any restaurant, keyed by ITS tables' mode
+{
+  const t3 = tablesWith({ restaurantId: 'r3', menu: { wk1: 100, d1: 50 }, extras: {} }, { key_mode: 'id', extras_model: 'qty', weekend_policy: { authored: true, keys: ['wk1'] } });
+  assert.deepStrictEqual(weekendOnlyViolation([{ id: 'wk1', name: 'Fin de semana', qty: 1 }], 'r3', MON, null, t3), { violation: 'Fin de semana' }, '🔴 B5-WEEKEND-THIRD: a third restaurant\'s weekend dish is blocked from data alone');
+  assert.deepStrictEqual(weekendOnlyViolation([{ id: 'd1', name: 'wk1', qty: 1 }], 'r3', MON, null, t3), { violation: null }, 'keyed by the tables\' mode (id), never by the name');
+  assert.deepStrictEqual(weekendOnlyViolation(ny, 'la_musa', MON, null, codeTables('la_musa')), { refused: 'menu_updating' }, '🔴 B5-NO-BRAND-RULE: no restaurant is «exempt» by its id — unknown is unknown');
+  ok('a third restaurant with weekend dishes is blocked with no code change; no restaurant is exempt by id');
+}
+assert.deepStrictEqual(weekendOnlyViolation([], 'x_pizza', MON, NY, X()), { violation: null }); ok('empty cart → no violation');
+assert.deepStrictEqual(weekendOnlyViolation(null, 'x_pizza', MON, NY, X()), { violation: null }); ok('non-array items → no violation (defensive)');
 
 console.log(`menu-pricing: OK (${n} cases)`);

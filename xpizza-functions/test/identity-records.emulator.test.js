@@ -69,8 +69,10 @@ async function asPreP1(rid, versionId) {
   await vref.update({ identity_activation: admin.firestore.FieldValue.delete(), identity_certified: admin.firestore.FieldValue.delete() });
 }
 async function seedPreP1(rid, { dataFrom = rid } = {}) {
-  await sourceRefOf(fs, rid).set(canonicalize(buildSourceFromCode(dataFrom)));
-  const { input } = buildPublishCandidate(dataFrom, { activeVersionId: null }, { source_sha: `idr-${rid}` });
+  const named = (v) => (rid === dataFrom ? v : require('./_formless-names').withCategoryNames(v));   // B12: a re-homed menu has no order form, so its categories are named
+  await sourceRefOf(fs, rid).set(canonicalize(named(buildSourceFromCode(dataFrom))));
+  const { input: built } = buildPublishCandidate(dataFrom, { activeVersionId: null }, { source_sha: `idr-${rid}` });
+  const input = { ...built, structure: named(built.structure) };
   const res = await publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) });
   await vrefOf(rid, res.versionId).update({ identity_activation: admin.firestore.FieldValue.delete() });
   await backfillIdentities(fs, rid, catalogSnapshot(dataFrom), { captured: await getActivePointer(fs, rid) });
@@ -81,8 +83,8 @@ async function seedPreP1(rid, { dataFrom = rid } = {}) {
 async function republish(rid, dataFrom, sha) {
   const src = (await sourceRefOf(fs, rid).get()).data();
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(dataFrom, { formData: inputs.formData, priceTable: inputs.priceTable });
-  const input = { items: built.items, structure: built.structure, extras: inputs.extras,
+  const built = buildCatalogV2(dataFrom, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  const input = { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model,
     extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })), source_sha: sha };
   const cur = await getActivePointer(fs, rid);
   return publishVersion(fs, rid, input, { expected: { activeVersionId: cur.version }, mirror: makeRtdbMirror(rtdb) });
@@ -134,7 +136,7 @@ const mirrorVal = async (rid) => (await rtdb.ref(`catalog_snapshot/${rid}`).get(
   console.log(`    §3b measured record bytes: ${JSON.stringify(bytes)} → 4 × ${largest} = ${4 * largest}; RECORD_BOUND_BYTES = ${R.RECORD_BOUND_BYTES}; node cap ${R.NODE_CAP_BYTES}`);
   // 🔴 PINNED: the measured numbers (any catalog growth that moves them fails here and forces a re-measure) and the
   // constant derived from them (4 × the larger, rounded UP to the next KiB).
-  const MEASURED = { x_pizza_certified: 12677, la_musa_uncertified: 21098, la_musa_certified: 22936 };   // re-measured 2026-11-01 (PLAN 4 fields; was 12211 / 19949 / 21787)
+  const MEASURED = { x_pizza_certified: 12716, la_musa_uncertified: 21137, la_musa_certified: 22975 };   // re-measured 2026-12-08 (B5: the structure states weekend_policy { authored: true }, +39 bytes each; was 12677 / 21098 / 22936, 2026-11-01 PLAN 4 fields; 12211 / 19949 / 21787 before)
   assert.deepStrictEqual(bytes, MEASURED, '🔴 the §3b measurement moved — re-measure and re-pin RECORD_BOUND_BYTES');
   assert.strictEqual(R.RECORD_BOUND_BYTES, 4 * largest, 'RECORD_BOUND_BYTES = EXACTLY 4 × the larger record (advisor amendment: no rounding)');
   assert.strictEqual(R.NODE_CAP_BYTES, 8 * R.RECORD_BOUND_BYTES + 4096);

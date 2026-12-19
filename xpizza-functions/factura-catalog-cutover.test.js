@@ -11,8 +11,8 @@ const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, resolvePriceTables } = require
 const { pricedLineItems } = require('./factura/pricing');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const XP = (over = {}) => ({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza, ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT.x_pizza, ...(over.extras || {}) } });
-const LM = { restaurantId: 'la_musa', menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa };
+const XP = (over = {}) => require('./test/_code-tables').seedPair({ restaurantId: 'x_pizza', menu: { ...MENU_BY_RESTAURANT.x_pizza, ...(over.menu || {}) }, extras: { ...EXTRAS_BY_RESTAURANT.x_pizza, ...(over.extras || {}) } });   // B5: tables state their pair (the code seed's)
+const LM = require('./test/_code-tables').seedPair({ restaurantId: 'la_musa', menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa });
 // A representative X. Pizza cart: single, multi-qty, extras, multi-line, and an 18" NY item.
 const CARTS = [
   [{ name: 'Margherita', qty: 1 }],
@@ -69,7 +69,7 @@ ok('PIN B: UNTAGGED tables → THROWS (a tag is mandatory)');
   // Post-1b-1b, resolvePricingTables never returns null — on catalog trouble it hands back a
   // code-TAGGED object. The factura site must price from it without throwing (it is not a
   // hard-contract seam: a fiscal document must never be dropped because the catalog blinked).
-  const codeTagged = { restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza };
+  const codeTagged = require('./test/_code-tables').seedPair({ restaurantId: 'x_pizza', menu: MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza });
   let r;
   assert.doesNotThrow(() => { const { menu, extraPrices } = viaResolver(codeTagged); r = pricedLineItems(CARTS[0], menu, extraPrices); });
   assert.deepStrictEqual(r, pricedLineItems(CARTS[0], MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza));
@@ -81,8 +81,8 @@ ok('PIN B: UNTAGGED tables → THROWS (a tag is mandatory)');
   const r = pricedLineItems([{ name: 'Ham', qty: 1 }], MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza);
   assert.strictEqual(r.error, null);
   assert.strictEqual(r.items[0].line_gross_cents, MENU_BY_RESTAURANT.x_pizza.Ham * 100);
-  assert.deepStrictEqual(resolvePriceTables('x_pizza', null), { menu: MENU_BY_RESTAURANT.x_pizza, extraPrices: EXTRAS_BY_RESTAURANT.x_pizza });
-  ok('backward compat: pricedLineItems unchanged; resolvePriceTables(rid, null) → the code tables');
+  assert.throws(() => resolvePriceTables('x_pizza', null), /pricing_tables_required/, '🔴 B5: no tables ⇒ refused — there is no in-code pricing path');
+  ok('pricedLineItems unchanged; resolvePriceTables(rid, null) is refused (B5: no code tables behind pricing)');
 }
 
 // ── 6. STRUCTURAL: both non-redeem factura sites are cut, and the branches that must NOT move ──

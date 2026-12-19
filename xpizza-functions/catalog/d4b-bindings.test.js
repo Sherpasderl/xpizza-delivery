@@ -42,9 +42,10 @@ function contextFor(rid) {
     ...s.extras.map((e, k) => ({ kind: 'extra', legacyKey: e.key, canonicalId: `CID-${rid}-E${String(k).padStart(3, '0')}`, label: e.display.name }))] };
 }
 // Tables carrying that context exactly as production does: through the REAL resolver's envelope.
+const KM = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the key mode the restaurant's version states (seed data)
 async function tablesWithContext(rid, context = contextFor(rid)) {
   const t = F.tablesFor(rid);
-  const res = createPricingResolver({ reader: { getTables: async () => ({ menu: t.menu, extras: t.extras, versionId: 'v1', seq: 1 }) }, alarm: () => {}, context: { resolve: () => context } });
+  const res = createPricingResolver({ reader: { getTables: async () => ({ menu: t.menu, extras: t.extras, versionId: 'v1', seq: 1, keyMode: KM(rid), meta: { extras_model: require('./form-menu-source').codeSeedPairOf(rid).extras_model } }) }, alarm: () => {}, context: { resolve: () => context } });
   return res.getPricingTables(rid);
 }
 const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_id: null, components: {}, redemption_ref: null, issued_at: NOW, expires_at: NOW + 600000, quote_id: 'q1', ...payload }, SECRET);
@@ -89,8 +90,8 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   // ── 1. STRUCTURAL GOLDEN: a canonical projection = the legacy structure with ONLY the keys substituted ──────
   for (const rid of F.RIDS) {
     const ctx = contextFor(rid), carts = F.cartsFor(rid), tables = F.tablesFor(rid);
-    const legacyNorm = normalizeCartForFingerprint(carts.plain, rid);
-    const c = CB.canonicalCartNorm(carts.plain, rid, ctx);
+    const legacyNorm = normalizeCartForFingerprint(carts.plain, rid, KM(rid));
+    const c = CB.canonicalCartNorm(carts.plain, rid, ctx, KM(rid));
     assert.ok(c.ok);
     const strip = (norm) => JSON.stringify(norm.map((l) => ({ qty: l.qty, extras: l.extras.map((e) => ({ qty: e.qty })) })));
     assert.strictEqual(strip(c.norm), strip(legacyNorm), `${rid}: same lines, same quantities, same extras multiplicity — only keys differ`);
@@ -112,9 +113,9 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   // v:"c1" IS in every canonical hash (independent expectation: the same hasher WITHOUT it gives a different digest)
   {
     const rid = 'x_pizza', ctx = contextFor(rid), carts = F.cartsFor(rid);
-    const c = CB.canonicalCartNorm(carts.plain, rid, ctx);
-    assert.strictEqual(CB.canonicalCartDigest(carts.plain, null, rid, ctx).fp, cartFingerprint(c.norm, null, { v: 'c1' }));
-    assert.notStrictEqual(CB.canonicalCartDigest(carts.plain, null, rid, ctx).fp, cartFingerprint(c.norm, null), '🔴 the canonical cart hash must carry v:"c1"');
+    const c = CB.canonicalCartNorm(carts.plain, rid, ctx, KM(rid));
+    assert.strictEqual(CB.canonicalCartDigest(carts.plain, null, rid, ctx, KM(rid)).fp, cartFingerprint(c.norm, null, { v: 'c1' }));
+    assert.notStrictEqual(CB.canonicalCartDigest(carts.plain, null, rid, ctx, KM(rid)).fp, cartFingerprint(c.norm, null), '🔴 the canonical cart hash must carry v:"c1"');
     const red = computeRedemption({ redeem: F.redeemFor(rid), items: carts.plain, restaurantId: rid, tables: F.tablesFor(rid) });
     assert.strictEqual(CB.canonicalReward(red, ctx).reward.canonical.v, 'c1', 'and the canonical reward object carries v:"c1" (so redemptionFingerprint hashes it)');
   }
@@ -142,18 +143,18 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   for (const rid of F.RIDS) {
     const tables = await tablesWithContext(rid);
     const ctx = contextFor(rid), carts = F.cartsFor(rid);
-    const fpOf = (cart, reward = null, c = ctx) => { const r = CB.canonicalCartDigest(cart, reward, rid, c); assert.ok(r.ok, JSON.stringify(r)); return r.fp; };
+    const fpOf = (cart, reward = null, c = ctx) => { const r = CB.canonicalCartDigest(cart, reward, rid, c, KM(rid)); assert.ok(r.ok, JSON.stringify(r)); return r.fp; };
     const base = fpOf(carts.plain);
     const tok = canonicalToken({ rid, cart_fingerprint: base, net_total_cents: computeServerTotal(carts.plain, rid, F.tablesFor(rid)).total * 100, fp_format: 'canonical' });
     const gate = (cart, reward = null, t = tables) => gateConfirmedNet({ token: tok, submittedCart: cart, reward, rid, tables: t, secret: SECRET, enforce: true, nowMs: NOW + 1 });
     const g0 = gate(carts.plain);
     assert.strictEqual(g0.reason, 'confirmed', `${rid}: the real verifier accepts the canonical token for its own cart (${g0.reason})`);
     // only a dish cid differs
-    const swapDish = JSON.parse(JSON.stringify(ctx)); const d0 = swapDish.objects.find((o) => o.kind === 'dish' && o.legacyKey === normalizeCartForFingerprint(carts.plain, rid)[0].id); d0.canonicalId = 'CID-OTHER-DISH';
+    const swapDish = JSON.parse(JSON.stringify(ctx)); const d0 = swapDish.objects.find((o) => o.kind === 'dish' && o.legacyKey === normalizeCartForFingerprint(carts.plain, rid, KM(rid))[0].id); d0.canonicalId = 'CID-OTHER-DISH';
     assert.notStrictEqual(fpOf(carts.plain, null, swapDish), base, 'a dish cid alone changes the fingerprint');
     assert.strictEqual(gate(carts.plain, null, await tablesWithContext(rid, swapDish)).reason, 'cart_mismatch', 'and the real verifier refuses it');
     // only an extra cid differs
-    const swapExtra = JSON.parse(JSON.stringify(ctx)); const e0 = swapExtra.objects.find((o) => o.kind === 'extra' && o.legacyKey === normalizeCartForFingerprint(carts.plain, rid)[0].extras[0].id); e0.canonicalId = 'CID-OTHER-EXTRA';
+    const swapExtra = JSON.parse(JSON.stringify(ctx)); const e0 = swapExtra.objects.find((o) => o.kind === 'extra' && o.legacyKey === normalizeCartForFingerprint(carts.plain, rid, KM(rid))[0].extras[0].id); e0.canonicalId = 'CID-OTHER-EXTRA';
     assert.notStrictEqual(fpOf(carts.plain, null, swapExtra), base, 'an extra cid alone changes the fingerprint');
     // only the KIND differs (the same cid as a dish vs an extra)
     assert.notStrictEqual(cartFingerprint([{ id: CB.ck('dish', 'X'), qty: 1, extras: [] }], null, { v: 'c1' }), cartFingerprint([{ id: CB.ck('extra', 'X'), qty: 1, extras: [] }], null, { v: 'c1' }), 'kind alone changes the fingerprint');
@@ -167,7 +168,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
     // id / priced-object disagreement → refuse; an absent claim is not a refusal (Q4)
     const claimed = carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: 'CID-SOMETHING-ELSE' } : l));
     assert.strictEqual(gate(claimed).reason, 'cart_unverifiable', 'a dish_id claim that disagrees with the priced object refuses');
-    const goodClaim = carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: CB.identityMap(ctx).dish.get(normalizeCartForFingerprint(carts.plain, rid)[0].id) } : l));
+    const goodClaim = carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: CB.identityMap(ctx).dish.get(normalizeCartForFingerprint(carts.plain, rid, KM(rid))[0].id) } : l));
     assert.strictEqual(gate(goodClaim).reason, 'confirmed', 'an agreeing claim is accepted');
     // an unusable context → unverifiable → refuse (never null, never the legacy comparison)
     assert.strictEqual(gate(carts.plain, null, await tablesWithContext(rid, { ...ctx, usableAsIdentity: false })).reason, 'cart_unverifiable');
@@ -194,16 +195,16 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
     let checked = 0;
     for (const rid of F.RIDS) {
       const tables = await tablesWithContext(rid), ctx = contextFor(rid), carts = F.cartsFor(rid);
-      const norm = normalizeCartForFingerprint(carts.plain, rid), map = CB.identityMap(ctx);
+      const norm = normalizeCartForFingerprint(carts.plain, rid, KM(rid)), map = CB.identityMap(ctx);
       const dishCid = map.dish.get(norm[0].id), extraCid = map.extra.get(norm[0].extras[0].id);
-      const tok = canonicalToken({ rid, cart_fingerprint: CB.canonicalCartDigest(carts.plain, null, rid, ctx).fp, net_total_cents: 10000000, fp_format: 'canonical' });
+      const tok = canonicalToken({ rid, cart_fingerprint: CB.canonicalCartDigest(carts.plain, null, rid, ctx, KM(rid)).fp, net_total_cents: 10000000, fp_format: 'canonical' });
       const legacyTok = issueQuote({ items: carts.plain, reward: null, rid, tables, nowMs: NOW }).quote_token;
       const gate = (t, cart) => gateConfirmedNet({ token: t, submittedCart: cart, reward: null, rid, tables, secret: SECRET, enforce: true, nowMs: NOW + 1 }).reason;
       const withDish = (v) => carts.plain.map((l, i) => (i === 0 ? { ...l, dish_id: v } : l));
       const withExtra = (v) => carts.plain.map((l, i) => (i === 0 ? { ...l, extras: l.extras.map((e, j) => (j === 0 ? { ...e, extra_id: v } : e)) } : l));
       for (const bad of [42, true, {}, null, '', 'CID-WRONG']) {
         for (const [kind, cart] of [['dish', withDish(bad)], ['extra', withExtra(bad)]]) {
-          assert.strictEqual(CB.canonicalCartNorm(cart, rid, ctx).ok, false, `${rid} ${kind}_id=${JSON.stringify(bad)}: a present invalid claim is not "absent"`);
+          assert.strictEqual(CB.canonicalCartNorm(cart, rid, ctx, KM(rid)).ok, false, `${rid} ${kind}_id=${JSON.stringify(bad)}: a present invalid claim is not "absent"`);
           assert.strictEqual(gate(tok, cart), 'cart_unverifiable', `🔴 ${rid} ${kind}_id=${JSON.stringify(bad)} → the REAL verifier refuses`);
           assert.strictEqual(gate(legacyTok, cart), 'confirmed', `${rid} ${kind}_id=${JSON.stringify(bad)}: the LEGACY branch is unchanged (today's acceptance)`);
           checked += 1;
@@ -282,7 +283,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
   {
     const rid = 'x_pizza', ctx = contextFor(rid), carts = F.cartsFor(rid);
     const total = 1000;
-    const canon = CB.canonicalOrderFingerprint({ orderId: 'o1', totalCents: total, items: carts.plain, redemption: null, rid, context: ctx });
+    const canon = CB.canonicalOrderFingerprint({ orderId: 'o1', totalCents: total, items: carts.plain, redemption: null, rid, context: ctx, keyMode: KM(rid) });
     assert.ok(canon.ok);
     const thunk = () => canon, badThunk = () => ({ ok: false, reason: 'cart_unverifiable' });
     const LEG = 'a'.repeat(64);
@@ -298,6 +299,7 @@ const canonicalToken = (payload) => signQuoteToken({ rid: payload.rid, customer_
     assert.deepStrictEqual(await hosted.acquireHostedAttempt(createFakeRtdb(tagged('c'.repeat(64))), 'o1', ORDER, LEG, NOW, [], () => 'a', () => 't', thunk), { outcome: 'conflict' }, 'canonical mismatch → today\'s conflict shape');
     assert.deepStrictEqual(await hosted.acquireHostedAttempt(createFakeRtdb(tagged(canon.fp, 'weird')), 'o1', ORDER, LEG, NOW, [], () => 'a', () => 't', thunk), { outcome: 'conflict', reason: 'binding_format_invalid' });
     assert.deepStrictEqual(await hosted.classifyHostedAttempt(createFakeRtdb(tagged(canon.fp)), 'o1', LEG, NOW, thunk), { willIssueFreshUrl: true, bindingFormat: 'canonical' }, 'classify reports the canonical binding format (A.6)');
+    assert.strictEqual(hosted.admissionStanding(await hosted.classifyHostedAttempt(createFakeRtdb(tagged(canon.fp)), 'o1', LEG, NOW, thunk)), 'fresh', '🔴 WS-CANONICAL: a canonical order with no attempt is certainly a new admission — the standing survives the bindingFormat copy (Codex #890)');
     assert.deepStrictEqual(await hosted.classifyHostedAttempt(createFakeRtdb(tagged('c'.repeat(64))), 'o1', LEG, NOW, thunk), { willIssueFreshUrl: false, outcome: 'conflict', bindingFormat: 'canonical' });
     assert.deepStrictEqual(await direct.acquireOnlineAttempt(createFakeRtdb(tagged(canon.fp)), 'o1', ORDER, LEG, () => 'd1', thunk), { outcome: 'acquired', attempt_id: 'd1' }, 'direct path: same contract (no production caller)');
     assert.deepStrictEqual(await direct.acquireOnlineAttempt(createFakeRtdb(tagged(canon.fp, 7)), 'o1', ORDER, LEG, () => 'd1', thunk), { outcome: 'conflict', reason: 'binding_format_invalid' });

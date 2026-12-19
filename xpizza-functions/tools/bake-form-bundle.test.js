@@ -47,7 +47,7 @@ async function servedEnvelope(rid, { migrated = true } = {}) {
   }
   const db = makeDb();
   const { inputs, built } = buildSourceCandidate(rid, source);
-  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'bake' }, { expected: { activeVersionId: null } });
+  await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'bake', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } });
   const served = await buildPublicMenu(db, rid, { known: new Set(['x_pizza', 'la_musa']), isActive: async () => true });
   // the identity overlay as production lays it (the fake registry may lay none): ids on every record
   const menu = clone(served.body);

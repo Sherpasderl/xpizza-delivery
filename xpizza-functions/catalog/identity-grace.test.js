@@ -15,7 +15,7 @@ const { resolveLegacyByIds, resolveAcrossKinds, validIdShape, _resetResolveCache
   RESOLVE_CACHE_TTL_MS, RESOLVE_MAX_LOOKUPS } = require('./identity-registry');
 const { sweepIdentityIntegrity } = require('./identity-sweep');
 const { memFirestore } = require('./identity-fixture');
-const { itemPricingKey, PRICING_KEY_STAMP, computeServerTotal, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+const { PRICING_KEY_STAMP, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
 const { computeServerNet } = require('../compute-server-net');
 const { pricedLineItems } = require('../factura/pricing');
 
@@ -33,7 +33,7 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
 process.on('exit', (c) => { if (c === 0 && !FINISHED) { console.error('identity-grace: FAILED — exited without completing'); process.exitCode = 1; } });
 
-const tablesOf = (rid) => ({ restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+const tablesOf = (rid) => require('../test/_code-tables').codeTables(rid);   // B5: tables state their pair (the code seed's)
 const keysCol = (db, rid, kind) => db.collection('restaurants').doc(rid).collection('identity').doc(kind).collection('keys');
 const idsCol = (db, rid, kind) => db.collection('restaurants').doc(rid).collection('identity').doc(kind).collection('ids');
 const enc = (k) => Buffer.from(String(k), 'utf8').toString('base64url');
@@ -46,10 +46,16 @@ const CART = {
     extrasTotal: 50, extras: [{ id: 'rice_white', name: 'Arroz Blanco', price: 50, qty: 1 }] }],
 };
 
+const KM = (rid) => require('./form-menu-source').codeSeedPairOf(rid).key_mode;   // B5: the key mode the restaurant's version states (seed data)
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const itemPricingKey = (o, rid, km = __KM(rid)) => require('../menu-pricing').itemPricingKey(o, rid, km);
+const computeServerTotal = (items, rid, tables) => require('../menu-pricing').computeServerTotal(items, rid, require('../test/_code-tables').seedTables(rid, tables));
 async function seedRegistry(db, rid) {
   const cart = CART[rid]();
-  const dishKey = rawLegacyKey(rid, cart[0]);
-  const extraKey = rawLegacyKey(rid, cart[0].extras[0]);
+  const dishKey = rawLegacyKey(rid, cart[0], KM(rid));
+  const extraKey = rawLegacyKey(rid, cart[0].extras[0], KM(rid));
   const d = await ensureIdentity(db, { rid, kind: 'dish', legacyKey: dishKey , captured: PRE_P1 });
   const e = await ensureIdentity(db, { rid, kind: 'extra', legacyKey: extraKey , captured: PRE_P1 });
   return { dishKey, extraKey, dishId: d.canonical_id, extraId: e.canonical_id };
@@ -75,7 +81,7 @@ const withIds = (rid, ids) => {
       const graced = withIds(rid, ids);
       const legacy = CART[rid]();
 
-      const g = await applyGraceResolution(db, rid, graced, { stamp: PRICING_KEY_STAMP });
+      const g = await applyGraceResolution(db, rid, graced, { stamp: PRICING_KEY_STAMP, keyMode: KM(rid) });
       assert.strictEqual(g.coverage.agree, 2, `${rid}: premise — both lines resolved AND agreed (${JSON.stringify(g.coverage)})`);
       assert.ok(graced[0][PRICING_KEY_STAMP], `${rid}: premise — the dish line really was stamped`);
 
@@ -107,11 +113,11 @@ const withIds = (rid, ids) => {
 
       const cart = withIds(rid, ids);
       cart[0].dish_id = other.canonical_id;                 // this line now claims ANOTHER dish's id
-      const g = await applyGraceResolution(db, rid, cart, { stamp: PRICING_KEY_STAMP });
+      const g = await applyGraceResolution(db, rid, cart, { stamp: PRICING_KEY_STAMP, keyMode: KM(rid) });
 
       assert.strictEqual(g.coverage.disagree, 1, `${rid}: the disagreement is counted`);
       assert.strictEqual(cart[0][PRICING_KEY_STAMP], undefined, '🔴 a disagreeing line must NOT be stamped');
-      assert.strictEqual(itemPricingKey(cart[0], rid), rawLegacyKey(rid, CART[rid]()[0]),
+      assert.strictEqual(itemPricingKey(cart[0], rid, KM(rid)), rawLegacyKey(rid, CART[rid]()[0], KM(rid)),
         '🔴 …and it prices by its OWN legacy key, never the id\'s object');
       assert.deepStrictEqual(computeServerTotal(cart, rid, tablesOf(rid)), computeServerTotal(CART[rid](), rid, tablesOf(rid)),
         '🔴 a disagreement REPRICED the order');
@@ -202,7 +208,7 @@ const withIds = (rid, ids) => {
     // a comparison that read it instead of the client's fields.
     cart[0][PRICING_KEY_STAMP] = 'Hawaiana';
 
-    const g = await applyGraceResolution(db, rid, cart, { stamp: PRICING_KEY_STAMP });
+    const g = await applyGraceResolution(db, rid, cart, { stamp: PRICING_KEY_STAMP, keyMode: KM(rid) });
     assert.strictEqual(g.coverage.agree, 2,
       '🔴 the agreement check read the STAMP rather than the client fields — against a stamp that says "Hawaiana" while the line says "Carnivora", the registry\'s "Carnivora" must still AGREE');
     assert.strictEqual(g.coverage.disagree, 0, '…and nothing disagreed');
@@ -413,10 +419,10 @@ const withIds = (rid, ids) => {
   {
     const boom = () => { throw new Error('getFirestore exploded'); };
     let threw = null; let out = null;
-    try { out = await resolveGraceKeys(boom, 'x_pizza', CART.x_pizza(), { stamp: PRICING_KEY_STAMP }); } catch (e) { threw = e; }
+    try { out = await resolveGraceKeys(boom, 'x_pizza', CART.x_pizza(), { stamp: PRICING_KEY_STAMP, keyMode: KM('x_pizza') }); } catch (e) { threw = e; }
     assert.strictEqual(threw, null, '🔴 a throwing handle getter escaped into the order handler');
     assert.strictEqual(out.coverage.incomplete, true, '…and it is recorded as incomplete rather than clean');
-    const works = await resolveGraceKeys(() => memFirestore(), 'x_pizza', CART.x_pizza(), { stamp: PRICING_KEY_STAMP });
+    const works = await resolveGraceKeys(() => memFirestore(), 'x_pizza', CART.x_pizza(), { stamp: PRICING_KEY_STAMP, keyMode: KM('x_pizza') });
     assert.strictEqual(works.coverage.incomplete, false, 'non-vacuity: a working getter resolves normally');
     ok('a throwing handle getter degrades to grace and is marked incomplete, never thrown');
   }
@@ -458,7 +464,7 @@ const withIds = (rid, ids) => {
     const hanging = countingFsOver(db, () => { reads += 1; return new Promise(() => {}); });
     const TIMEOUT = 120;
     const t0 = Date.now();
-    const g = await applyGraceResolution(hanging, 'x_pizza', mixedCart(3, 3), { stamp: PRICING_KEY_STAMP, timeoutMs: TIMEOUT });
+    const g = await applyGraceResolution(hanging, 'x_pizza', mixedCart(3, 3), { stamp: PRICING_KEY_STAMP, keyMode: KM('x_pizza'), timeoutMs: TIMEOUT });
     const elapsed = Date.now() - t0;
     assert.ok(elapsed < TIMEOUT * 1.8,
       `🔴 a mixed cart waited ${elapsed}ms against a ${TIMEOUT}ms bound — the deadline is per-KIND, so it doubles the latency added to a charge`);
@@ -475,7 +481,7 @@ const withIds = (rid, ids) => {
        untouched and report COMPLETE. Only a shared allowance can see this order is over. */
     const per = Math.ceil((RESOLVE_MAX_LOOKUPS + 10) / 2);
     assert.ok(per < RESOLVE_MAX_LOOKUPS, 'premise — each kind on its own is UNDER the budget');
-    const g = await applyGraceResolution(counting, 'x_pizza', mixedCart(per, per), { stamp: PRICING_KEY_STAMP });
+    const g = await applyGraceResolution(counting, 'x_pizza', mixedCart(per, per), { stamp: PRICING_KEY_STAMP, keyMode: KM('x_pizza') });
     assert.strictEqual(reads, RESOLVE_MAX_LOOKUPS,
       `🔴 ${reads} reads for a ${per * 2}-id order against a ${RESOLVE_MAX_LOOKUPS} budget — the allowance is per-KIND, so it multiplies`);
     assert.strictEqual(g.coverage.incomplete, true,

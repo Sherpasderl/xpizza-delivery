@@ -24,7 +24,7 @@ const ident = (brand, name, over = {}) => ({ name: 'Third', brand_id: brand, loc
   zone: { type: 'circle', radius_km: 5 }, delivery_radius_km: 5, whatsapp_instance: '', whatsapp_enabled: false, active: true, active_changed_at: 1, version: 3, ...over });
 const DRAFT = { brand_id: 'tb_brand', location_name: 'Plaza', phone: '+50431234567', hours: H7, prep_default_min: 20, created_at: 1, created_by: 'ownerTB', op_id: 'opP', inc: 'c1' };
 const { seeded: seeded_world } = require('../test/_seed-id-claims');   // G7a A0: the world runs the owner's REAL id-claim seed before its first create
-const world = async (...a) => seeded_world(world0(...a));
+const world = async (...a) => require('../test/_pricing-live').live(await seeded_world(world0(...a)));   // B5: after the pricing migration — the activation flag is set (the real writer)
 function world0(over = {}) {
   return fakeRtdb({
     platform_config: { membership_writes_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } },
@@ -200,7 +200,14 @@ const createBody = (over = {}) => ({ op_id: 'opN1', brand_id: 'tb_brand', locati
     db = (await world()); db.root.branch_op_ids.tb_brand.opP.rid = 'tb_elsewhere';
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_brand_plaza', P.draftToken(DRAFT)), { status: 409, body: { error: 'not_a_draft' } }, 'E10-REBIND');
     assert.deepStrictEqual(await e10(db, 'sherpaAdm', 'tb_sur', 'd.x.y.0'), { status: 409, body: { error: 'not_a_draft' } }, 'an identity is not a draft');
-    ok('E10: a Sherpa admin only (the brand owner is 403); the token is checked under the lock (an intervening edit → stale_branch); re-bound; deletes the draft + its reservations');
+    // B13 S5b: the one draft of a never-opened brand (the real creation) is never deleted alone — the brand goes through its own delete
+    db = (await world());
+    const sola = await S.createBrandWithDraft(db, { brandId: 'tb_sola', brandName: 'Sola', input: { brand_id: 'tb_sola', location_name: 'Centro', phone: '+50499990000', hours: db.get('restaurants/tb_brand_plaza/draft/hours'), prep_default_min: 20 }, opId: 'op_tb_sola', callerUid: 'sherpaAdm', now: 5, clock: () => 5 });
+    assert.strictEqual(sola.ok, true, `setup — a new brand with its first draft: ${JSON.stringify(sola)}`);
+    const solaBefore = JSON.stringify([db.get('brands/tb_sola'), db.get(`restaurants/${sola.rid}`), db.get('rid_reservations'), db.get('branch_op_ids/tb_sola')]);
+    assert.deepStrictEqual(await e10(db, 'sherpaAdm', sola.rid, P.draftToken(db.get(`restaurants/${sola.rid}/draft`))), { status: 409, body: { error: 'brand_last_draft' } }, 'E10-LAST-DRAFT');
+    assert.deepStrictEqual([JSON.stringify([db.get('brands/tb_sola'), db.get(`restaurants/${sola.rid}`), db.get('rid_reservations'), db.get('branch_op_ids/tb_sola')]), db.get('brand_ops/tb_sola')], [solaBefore, null], 'E10-LAST-DRAFT nothing removed, the lock released');
+    ok('E10: a Sherpa admin only (the brand owner is 403); the token is checked under the lock (an intervening edit → stale_branch); re-bound; deletes the draft + its reservations; a brand\'s one draft ⇒ brand_last_draft');
   }
 
   // ── publishAfterCommit: refusal / exception / timeout → the mutation stands, `deferred`, ONE alert (count) ──

@@ -1,16 +1,19 @@
 'use strict';
-// B5 pricing pair as data (PLAN-5f-B5-pricing-keying r0 §4, r1 §8, r4 §4/§7/§8; advisor 12-07) — THE DIFFERENTIAL CAPTURE through the REAL
-// writers, built on the S0 capture (test/keymode-noop.capture.js). Not run by CI: it is run in the heavy slot — once against the
-// BASE handlers (KM_FN = the base worktree's xpizza-functions, state `today`) and once against this tip (every state) — and
-// test/b5-pricing-pair.compare.js gives the verdict. Emulator only (refuses without both services).
-//   KM_FN=<functions dir> KM_STATES=today[,today_again,populated,migrated,rolled_back,drift,<data>@gate_fail|fs_down|pointer_fail] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
-// States (fresh database each; the data steps are this tip's REAL tools, whichever handlers price the requests):
-//   today         a version as every live one is (key mode, no model, no policy)
-//   (the BASE is asked for `today` and `migrated`: its handlers on a version THIS TIP published — the rollback premise, r4 §6 / r5 §1)
-//   today_again   the same, captured twice: the leaves that differ are the volatile ones
-//   populated     today + tools/populate-pricing-pair.js --apply (the source only); the version is still the legacy one
-//   migrated      populated + the restaurant's next publication (the record, snapshot and mirror carry the pair and the policy)
-//   rolled_back   migrated, then a rollback to the legacy version
+// B5 COMMIT B (no code default) — THE DIFFERENTIAL CAPTURE through the REAL writers, built on the S0 capture
+// (test/keymode-noop.capture.js). Not run by CI: it is run in the heavy slot — once against commit A's handlers (KM_FN = the
+// commit-A worktree's xpizza-functions) and once against this tip — and test/b5-pricing-pair.compare.js gives the verdict.
+// Emulator only (refuses without both services).
+//   KM_FN=<handlers' functions dir> KM_DATA_FN=<commit-A functions dir> KM_STATES=<state>[,…] CAPTURE_OUT=<file> node test/b5-pricing-pair.capture.js
+// THE DATA of every state is built by the DATA tree's REAL tools (commit A's: what production holds when B is deployed) — under B
+// a version without its pair cannot even be published. States (fresh database each; `<state>_again` = the same, captured twice;
+// `<state>@gate_fail|fs_down|pointer_fail` = the outage matrix alone):
+//   today          a version as every live one was before the migration (key mode, no model, no policy)
+//   populated      today + A's tools/populate-pricing-pair.js --apply (the source only); the version is still the un-migrated one
+//   migrated       populated + the next publication, by A's publisher (record, snapshot and mirror carry the pair and the policy)
+//   migrated_tip   the same, the migration version published by THIS TIP's publisher
+//   rolled_back    migrated, then A's rollback to the un-migrated version
+//   rolled_paired  migrated, a third publication, then THIS TIP's rollback to the migration version (a target with its pair)
+//   drift          migrated, then the source stops stating the model and the policy (nothing published)
 // Beyond S0's matrix each cell also captures: the stored ledger lines (ledger_alloc), the pricing shadow's event(s) for the
 // request (tip only — the base logs none), the request's duration, the public menu body, and weekend cells (a weekend-only
 // dish scheduled for a weekday / a weekend day, cash and card).
@@ -54,7 +57,11 @@ const req = (rel) => require(path.join(FN, rel));
 const stub = (rel, exportsOf) => { const p = require.resolve(path.join(FN, rel)); const real = require(p); require.cache[p] = { id: p, filename: p, loaded: true, children: [], paths: [], exports: exportsOf(real) }; };
 const CHARGED = [];
 const EVENTS = []; { const real = console.log; console.log = (...a) => { if (a[0] === 'pricing_mode_compare') { try { EVENTS.push(JSON.parse(a[1])); } catch (_) { EVENTS.push({ unparsed: true }); } return; } real(...a); }; }
-const TIP = path.join(__dirname, '..');   // this tip's own tools drive the DATA steps in every run
+const TIP = path.join(__dirname, '..');
+// COMMIT B: the data of every state is built by the DATA tree's real tools — commit A's (KM_DATA_FN), never this tip's: under B a
+// version without its pair is not publishable at all, and production's data is what A's tools wrote.
+assert.ok(process.env.KM_DATA_FN, 'KM_DATA_FN is required: the functions dir of the commit-A worktree, whose real tools build the data');
+const DATA = path.resolve(process.env.KM_DATA_FN);
 
 stub('whatsapp', (r) => ({ ...r, isEnabledForRestaurant: async () => false, sendMessage: async () => ({ ok: true }) }));
 stub('pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
@@ -62,7 +69,7 @@ stub('pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARG
 
 // the SDK order endpoint's PSP: the contract fake behind the REAL adapter (the harness of test/delivery-pin-sdk.emulator.test.js)
 const { makeAdapter } = req('payments/sdk/psp-adapter'); const { makeFakePsp } = req('payments/sdk/fake-adapter');
-let FAKE = makeFakePsp({});
+let FAKE = makeFakePsp({}); let PSP_CALLS = 0;   // every provider call of the state, across the per-cell fakes
 stub('payments/sdk/deps', (r) => ({ ...r, productionDeps: (db) => ({ ...r.productionDeps(db), psp: makeAdapter(FAKE.impl), ppNamespace: 'sandbox' }) }));
 const PC = require(path.join(ROOT, 'customer-app/capp-pay-card.js'));
 const NEW_CARD = { kind: 'new', sdk_token: 'tok_b5', save: false, authentication_identifier: null, display: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2031 } };
@@ -78,6 +85,10 @@ const fs = admin.firestore();
 const tipAdmin = require(require.resolve('firebase-admin', { paths: [path.join(__dirname, '..')] }));
 if (tipAdmin !== admin && !tipAdmin.apps.length) require(path.join(__dirname, '..', 'lib', 'admin.js'));   // the tip's own initializer: its emulator-endpoint guard, then its default app — exactly as its handlers start
 const tipFs = tipAdmin === admin ? fs : tipAdmin.firestore(); const tipRtdb = tipAdmin === admin ? rtdb : tipAdmin.database();
+// …and the DATA tree's tools through ITS own copy, the same way (on a base run the data tree IS the handlers' tree)
+const dataAdmin = require(require.resolve('firebase-admin', { paths: [DATA] }));
+if (dataAdmin !== admin && dataAdmin !== tipAdmin && !dataAdmin.apps.length) require(path.join(DATA, 'lib', 'admin.js'));
+const dataFs = dataAdmin === admin ? fs : dataAdmin === tipAdmin ? tipFs : dataAdmin.firestore(); const dataRtdb = dataAdmin === admin ? rtdb : dataAdmin === tipAdmin ? tipRtdb : dataAdmin.database();
 
 // ── PLANTED OUTAGES (PLAN r4 §4's founder matrix; harness only) ── a Firestore READ of the handlers' own client is made to fail
 // while FAULT.on(path) says so: every read (Firestore down), the active-version pointer, or the version's structure document
@@ -113,10 +124,6 @@ function assertRealClock(where) {
 const { adaptMenu } = require(path.join(ROOT, 'customer-app/capp-menu.js'));
 const { createCart } = require(path.join(ROOT, 'customer-app/capp-cart.js'));
 const { serialize } = require(path.join(ROOT, 'customer-app/capp-serialize.js'));
-const { publishVersion, rollbackVersion } = req('catalog/catalog-publish');
-const { buildPublishCandidate } = req('tools/publish-version');
-const { makeRtdbMirror } = req('catalog/mirror-rtdb');
-const { buildPublicMenu } = req('catalog/public-menu');
 const { getActivePointer } = req('catalog/catalog-firestore');
 const { availKey } = req('avail-key');
 
@@ -165,7 +172,10 @@ const member = () => ({ 'x-firebase-id-token': `b5m_${MEM += 1}` });   // the ap
 const clean = async () => { await rtdb.ref('rate_limits').remove(); await rtdb.ref('recent_order_content').remove(); };
 const MENU = {}; const ENV = {};
 async function serve(rid) {
-  const m = await buildPublicMenu(fs, rid, { known: new Set([rid]), isActive: async () => true });
+  // the menu the APP holds: the data tree's own body (commit A serves every state; on a version with its pair the tree under test
+  // must serve the same body — the public-menu cell compares the endpoint's answer). Carts are built from it in EVERY state, so a
+  // state the tree under test refuses still gets the app's real bodies.
+  const m = await require(path.join(DATA, 'catalog/public-menu')).buildPublicMenu(dataFs, rid, { known: new Set([rid]), isActive: async () => true });
   ENV[rid] = { rid: m.rid, representation_version: m.representation_version, menu: m.body };
   MENU[rid] = adaptMenu(ENV[rid]);
 }
@@ -265,32 +275,48 @@ async function stored(orderId) {
   return { order, attempt, alloc, ...(sdk ? { sdk } : {}) };
 }
 
-async function seed(state) {
+async function seed(state0) {
+  const state = state0.replace(/_again$/, '');
+  assert.ok(['today', 'populated', 'migrated', 'migrated_tip', 'rolled_back', 'rolled_paired', 'drift'].includes(state), `unknown data state ${state0}`);
   await wipe(); PH = 0; OID = 0; MEM = 0; CHARGED.length = 0;
   const versions = {};
+  // THE DATA IS BUILT BY THE DATA TREE'S REAL TOOLS (commit A — what production holds when B is deployed): the legacy first
+  // publication, the owner's populate tool, the migration publication, the rollback. Two steps are THIS TIP's on purpose:
+  // `migrated_tip` publishes the migration version with this tip's publisher, `rolled_paired` rolls back with this tip's rollback.
+  const D = (rel) => require(path.join(DATA, rel)); const Tp = (rel) => require(path.join(TIP, rel));
   for (const rid of ['x_pizza', 'la_musa']) {
     await fs.collection('restaurants').doc(rid).set({ name: rid, pricing_key_mode: PROFILE_MODE[rid], active: true, schema_version: 2 });
-    const seedC = buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: 'b5-seed' });
-    const input = { ...seedC.input };
-    const v1 = await withSeededRandom(`${rid}|v1`, () => publishVersion(fs, rid, input, { expected: { activeVersionId: null }, mirror: makeRtdbMirror(rtdb) }));
+    const seedC = D('tools/publish-version').buildPublishCandidate(rid, { activeVersionId: null }, { source_sha: 'b5-seed' });
+    const v1 = await withSeededRandom(`${rid}|v1`, () => D('catalog/catalog-publish').publishVersion(dataFs, rid, { ...seedC.input }, { expected: { activeVersionId: null }, mirror: D('catalog/mirror-rtdb').makeRtdbMirror(dataRtdb) }));
     versions[rid] = [v1.versionId];
-    if (state === 'populated' || state === 'migrated' || state === 'rolled_back' || state === 'drift') {
-      // the DATA steps, by this tip's real tools: the source as the seed tool stores it, then the owner's populate tool
-      const T = (rel) => require(path.join(TIP, rel));
-      const { sourceRefOf, canonicalize } = T('catalog/source-store'); const { buildSourceFromCode } = T('tools/seed-source-store');
-      await sourceRefOf(tipFs, rid).set(canonicalize(buildSourceFromCode(rid)));
-      const pop = await T('tools/populate-pricing-pair').run({ fs: tipFs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
+    if (state !== 'today') {
+      const { sourceRefOf, canonicalize } = D('catalog/source-store'); const { buildSourceFromCode } = D('tools/seed-source-store');
+      await sourceRefOf(dataFs, rid).set(canonicalize(buildSourceFromCode(rid)));
+      const pop = await D('tools/populate-pricing-pair').run({ fs: dataFs, rid, extrasModel: EXTRAS_MODEL[rid], apply: true });
       assert.deepStrictEqual([pop.ok, pop.changes], [true, ['source.extras_model', 'source.structure.weekend_policy']], `premise ${rid}: the populate tool wrote its two source fields`);
       if (state !== 'populated') {
-        const { buildSourceCandidate } = T('catalog/candidate-validate'); const tipPublish = T('catalog/catalog-publish');
-        const src = (await sourceRefOf(tipFs, rid).get()).data(); const { inputs, built } = buildSourceCandidate(rid, src);
-        const v2 = await withSeededRandom(`${rid}|v2`, () => tipPublish.publishVersion(tipFs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'b5-migrate', key_mode: built.key_mode, extras_model: built.extras_model },
-          { expected: { activeVersionId: v1.versionId }, mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb) }));
+        // the migration publication: by the data tree's publisher, or (migrated_tip) by this tip's
+        const byTip = state === 'migrated_tip'; const P = byTip ? Tp : D; const pFs = byTip ? tipFs : dataFs; const pRtdb = byTip ? tipRtdb : dataRtdb;
+        const publishFrom = async (src, expected, sha, label) => {
+          const { inputs, built } = P('catalog/candidate-validate').buildSourceCandidate(rid, src);
+          return withSeededRandom(`${rid}|${label}`, () => P('catalog/catalog-publish').publishVersion(pFs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, extras_model: built.extras_model },
+            { expected: { activeVersionId: expected }, mirror: P('catalog/mirror-rtdb').makeRtdbMirror(pRtdb) }));
+        };
+        const src = (await sourceRefOf(dataFs, rid).get()).data();
+        const v2 = await publishFrom(src, v1.versionId, 'b5-migrate', 'v2');
         versions[rid].push(v2.versionId);
         // DRIFT (r0 §4): after the migration publication the SOURCE stops stating the model and the policy (the owner's --revert), nothing is
         // published — the active version still carries both, and it alone prices
-        if (state === 'drift') { const rv = await T('tools/populate-pricing-pair').run({ fs: tipFs, rid, revert: true, apply: true }); assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 2], `premise ${rid}: the revert removed the two source fields`); }
-        if (state === 'rolled_back') await tipPublish.rollbackVersion(tipFs, rid, v1.versionId, { mirror: T('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb), expected: { activeVersionId: v2.versionId } });
+        if (state === 'drift') { const rv = await D('tools/populate-pricing-pair').run({ fs: dataFs, rid, revert: true, apply: true }); assert.deepStrictEqual([rv.ok, rv.changes.length], [true, 2], `premise ${rid}: the revert removed the two source fields`); }
+        if (state === 'rolled_back') await D('catalog/catalog-publish').rollbackVersion(dataFs, rid, v1.versionId, { mirror: D('catalog/mirror-rtdb').makeRtdbMirror(dataRtdb), expected: { activeVersionId: v2.versionId } });
+        // ROLLED_PAIRED (advisor 12-08): a third publication (one price moved), then THIS TIP's rollback to the migration version — a
+        // target that carries the pair. The active version is v2 again; both trees must answer as on `migrated`.
+        if (state === 'rolled_paired') {
+          const next = JSON.parse(JSON.stringify(src)); next.items[0].price += 1; if (next.items[0].display && next.items[0].display.price !== undefined) next.items[0].display.price = next.items[0].price;
+          const v3 = await publishFrom(next, v2.versionId, 'b5-third', 'v3');
+          versions[rid].push(v3.versionId);
+          await Tp('catalog/catalog-publish').rollbackVersion(tipFs, rid, v2.versionId, { mirror: Tp('catalog/mirror-rtdb').makeRtdbMirror(tipRtdb), expected: { activeVersionId: v3.versionId } });
+        }
       }
     }
     await rtdb.ref(`restaurants/${rid}/identity`).set({ name: rid, phone: '+504', active: true, hub_lat: HUB.lat, hub_lng: HUB.lng, delivery_radius_km: 8, version: 1, hours: HOURS });
@@ -358,8 +384,8 @@ async function captureState(state) {
       active_is_first: active === versions[rid][0], versions: versions[rid].length };
     if (health) continue;   // an outage state runs the outage matrix only (below), on a process that has priced nothing yet
     { const pm = await get(app.getPublicMenu, `/menu/${rid}`);
-      assert.strictEqual(pm.status, 200, `premise ${rid}: the public-menu ENDPOINT of the tree under test serves the active version (${JSON.stringify(pm.json).slice(0, 160)})`);
-      out.cells[`${rid} | public menu`] = { endpoint: pm.json }; }
+      if (out.meta[rid].record.extras_model !== null) assert.strictEqual(pm.status, 200, `premise ${rid}: the public-menu ENDPOINT of the tree under test serves the active version (${JSON.stringify(pm.json).slice(0, 160)})`);
+      out.cells[`${rid} | public menu`] = { status: pm.status, endpoint: pm.json }; }
     const m = MENU[rid];
     for (const [label, cart] of carts(rid)) {
       const s = serialize(cart, m);
@@ -386,7 +412,7 @@ async function captureState(state) {
         const sb = PC.placeBody(base, NEW_CARD, `att_b5pair_${String(SDKN).padStart(10, '0')}`, { guest: false }, null);
         assert.ok(sb, 'premise: the app builds the SDK body');
         const hdr = { Authorization: `Bearer b5sdk_${rid}_${SDKN}`, 'x-client-app': 'orders', 'x-client-deployment': 'orders-app' };
-        FAKE = makeFakePsp({ authorize: script });
+        PSP_CALLS += FAKE.calls.length; FAKE = makeFakePsp({ authorize: script });
         const res = await post(app.placeSdkOrder, sb, hdr);
         const cell = { res, ...(await stored(id)) };
         if (tag === 'approved') cell.again = await post(app.placeSdkOrder, sb, hdr);
@@ -493,6 +519,11 @@ async function captureState(state) {
       out.meta[rid].draft_save = { status: r.status, error: (r.body && r.body.error) || null };
     }
   }
+  // EVERYTHING THE STATE WROTE on the money paths (advisor 12-08): the rows under each root and every charge call, counted at the
+  // end — a state whose version has no pair must leave all of them at zero, whatever each response said.
+  { const count = async (root) => { const v = (await rtdb.ref(root).get()).val(); return v && typeof v === 'object' ? Object.keys(v).length : 0; };
+    out.meta.writes = { orders: await count('orders'), payment_attempts: await count('payment_attempts'), ledger_alloc: await count('ledger_alloc'), payment_sdk: await count('payment_sdk'),
+      hosted_charges: CHARGED.length, psp_calls: PSP_CALLS + FAKE.calls.length }; }
   assertRealClock('at the end of the state'); out.meta.clock = 'real outside a now-on-a-day request';
   out.cells = named(out.cells);
   assert.ok(!/"v-\d{10,}-[0-9a-f]{12}"/.test(JSON.stringify(out.cells)), 'premise: every version id in the capture is one this state published (an unknown one would be a stale cache)');

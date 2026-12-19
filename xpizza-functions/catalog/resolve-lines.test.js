@@ -5,10 +5,14 @@
 // catalog → its {key, price} docs → buildTablesFromDocs → the key mode attached. Run: node catalog/resolve-lines.test.js
 const assert = require('assert');
 const { resolveLines, labelGap, resolutionRefusal } = require('./resolve-lines');
-const { PRICING_KEY_STAMP, attachTablesKeyMode, itemPricingKey } = require('../menu-pricing');
+const { PRICING_KEY_STAMP, attachTablesKeyMode } = require('../menu-pricing');
 const { buildTablesFromDocs } = require('./catalog-transform');
 const { buildSourceCandidate } = require('./candidate-validate');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+// B5: a key is read by the STATED key mode and a cart is priced from tables that state their pair — no restaurant default.
+// These wrappers supply the code seed's own (seed data) where a cell written before B5 passes none.
+const __KM = (rid) => require('../catalog/form-menu-source').codeSeedPairOf(rid).key_mode;
+const itemPricingKey = (o, rid, km = __KM(rid)) => require('../menu-pricing').itemPricingKey(o, rid, km);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 const tablesOf = (rid) => {

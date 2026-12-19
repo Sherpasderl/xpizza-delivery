@@ -15,6 +15,7 @@ const { runScenarios } = require('./_branch-races');
   const db = app.database();
   await db.ref().set(null);
   await require('./_seed-id-claims').seedIdClaims(db);   // G7a A0: the owner's REAL id-claim seed on the (empty) namespace, before any scenario creates
+  await require('./_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
   const r = await runScenarios(() => db, { perScenarioMs: 30000 });
   if (r.failed.length) { console.error(`\nbranch-races.emulator: FAIL (${r.failed.length}/${r.total})`); process.exit(1); }
   console.log(`\nbranch-races.emulator: OK (${r.done})`);

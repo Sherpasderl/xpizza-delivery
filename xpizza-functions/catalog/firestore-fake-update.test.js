@@ -110,5 +110,24 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
     assert.ok(ts.seconds === 1700000000 && JSON.stringify((await D.get()).data().ts) === '{"x":1}', 'BU-ISOLATE: the old Timestamp object is never written into; its replacement by a map is «pending dotted-nonmap-probe (server behaviour unproven)»');
     ok('BU-ISOLATE a rolled-back batch leaves a stored Timestamp exactly as it was; a dotted path never writes into a non-map value (replacement «pending dotted-nonmap-probe (server behaviour unproven)»)');
   }
+  {
+    // B12 (Codex #860): set() and create() are validated by the installed SDK too, exactly as update() is. Firestore refuses an
+    // `undefined` value at the call (no ignoreUndefinedProperties anywhere in this tree); a double that stored it let the form-free
+    // build publish a document production would have refused.
+    const UNDEF = /Cannot use "undefined" as a Firestore value/;
+    const bad = () => ({ ok: 1, structure: { categories: [], pickup_only_cats: undefined } });
+    const d3 = makeDb(); const R = (id) => d3.collection('c').doc(id);
+    await assert.rejects(async () => R('s').set(bad()), UNDEF, '🔴 FAKE-UNDEF-SET: ref.set refuses an undefined value, as the SDK does');
+    await assert.rejects(async () => R('c').create(bad()), UNDEF, '🔴 FAKE-UNDEF-CREATE: ref.create refuses it');
+    assert.throws(() => d3.batch().set(R('bs'), bad()), UNDEF, '🔴 FAKE-UNDEF-BATCH-SET: batch.set refuses it AT THE CALL, like the SDK');
+    assert.throws(() => d3.batch().create(R('bc'), bad()), UNDEF, '🔴 FAKE-UNDEF-BATCH-CREATE: batch.create refuses it at the call');
+    await assert.rejects(d3.runTransaction(async (tx) => { tx.set(R('ts'), bad()); }), UNDEF, '🔴 FAKE-UNDEF-TXN-SET: a transaction set refuses it');
+    await assert.rejects(d3.runTransaction(async (tx) => { tx.create(R('tc'), bad()); }), UNDEF, '🔴 FAKE-UNDEF-TXN-CREATE: a transaction create refuses it');
+    for (const id of ['s', 'c', 'bs', 'bc', 'ts', 'tc']) assert.strictEqual((await R(id).get()).exists, false, `FAKE-UNDEF: nothing was stored (${id})`);
+    // and what the SDK accepts is still stored: an absent key, an empty list, null, a nested map
+    await R('good').set({ structure: { categories: [], weekend_only_cats: [] }, n: null });
+    assert.deepStrictEqual((await R('good').get()).data(), { structure: { categories: [], weekend_only_cats: [] }, n: null }, 'FAKE-UNDEF: valid data is stored unchanged');
+    ok('FAKE-UNDEF set / create (ref, batch, transaction) refuse an undefined value with the SDK\'s own error; valid data is unchanged');
+  }
   console.log(`\nfirestore-fake-update: OK (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -92,7 +92,7 @@ async function place(db, id, rid = 'x_pizza') {
   const u = buildCreateOrderUpdates({ orderId: id, orderType: 'pickup', now: 1, trackingToken: 'tk' + id.slice(-4), total: 300, lat: null, lng: null,
     fields: { customer_name: 'Ana Pérez', customer_phone: PHONE, items_text: '1x', notes: '', payment_method: 'cash' }, hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
     restaurantId: rid, priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-  attachCustomerAttribution(u, id, A, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body });
+  attachCustomerAttribution(u, id, A, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: rid, items: body, tables: await require('./test/_published-tables.js').publishedTables(rid) });
   await db.ref().update(u);
 }
 const fulfil = async (db, id, at) => { db.set(`orders/${id}/status`, 'delivered'); await stampRatingFulfilment(db, { orderId: id, status: 'delivered', eventTime: at }); };   // reviews v2 S3: the stamp takes the EVENT's time

@@ -6,7 +6,8 @@
 // the in-code tables, across a representative cart matrix, BOTH brands. This is the assertion the
 // whole cutover rests on: we change WHERE prices come from, never WHAT they are.
 const assert = require('assert');
-const { computeServerTotal, summaryLines, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
+const { computeServerTotal, summaryLines } = require('./test/_code-tables').seeded;   // B5: pricing takes tables that state their pair — «no tables» here = the code seed's tables with its pair
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // Guarded tables as getPricingTables returns them on parity: a distinct object, same values.
@@ -109,8 +110,8 @@ ok('PIN B: summaryLines enforces the same-restaurant assert');
 assert.throws(() => computeServerTotal([{ name: X[0], qty: 1 }], 'x_pizza', { menu: {}, extras: {} }), /restaurant/i);
 ok('PIN B: UNTAGGED tables (no restaurantId) → THROWS (a tag is mandatory, not optional)');
 
-// ── BACKWARD COMPAT: tables omitted → byte-identical to today. Protects every deferred caller
-//    (the redemption cluster, fiscal pricedLineItems) which must stay 100% on the code tables. ──
+// ── GOLDEN TOTALS: the code seed's tables, with the seed's pair, price to these hard-coded values (B5: there is no
+//    «tables omitted» path any more — menu-pricing.test.js pins that it throws). ──
 const GOLDEN = [
   [[{ name: 'Margherita', qty: 1 }], 'x_pizza', 299],
   [[{ name: 'Margherita', qty: 2 }, { name: 'Pepperoni', qty: 1 }], 'x_pizza', 299 * 2 + 307],
@@ -121,8 +122,8 @@ const GOLDEN = [
 for (const [items, rid, want] of GOLDEN) {
   assert.deepStrictEqual(computeServerTotal(items, rid), { total: want, error: null }, `golden ${rid} ${want}`);
 }
-ok(`backward compat: tables OMITTED → today's exact totals (${GOLDEN.length} golden carts, hard-coded values)`);
+ok(`golden: the seed tables price to today's exact totals (${GOLDEN.length} golden carts, hard-coded values)`);
 assert.deepStrictEqual(computeServerTotal([{ name: 'Margherita', qty: 1 }]), { total: 299, error: null });
-ok('backward compat: the x_pizza restaurantId default still applies with no tables');
+ok('golden: one more x_pizza cart from the seed tables');
 
 console.log(`menu-pricing-catalog: OK (${n})  [${carts} carts × 2 fns compared]`);

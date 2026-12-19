@@ -24,6 +24,7 @@ const { sourceToBuildInputs, encodeUpdateTime, sourceRefOf } = require('../catal
 const { buildCatalogV2 } = require('../catalog/form-menu-source');
 const { getActivePointer } = require('../catalog/catalog-firestore');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { withCategoryNames } = require('./_formless-names');   // B12: a made-up restaurant has no order form, so its categories are named
 const { bootstrapIdentityStamps } = require('../catalog/identity-bootstrap');
 const E = require('../catalog/identity-evidence');
 const { H } = require('../catalog/evidence-encoding');
@@ -70,7 +71,7 @@ function zeroExtrasSource() {
   t.structure = { ...t.structure, extra_categories: [], extras_by_category: Object.fromEntries(Object.keys(t.structure.extras_by_category || {}).map((k) => [k, []])),
     exposure: { ...(t.structure.exposure || {}), category_allow: Object.fromEntries(Object.keys((t.structure.exposure || {}).category_allow || {}).map((k) => [k, []])), item_overrides: {} } };
   for (const it of t.items) { if (it.display) delete it.display.identity_id; }
-  return t;
+  return withCategoryNames(t);
 }
 async function publish(expected, tag, bumpPrice = 0) {
   const snap = await sourceRefOf(db, RID).get();
@@ -78,8 +79,8 @@ async function publish(expected, tag, bumpPrice = 0) {
   if (bumpPrice) { src.items[0].price += bumpPrice; if (src.items[0].display) src.items[0].display.price = src.items[0].price; await sourceRefOf(db, RID).set(src); }
   const s2 = await sourceRefOf(db, RID).get();
   const i = sourceToBuildInputs(s2.data());
-  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable });
-  const r = await publishVersion(db, RID, { items: b.items, structure: b.structure, extras: i.extras, extraRecords: [], source_sha: tag },
+  const b = buildCatalogV2(RID, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode, extrasModel: i.extrasModel });
+  const r = await publishVersion(db, RID, { items: b.items, structure: b.structure, extras: i.extras, extraRecords: [], source_sha: tag, key_mode: b.key_mode, extras_model: b.extras_model },   // B5: the pair, from the real builder's output
     { expected: { activeVersionId: expected, draftRevision: encodeUpdateTime(s2.updateTime) } });
   return r.versionId || r.version_id || r;
 }

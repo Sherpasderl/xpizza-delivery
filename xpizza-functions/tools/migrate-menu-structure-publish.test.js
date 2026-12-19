@@ -35,7 +35,7 @@ function preMigration(rid, s) {
 const MERCHANT_KEY = { x_pizza: 'Nutella', la_musa: null };
 async function publishSource(db, rid, source, expectedId) {
   const { inputs, built } = buildSourceCandidate(rid, source);
-  return CP.publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'test' }, { expected: { activeVersionId: expectedId } });
+  return CP.publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'test', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: expectedId } });
 }
 async function liveDb(mut = {}) {
   const db = makeDb();
@@ -148,7 +148,7 @@ const priceMap = async (db, rid) => { const v = await getActiveVersionId(db, rid
     delete built.structure.badge_priority;
     built.structure.pickup_only_cats = [built.structure.categories[0].id];
     built.extras[0].has_photo = true;
-    const first = await CP.publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'review-fixture' }, { expected: { activeVersionId: null } });
+    const first = await CP.publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'review-fixture', key_mode: built.key_mode, extras_model: built.extras_model }, { expected: { activeVersionId: null } });
     const before = await CP.previewVersion(db, rid, first.versionId);
     const r = await publishRestaurant(db, rid, DATA.restaurants[rid], { apply: true });
     const after = await CP.previewVersion(db, rid, r.published);
@@ -196,6 +196,35 @@ const priceMap = async (db, rid) => { const v = await getActiveVersionId(db, rid
     const gaps = premigrationGaps('x_pizza', await served(db, 'x_pizza'));
     assert.ok(gaps.includes('dishes[Nutella].extras_policy') && gaps.length >= 1, `the dropped row stays a gap (${gaps.join(',')})`);
     ok(`MUTANT: the Nutella row dropped → premigrationGaps = [${gaps.join(', ')}] (the bake still refuses)`);
+  }
+  // B5 commit B (advisor 12-08): the REAL tool republishes with the LIVE version's own pricing pair — a version is published only
+  // with its pair, and this tool never invents one. A live version that states none ⇒ refused, nothing published.
+  {
+    const db = await liveDb();
+    const recOf = async (rid, vid) => (await db.collection('restaurants').doc(rid).collection('versions').doc(vid).get()).data();
+    const live = {}; for (const rid of RIDS) { const r = await recOf(rid, await getActiveVersionId(db, rid)); live[rid] = [r.key_mode, r.extras_model]; }
+    assert.notDeepStrictEqual(live.x_pizza, live.la_musa, 'premise: the two live versions state different pairs');
+    for (const rid of RIDS) assert.ok(live[rid][0] && live[rid][1], `premise ${rid}: the live version states its pair`);
+    const rep = await publishMenuStructure(db, DATA, { apply: true });
+    for (const r of rep) {
+      assert.strictEqual(r.outcome, 'published');
+      const rec = await recOf(r.rid, r.published);
+      assert.deepStrictEqual([rec.key_mode, rec.extras_model], live[r.rid], `🔴 MIG-TOOL-PAIR ${r.rid}: the version the tool publishes carries the LIVE version's pair`);
+      assert.ok(rec.weekend_policy && rec.weekend_policy.authored === true, `🔴 MIG-TOOL-PAIR ${r.rid}: and its weekend policy`);
+    }
+    for (const [what, age] of [['no extras model', ({ extras_model: _m, ...r }) => r], ['no pair at all', ({ key_mode: _k, extras_model: _m, ...r }) => r]]) {
+      const d2 = await liveDb();
+      for (const rid of RIDS) {
+        const vid = await getActiveVersionId(d2, rid); const ref = d2.collection('restaurants').doc(rid).collection('versions').doc(vid);
+        await ref.set(age((await ref.get()).data()));   // a version as published before the pricing migration
+        const p0 = await pointerOf(d2, rid); const count = async () => (await d2.collection('restaurants').doc(rid).collection('versions').get()).docs.length; const n0 = await count();
+        let out = null, err = null; try { out = await publishRestaurant(d2, rid, DATA.restaurants[rid], { apply: true }); } catch (e) { err = e; }
+        assert.ok(err || (out && out.outcome !== 'published'), `🔴 MIG-TOOL-NO-PAIR ${rid}: a live version with ${what} was republished (${JSON.stringify(out)})`);
+        assert.deepStrictEqual([await pointerOf(d2, rid), await getActiveVersionId(d2, rid)], [p0, vid], `🔴 MIG-TOOL-NO-PAIR ${rid}: ${what} — the pointer did not move`);
+        assert.strictEqual(await count(), n0, `🔴 MIG-TOOL-NO-PAIR ${rid}: ${what} — no version written`);
+      }
+    }
+    ok('B5: the tool republishes with the live version\'s own pair and weekend policy; a live version that states no pair is refused, nothing published');
   }
   FINISHED = true;
   console.log(`\nmigrate-menu-structure-publish: OK (${n})`);

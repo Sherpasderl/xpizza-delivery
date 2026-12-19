@@ -38,8 +38,8 @@ function withTimeout(promise, ms, label) {
    not its key — its key is the name. la_musa's served `id` IS its key. Reading `record.id` directly
    would silently key x_pizza by a UI handle and resolve nothing, and "resolved nothing" looks exactly
    like "not backfilled yet". */
-const keyOf = (rid, record) => {
-  const k = itemPricingKey(record, rid);
+const keyOf = (rid, record, keyMode) => {   // B5: the mode is the version's own, handed in — never a restaurant default
+  const k = itemPricingKey(record, rid, keyMode);
   return typeof k === 'string' && k ? k : null;
 };
 
@@ -53,20 +53,20 @@ function servedKeyMap(menu) {
   }
   return m;
 }
-const keyOfServed = (rid, record, keyById) => {
+const keyOfServed = (rid, record, keyById, keyMode) => {
   if (keyById && record && record.id != null && keyById.has(String(record.id))) return keyById.get(String(record.id));
-  return keyOf(rid, record);
+  return keyOf(rid, record, keyMode);
 };
 /* S1d D7 (Q5 resolution (a)): the ENDPOINT body names each served dish's item_key from the same map — as ONE top-level map
    { "<display.id>": key }, never on a dish record (the frozen order forms serialize served records into the order and strip
    only the identity fields; the photos precedent). Never on the overlay-free body the reconciler and the form bake read, so
    the bake and every baked bundle stay byte-identical. Returns a new body; the input is never mutated. */
-function withServedItemKeys(rid, body, keyById) {
+function withServedItemKeys(rid, body, keyById, keyMode) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.dishes)) return body;
   const item_keys = {};
   for (const rec of body.dishes) {
     if (!rec || typeof rec !== 'object' || rec.id == null) continue;
-    const k = keyOfServed(rid, rec, keyById);
+    const k = keyOfServed(rid, rec, keyById, keyMode);
     if (k) item_keys[String(rec.id)] = k;
   }
   return { ...body, item_keys };
@@ -74,10 +74,10 @@ function withServedItemKeys(rid, body, keyById) {
 
 /* Decorate one array of served display records. Returns a NEW array; the input is never mutated,
    because the caller's body may be shared with something that has already been hashed. */
-function decorate(records, rid, map, field, keyById = null) {
+function decorate(records, rid, map, field, keyById, keyMode) {
   return records.map((rec) => {
     if (!rec || typeof rec !== 'object') return rec;
-    const k = keyOfServed(rid, rec, keyById);
+    const k = keyOfServed(rid, rec, keyById, keyMode);
     const id = k === null ? undefined : map.get(k);
     return id ? { ...rec, [field]: id } : rec;      // unresolved → served exactly as it was
   });
@@ -85,15 +85,15 @@ function decorate(records, rid, map, field, keyById = null) {
 
 /* Apply identity to a served bundle body. Never throws. Returns { body, applied, reason } — the
    caller serves `body` whatever happens, and `applied` exists for a diagnostic, not a decision. */
-async function applyIdentityToServedBody(db, rid, body, { timeoutMs = OVERLAY_TIMEOUT_MS, keyById = null, extraKeyById = null } = {}) {
+async function applyIdentityToServedBody(db, rid, body, { timeoutMs = OVERLAY_TIMEOUT_MS, keyById = null, extraKeyById = null, keyMode } = {}) {
   try {
     if (!body || typeof body !== 'object') return { body, applied: false, reason: 'no_body' };
     const dishes = Array.isArray(body.dishes) ? body.dishes : null;
     const extras = Array.isArray(body.extras) ? body.extras : null;
     if (!dishes && !extras) return { body, applied: false, reason: 'nothing_to_enrich' };
 
-    const dishKeys = dishes ? dishes.map((r) => keyOfServed(rid, r, keyById)).filter(Boolean) : [];
-    const extraKeys = extras ? extras.map((r) => keyOfServed(rid, r, extraKeyById)).filter(Boolean) : [];   // S2b §2.5: by the ACTUAL key
+    const dishKeys = dishes ? dishes.map((r) => keyOfServed(rid, r, keyById, keyMode)).filter(Boolean) : [];
+    const extraKeys = extras ? extras.map((r) => keyOfServed(rid, r, extraKeyById, keyMode)).filter(Boolean) : [];   // S2b §2.5: by the ACTUAL key
 
     const [dishMap, extraMap] = await withTimeout(Promise.all([
       dishKeys.length ? lookupByLegacyKeys(db, { rid, kind: 'dish', legacyKeys: dishKeys }) : Promise.resolve(new Map()),
@@ -101,8 +101,8 @@ async function applyIdentityToServedBody(db, rid, body, { timeoutMs = OVERLAY_TI
     ]), timeoutMs, rid);
 
     const next = { ...body };
-    if (dishes) next.dishes = decorate(dishes, rid, dishMap, 'dish_id', keyById);
-    if (extras) next.extras = decorate(extras, rid, extraMap, 'extra_id', extraKeyById);
+    if (dishes) next.dishes = decorate(dishes, rid, dishMap, 'dish_id', keyById, keyMode);
+    if (extras) next.extras = decorate(extras, rid, extraMap, 'extra_id', extraKeyById, keyMode);
     const resolved = dishMap.size + extraMap.size;
     return { body: next, applied: resolved > 0, reason: resolved > 0 ? 'ok' : 'no_identities' };
   } catch (e) {

@@ -12,7 +12,7 @@
 // to EXTRAS as well as items. x_pizza keys both by NAME; la_musa keys both by ID. The store carries
 // `key` explicitly and validates it against the display record, so the two can never drift apart.
 // ---------------------------------------------------------------------------
-const { pricingKeyOf, deriveStartingPrice } = require('./form-menu-source'); const FK = require('./frozen-keys');   // S1a: recorded renames keep their key
+const { pricingKeyOf, deriveStartingPrice } = require('./catalog-build'); const FK = require('./frozen-keys');   // S1a: recorded renames keep their key
 const { assertDisplaySafe, checkValue: assertFieldSafe } = require('./display-safety');
 const { REWARD_ICONS } = require('./reward-icons');
 
@@ -24,7 +24,7 @@ const SCHEMA_VERSION = 2;
 // The EXTRAS pricing key now lives BESIDE the item rule in form-menu-source.js — which is what its
 // comment always claimed, while the two sat in different modules. Re-exported here so every existing
 // importer keeps working and there is still exactly one definition.
-const { extrasKeyOf } = require('./form-menu-source');
+const { extrasKeyOf } = require('./catalog-build');
 const { ALL: EXPOSURE_ALL } = require('./extras-exposure');
 const EXPOSURE_OVERRIDE_FIELDS = new Set(['deny', 'add', 'deny_extras']);   // per-product extras: + the typed, key-only exclusions
 
@@ -112,17 +112,27 @@ function contractTable() {
   return table;
 }
 
-function rendererContract(rid) {
+function rendererContract(rid, source) {
   const table = contractTable();
   // 🔴 ABSENT AND FALSY ARE DIFFERENT ANSWERS. `if (!entry)` read null, false, 0 and "" as "this brand
   // is not in the table" — so a corrupted entry for la_musa re-opened exactly the fail-open hole the
   // artifact was baked to close, for that brand only and silently. Own-property membership separates
   // "nobody described this brand" from "this brand's description is broken".
   if (!Object.prototype.hasOwnProperty.call(table, rid)) {
-    // No bespoke renderer to honour. The badge set is EMPTY — never the keys the submission declares,
-    // which would be the document deciding its own rules again — and categories need no labels,
-    // because nothing prints them.
-    return { categoriesNamed: false, badges: new Set(), renderedCategories: [], choiceBadges: new Set() };
+    // B12 (PLAN-5f-B12 r0 D-1, r2 §1): NO SHIPPED FORM — the Sherpa customer app is this catalog's only renderer, and it is
+    // the same for every restaurant. It prints category names, so names are required; it draws the catalog's OWN declared
+    // categories, so a product can be placed only in one of those (an undeclared one is still category_not_renderable);
+    // its badge vocabulary is the shared one — never the keys the submission declares, which would be the document
+    // deciding its own rules. `source` is the document being judged: without it there is nothing to derive from, and
+    // guessing «no categories» or «any category» would each be wrong for someone, so it is refused.
+    const st = source !== null && typeof source === 'object' && !Array.isArray(source) ? source.structure : undefined;
+    if (st === null || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(st.categories)) {
+      throw new Error(`source_malformed: ${rid} has no shipped renderer, so its contract is derived from the catalog being judged — and none (with a categories list) was given`);
+    }
+    const declared = [];
+    for (const c of st.categories) { const id = c !== null && typeof c === 'object' ? c.id : undefined; if (typeof id === 'string' && id && !declared.includes(id)) declared.push(id); }
+    const V = require('./renderer-vocabulary');
+    return { categoriesNamed: true, badges: new Set(V.SHARED_BADGES), renderedCategories: declared, choiceBadges: new Set(V.SHARED_CHOICE_BADGES) };
   }
   const entry = table[rid];
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)
@@ -203,15 +213,17 @@ const dishIdTypeFor = (rid, keyMode) => (pricingKeyOf(rid, { id: ID_S, name: NAM
 
 // Reject anything that could produce a wrong or partial build. Ordering of checks is deliberate:
 // identity → shape → values → bijection → structural coverage, so the error names the first real problem.
-function validateSource(source, rid) {
+// B12b (r3 §2.2): `opts.firstMenu === true` — the TRUSTED authoring context (the caller read that the catalog has no active pointer;
+// never taken from a request) — allows the emptiness a first menu starts from: no item yet, no category yet. Every other rule is the same.
+function validateSource(source, rid, opts) { const firstMenu = Object(opts).firstMenu === true;
   if (!source || typeof source !== 'object') fail(`${rid} — source is not an object`);
-  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode !== undefined && keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));
-  if (!Array.isArray(source.items) || source.items.length === 0) fail(`${rid} — items must be a non-empty array`);
+  if (source.restaurant_id !== rid) fail(`${rid} — restaurant_id mismatch (${String(source.restaurant_id)})`); const keyMode = source.key_mode; if (keyMode === undefined) fail(`${rid} — key_mode is required (a source states its key mode; there is no restaurant default)`); if (keyMode !== 'id' && keyMode !== 'name') fail(`${rid} — key_mode must be 'id' or 'name' (${JSON.stringify(keyMode).slice(0, 30)})`); if (source.extras_model === null) fail(`${rid} — extras_model must be 'qty' or 'count_once' (null)`); { const shape = require('./pricing-meta').sourceShape({ key_mode: keyMode, extras_model: source.extras_model }); if (!shape.ok) fail(`${rid} — ${shape.error} (${JSON.stringify(source.extras_model === undefined ? null : source.extras_model).slice(0, 30)})`); } /* B5: none · key_mode alone · the pair (qty only with id) */ const fkProblem = source.frozen_keys === undefined ? null : FK.frozenKeysProblem(source.frozen_keys); if (fkProblem) fail(`${rid} — ${fkProblem}`); const frozen = FK.activeFrozenKeys(source); const FXK = require('./frozen-extra-keys'); const fxProblem = source.frozen_extra_keys === undefined ? null : FXK.frozenExtraKeysProblem(source.frozen_extra_keys); if (fxProblem) fail(`${rid} — ${fxProblem}`); const frozenX = FXK.activeFrozenExtraKeys(source);   /* S2b §3: the recorded extras */ const itemKeys = new Set((Array.isArray(source.items) ? source.items : []).map((i) => i && i.key));
+  if (!Array.isArray(source.items) || (source.items.length === 0 && !firstMenu)) fail(`${rid} — items must be a non-empty array`);
   if (!Array.isArray(source.extras)) fail(`${rid} — extras must be an array`);
   const st = source.structure;
   if (!st || typeof st !== 'object') fail(`${rid} — structure missing`);
   if (Object.prototype.hasOwnProperty.call(st, 'weekend_policy') && !require('./weekend-policy').isStatement(st.weekend_policy)) fail(`${rid} — structure.weekend_policy must be exactly { authored: true }`);   // B5: a statement, never a list
-  if (!Array.isArray(st.categories) || st.categories.length === 0) fail(`${rid} — structure.categories must be a non-empty array`);
+  if (!Array.isArray(st.categories) || (st.categories.length === 0 && !firstMenu)) fail(`${rid} — structure.categories must be a non-empty array`);
   if (!Array.isArray(st.item_order)) fail(`${rid} — structure.item_order must be an array`); require('./staged-categories').validateStaged(st, rid, fail);   // S4 §1.2: staged categories
 
   const catIds = new Set(st.categories.map((c) => c && c.id));
@@ -226,7 +238,7 @@ function validateSource(source, rid) {
   //
   // An aggregate "n of m are named" check said exactly the same thing from the other direction, and
   // the two covered each other so completely that neither could be killed on its own. One rule.
-  const contract = rendererContract(rid);
+  const contract = rendererContract(rid, source);
   const CATEGORY_RULES = {
     id: { required: true, type: 'string', nonEmpty: true, sink: 'identifier' },
     name: { required: contract.categoriesNamed, type: 'string', nonEmpty: true, sink: 'body' },
@@ -274,7 +286,7 @@ function validateSource(source, rid) {
     // stably — and price nothing, because no cart line would ever match. Fail closed on it.
     if (ex.display) {
       const derived = extrasKeyOf(rid, ex.display, keyMode);
-      const recorded = frozenX.get(String(ex.display.id)) === ex.key && (!source.frozen_extra_keys[ex.key].minted || require('./mint-opaque').OPAQUE_SYNTAX.test(ex.key));   /* S2b §3: a server-recorded entry (a minted reuse / a rename) */ if (derived !== ex.key && !recorded) fail(`${rid}/extra ${ex.key} — key does not match its display record (derived ${String(derived)}; x_pizza extras key by NAME, la_musa by id)`);
+      const recorded = frozenX.get(String(ex.display.id)) === ex.key && (!source.frozen_extra_keys[ex.key].minted || require('./mint-opaque').OPAQUE_SYNTAX.test(ex.key));   /* S2b §3: a server-recorded entry (a minted reuse / a rename) */ if (derived !== ex.key && !recorded) fail(`${rid}/extra ${ex.key} — key does not match its display record (derived ${String(derived)} under key mode ${String(keyMode)}: an extra is keyed by its name under «name», by its id under «id»)`);
     }
   }
   // (The old conditional display-price checks lived here. They only compared when the field happened

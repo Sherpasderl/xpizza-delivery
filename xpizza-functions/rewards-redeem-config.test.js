@@ -1,8 +1,13 @@
 'use strict';
 // Unit test for the redemption config module (rewards-redeem-config.js) — v2. Run: node rewards-redeem-config.test.js
 const assert = require('assert');
-const { REDEMPTION_CONFIG_VERSION, REDEMPTION_CONFIG, REDEEM_POINTS_PER_LEMPIRA,
-  isXPizzaEligible, isLaMusaEligible, isRedeemEligible, eligibleKeys, redemptionEnabled } = require('./rewards-redeem-config');
+const RC = require('./rewards-redeem-config');
+const { REDEMPTION_CONFIG_VERSION, REDEMPTION_CONFIG, REDEEM_POINTS_PER_LEMPIRA, isXPizzaEligible, redemptionEnabled } = RC;
+// B5: eligibility reads the menu from pricing tables that state their pair (no in-code path): «no tables» here = the code seed's
+const seedOf = (rid) => { try { return require('./test/_code-tables').codeTables(rid); } catch (_) { return null; } };
+const isLaMusaEligible = (id, tables = seedOf('la_musa'), eligible = null) => RC.isLaMusaEligible(id, tables, eligible);
+const isRedeemEligible = (rid, key, tables = seedOf(rid), eligible = null) => RC.isRedeemEligible(rid, key, tables, eligible);
+const eligibleKeys = (rid, tables = seedOf(rid), eligible = null) => RC.eligibleKeys(rid, tables, eligible);
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
 // ── version + shape (v2) ──

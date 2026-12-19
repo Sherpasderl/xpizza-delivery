@@ -74,14 +74,14 @@ function stubFirestore(sourceDoc, { onGetSource = null, activeVersionId = ACTIVE
     readActiveBuilt: async () => {
       state.activeReads++;
       const inputs = require('./source-store').sourceToBuildInputs(versionBuilt);
-      const built = require('./form-menu-source').buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable });
+      const built = require('./form-menu-source').buildCatalogV2(RID, { formData: inputs.formData, priceTable: inputs.priceTable, keyMode: inputs.keyMode });
       return { built: { ...built, extras: inputs.extras }, versionId: activeVersionId, extraRecords: built.extras };   // 1D add-product A: the comparator needs the extras' display records
     },
     collection: (c) => ({ doc: (d) => ({ collection: (c2) => ({ doc: (d2) => doc(`${c}/${d}/${c2}/${d2}`) }), get: async () => ({ exists: true, data: () => ({}) }) }) }),
   };
 }
 
-const allow = async () => ({ ok: true, uid: 'u_disp', role: 'dispatcher', actor: 'd@x.hn' });
+const allow = async () => ({ ok: true, uid: 'u_own', role: 'owner', actor: 'o@x.hn' });   // G7a A1 (owner 2026-12-12, P2-13 = A): the owner edits; a dispatcher no longer does
 const baseSource = () => JSON.parse(JSON.stringify(buildSourceFromCode(RID)));
 // A price lives TWICE in the source: the authoritative `price`, and `display.price` mirrored from the
 // form. 2a's validator requires them to agree, so any editor must set both — an API contract detail the

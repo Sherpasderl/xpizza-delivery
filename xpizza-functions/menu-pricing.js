@@ -32,39 +32,10 @@ const X_PIZZA_MENU = {
   'Mushroom NY': 702, 'Jamon NY': 641, 'Pepperoni NY': 641, 'Crispy Bacon NY': 662
 };
 
-// 18" NY pizzas are a WEEKEND special (Fri/Sat/Sun only). Keyed by the exact names X. Pizza sends (same
-// match key as X_PIZZA_MENU above). Keep in sync with WEEKEND_ONLY_CATS=['ny'] in xpizza-orders/index.html.
-// This is availability-only — it NEVER touches pricing (weekendOnlyViolation only READS item names).
-const X_PIZZA_WEEKEND_ONLY = new Set([
-  'Carnivora NY', 'Margherita NY', 'Cacio e Pepe NY', 'Mushroom NY', 'Jamon NY', 'Pepperoni NY', 'Crispy Bacon NY',
-]);
 const WEEKEND_DAYS = new Set([5, 6, 0]);   // Fri, Sat, Sun (getUTCDay: 0=Sun..6=Sat)
 
 // Honduras day-of-week from an epoch-ms — UTC−6, no DST. Matches the form's schedIsOpenAt day math.
 function hnDayFromMs(ms) { return new Date(ms - 6 * 3600000).getUTCDay(); }
-
-// The first weekend-only item NOT allowed on the order's FULFILLMENT day (scheduled_for ?? now), else null.
-// PURE + restaurant-scoped (only x_pizza has weekend-only items today) → no-op for any other restaurant.
-// Portal 2a: `weekendOnlyKeys` is the catalog-derived set (weekend_only_cats × the dishes in them). It
-// is passed in rather than read here so this stays pure. Omitting it falls back to the static set —
-// FALLBACK ONLY, preserving today's behaviour when the catalog cannot be read; a pre-charge gate must
-// never fail OPEN, so the fallback restricts exactly as before rather than allowing everything.
-function weekendOnlyViolation(items, restaurantId, fulfillmentMs, weekendOnlyKeys = null) {
-  if (!Array.isArray(items)) return null;
-  // A malformed injected set (a forgotten `await` → a Promise, say) must not become a TypeError: this
-  // runs pre-charge, inside the order handler, so a throw here is an order DROP. Unusable → ignore it
-  // and enforce the static set, which is today's behaviour. Loud in logs, never silent, never open.
-  let injected = weekendOnlyKeys;
-  if (injected != null && typeof injected.has !== 'function') {
-    console.error('weekend_gate_malformed_set', typeof injected);
-    injected = null;
-  }
-  const keys = injected || (restaurantId === 'x_pizza' ? X_PIZZA_WEEKEND_ONLY : null);
-  if (!keys || keys.size === 0) return null;                                     // no gate for this restaurant
-  if (WEEKEND_DAYS.has(hnDayFromMs(fulfillmentMs))) return null;                 // Fri/Sat/Sun → everything allowed
-  const hit = items.find((it) => it && keys.has(itemPricingKey(it, restaurantId)));   // S1b: the resolved key (the stamp), as pricing reads it
-  return hit ? ((typeof hit.name === 'string' && hit.name) ? hit.name : itemPricingKey(hit, restaurantId)) : null;
-}
 
 // La Musa — keyed by stable `id` slug. In sync with the MENU const in the La Musa
 // order form (la-musa-orders/index.html), 40 items. Whole-lempira, tax-INCLUSIVE
@@ -120,7 +91,7 @@ const LA_MUSA_EXTRAS = {
 const EXTRAS_BY_RESTAURANT = { x_pizza: EXTRA_PRICES, la_musa: LA_MUSA_EXTRAS };
 
 // Per-restaurant item key resolver — the SINGLE source of truth for how an order line maps to its
-// menu key: x_pizza → item.name, la_musa → item.id (stable slug). computeServerTotal (pricing) AND
+// menu key: by the key mode of the version that prices it (item.name, or item.id). computeServerTotal (pricing) AND
 // availability-gate.js (the KDS "86" intake gate) both resolve a line's key THROUGH this, so the
 // availability key can never drift from the pricing key. Returns the RAW key (pre-availKey encoding);
 // null/undefined for an unkeyed/absent line (pricing then rejects it; availability treats it as available).
@@ -147,31 +118,53 @@ const TABLES_PRICING_META = Symbol.for('sherpa.b5.tablesPricingMeta'); const pri
 const deepFreeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { for (const k of Object.keys(v)) deepFreeze(v[k]); Object.freeze(v); } return v; };
 const attachTablesPricingMeta = (tables, meta) => { if (meta == null || typeof meta !== 'object' || Array.isArray(meta) || Object.keys(meta).length === 0) return tables; Object.defineProperty(tables, TABLES_PRICING_META, { value: deepFreeze(JSON.parse(JSON.stringify(meta))), enumerable: false, writable: false, configurable: false }); return tables; };
 
-/* B5 COMMIT A — THE PAIR IN FORCE. A real request is still priced by today's rule (the literals below, untouched). The shadow
-   (pricing-shadow.js) runs these SAME functions a second time on its own private tables, which carry the pair the data resolves to
-   (catalog/pricing-meta.js); a function that finds that pair uses it INSTEAD of the literal. The symbol is attached nowhere else,
-   so no served tables ever carry it in commit A. Commit B deletes the literal half of each `sp ? … : …` below. */
-const TABLES_PAIR = Symbol.for('sherpa.b5.tablesPair'); const shadowPairOf = (tables) => (tables && typeof tables === 'object' ? tables[TABLES_PAIR] : undefined);
+/* B5 — THE PAIR IS DATA. A request is priced by the pair its TABLES carry: the key mode (the hidden symbol above) and the extras
+   model (in the metadata bundle), both from the version that published the prices (catalog/pricing-tables.js refuses to serve
+   tables without a valid pair). No restaurant decides either; there is no default and no in-code path. Tables that reach a
+   pricing function without a valid pair are a missed thread ⇒ a loud throw, never a guess. */
 const PAIR_META = require('./catalog/pricing-meta');   // pure, requires nothing; loaded WITH this module so every function's load graph is the same at import and at request time
-const attachShadowPair = (tables, pair) => { if (!PAIR_META.validPair(pair && pair.key_mode, pair && pair.extras_model)) throw new Error('pricing_pair_invalid'); Object.defineProperty(tables, TABLES_PAIR, { value: Object.freeze({ key_mode: pair.key_mode, extras_model: pair.extras_model }), enumerable: false, writable: false, configurable: false }); return tables; };
-// the extras model in force — the ONE place the extras literal lives in commit A (it was three)
-const extrasModelInForce = (restaurantId, tables) => { const sp = shadowPairOf(tables); return sp ? sp.extras_model : (restaurantId === 'la_musa' ? 'qty' : 'count_once'); };
-/* The weekend decision as commit B takes it: the POLICY is a required argument ({ known: true, keys: Set } | null = unknown,
-   catalog/weekend-policy.js) — no fallback keyed on a restaurant — and the key is read by the mode of the tables that price the
-   request. Unknown ⇒ a weekday order is refused (retryable menu_updating); Fri–Sun nothing is restricted, so it proceeds.
-   ⇒ { refused: 'menu_updating' } | { violation: <name | key> } | { violation: null }.  In commit A only the shadow calls this. */
-function weekendDecision(items, restaurantId, fulfillmentMs, policy, tables) {
-  if (!Array.isArray(items)) return { violation: null };
+const WEEKEND_POLICY = require('./catalog/weekend-policy');   // pure, requires nothing (the same reason)
+const pairOfTables = (tables) => { const meta = pricingMetaOfTables(tables); const pair = { key_mode: keyModeOfTables(tables), extras_model: meta ? meta.extras_model : undefined }; if (!PAIR_META.validPair(pair.key_mode, pair.extras_model)) throw new Error('pricing_pair_missing'); return pair; };
+// tools and tests only — tables built by hand state their pair EXPLICITLY (validated); production tables get theirs from the version
+const withPair = (tables, pair) => { if (!PAIR_META.validPair(pair && pair.key_mode, pair && pair.extras_model)) throw new Error('pricing_pair_invalid'); return attachTablesPricingMeta(attachTablesKeyMode(tables, pair.key_mode), { extras_model: pair.extras_model, ...(pair.weekend_policy === undefined ? {} : { weekend_policy: pair.weekend_policy }) }); };
+/* The weekend verdict. `known` is what THIS request's healthy gate read knows — a Set of weekend-only keys (possibly empty) — or
+   anything else when that read knows nothing; then the policy comes from the tables that priced the request (the published
+   wrapper, catalog/weekend-policy.js). Unknown from both ⇒ a weekday order is refused (retryable menu_updating); Fri–Sun nothing
+   is restricted, so it proceeds. No fallback keyed on a restaurant.
+   ⇒ { refused: 'menu_updating' } | { violation: <name | key> } | { violation: null } */
+function weekendOnlyViolation(items, restaurantId, fulfillmentMs, known, tables) {
+  const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, null);
+  return v.refused ? { refused: v.refused } : { violation: v.item };
+}
+/* The ONE verdict (B12b server r3 §2.4). `redeemed` = the pricing keys of the dish(es) the reward calculator consumes
+   (catalog/resolve-lines redeemedKeys), judged exactly like a cart dish; null / [] when nothing is redeemed.
+   ⇒ { refused } | { item: null } | { item: <today's `item`: the cart line's name | key; a redeemed dish's catalog name | key>, key } */
+function weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed) {
+  const reward = Array.isArray(redeemed) ? redeemed.filter((k) => typeof k === 'string' && k) : [];
+  if (!Array.isArray(items) && !reward.length) return { item: null };
   const weekend = WEEKEND_DAYS.has(hnDayFromMs(fulfillmentMs));
-  if (!policy || policy.known !== true || !policy.keys || typeof policy.keys.has !== 'function') return weekend ? { violation: null } : { refused: 'menu_updating' };
-  if (policy.keys.size === 0 || weekend) return { violation: null };
+  const policy = known instanceof Set ? { known: true, keys: known } : WEEKEND_POLICY.readPublished((pricingMetaOfTables(tables) || {}).weekend_policy);
+  if (!policy) return weekend ? { item: null } : { refused: 'menu_updating' };
+  if (policy.keys.size === 0 || weekend) return { item: null };
   const keyMode = keyModeOfTables(tables);
-  const hit = items.find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));
-  return { violation: hit ? ((typeof hit.name === 'string' && hit.name) ? hit.name : itemPricingKey(hit, restaurantId, keyMode)) : null };
+  const hit = (Array.isArray(items) ? items : []).find((it) => it && policy.keys.has(itemPricingKey(it, restaurantId, keyMode)));
+  if (hit) { const key = itemPricingKey(hit, restaurantId, keyMode); return { item: (typeof hit.name === 'string' && hit.name) ? hit.name : key, key }; }
+  const rk = reward.find((k) => policy.keys.has(k));
+  return rk === undefined ? { item: null } : { item: catalogNameOf(tables, rk), key: rk };
+}
+// the dish's name AS THE CATALOG STATES IT (the served labels), never a client-sent string; the key when the catalog gives none
+const catalogNameOf = (tables, key) => { const l = (labelsOfTables(tables) || {})[key]; return (typeof l === 'string' && l) ? l : key; };
+/* The order handlers' weekend answer, the same for every restaurant: the verdict over the cart AND the redeemed dish, with the one
+   customer sentence. ⇒ { refused: 'menu_updating' } | { violation: null } | { violation: <item>, message } */
+function weekendRefusal(items, restaurantId, fulfillmentMs, known, tables, redeemed) {
+  const v = weekendVerdict(items, restaurantId, fulfillmentMs, known, tables, redeemed);
+  if (v.refused) return { refused: v.refused };
+  if (v.item == null) return { violation: null };
+  return { violation: v.item, message: `${catalogNameOf(tables, v.key)} solo se vende viernes, sábado y domingo.` };
 }
 
-const defaultKeyMode = (rid) => (rid === 'la_musa' ? 'id' : 'name'); const effectiveKeyMode = (rid, keyMode) => { if (keyMode == null) return defaultKeyMode(rid); if (keyMode === 'id' || keyMode === 'name') return keyMode; throw new Error(`key_mode_invalid: ${typeof keyMode === 'string' ? keyMode.slice(0, 20) : typeof keyMode}`); }; const availIdentityField = (rid, keyMode) => effectiveKeyMode(rid, keyMode); function itemPricingKey(item, restaurantId, keyMode) {   // PLAN-avail-identity r1: the ONE availability-identity rule, also served in the public menu
-  const raw = item && item[availIdentityField(restaurantId, keyMode)];
+const effectiveKeyMode = (keyMode) => { if (keyMode === 'id' || keyMode === 'name') return keyMode; throw new Error(keyMode == null ? 'key_mode_missing' : `key_mode_invalid: ${typeof keyMode === 'string' ? keyMode.slice(0, 20) : typeof keyMode}`); }; const availIdentityField = (keyMode) => effectiveKeyMode(keyMode); function itemPricingKey(item, restaurantId, keyMode) {   // PLAN-avail-identity r1: the ONE availability-identity rule, also served in the public menu
+  const raw = item && item[availIdentityField(keyMode)];
   if (item && typeof item === 'object') {
     const stamped = item[PRICING_KEY_STAMP];
     /* Preferred whenever it is a real string. Since S1d and S2 («item_key wins») it CAN differ from `raw`:
@@ -183,12 +176,12 @@ const defaultKeyMode = (rid) => (rid === 'la_musa' ? 'id' : 'name'); const effec
 }
 
 // The extra-side twin of itemPricingKey — the SINGLE source of truth for which key an order line's extra is priced by
-// (x_pizza → extra.name, la_musa → extra.id; the line's other field is IGNORED). computeServerTotal and summaryLines read
+// (extra.name or extra.id, by the version's key mode; the line's other field is IGNORED). computeServerTotal and summaryLines read
 // the extra's key THROUGH this, and so does the per-product extras eligibility check (catalog/extras-intake.js): an extra
 // is judged by exactly the key it is charged by, so a forged id beside a real name can never be judged as one extra and
 // charged as another.
 function extraPricingKey(ex, restaurantId, keyMode) {
-  return ex && typeof ex === 'object' && typeof ex[PRICING_KEY_STAMP] === 'string' && ex[PRICING_KEY_STAMP] ? ex[PRICING_KEY_STAMP] : (effectiveKeyMode(restaurantId, keyMode) === 'id' ? (ex && ex.id) : (ex && ex.name));   // S2b P2-5: the key resolveLines STAMPED decides first (never the wire extra_key)
+  return ex && typeof ex === 'object' && typeof ex[PRICING_KEY_STAMP] === 'string' && ex[PRICING_KEY_STAMP] ? ex[PRICING_KEY_STAMP] : (effectiveKeyMode(keyMode) === 'id' ? (ex && ex.id) : (ex && ex.name));   // S2b P2-5: the key resolveLines STAMPED decides first (never the wire extra_key)
 }
 
 // Phase 1b-1 — resolve WHICH price tables price this order. Omitting `tables` keeps today's exact
@@ -203,29 +196,27 @@ function extraPricingKey(ex, restaurantId, keyMode) {
 // resolve almost nothing (and could resolve a colliding key), so a mismatch throws rather than prices.
 // This is a programmer error, never user input — it must be impossible to reach in production.
 function resolvePriceTables(restaurantId, tables) {
-  if (tables == null) {
-    return { menu: MENU_BY_RESTAURANT[restaurantId], extraPrices: EXTRAS_BY_RESTAURANT[restaurantId] || {} };
-  }
+  if (tables == null) throw new Error('pricing_tables_required');   // B5: the in-code path is retired — pricing needs tables that carry their pair
   if (tables.restaurantId !== restaurantId) {
     throw new Error(`pricing_tables_restaurant_mismatch: tables=${String(tables.restaurantId)} expected=${String(restaurantId)}`);
   }
-  return { menu: tables.menu, extraPrices: tables.extras || {}, keyMode: keyModeOfTables(tables) };
+  const pair = pairOfTables(tables);   // throws pricing_pair_missing
+  return { menu: tables.menu, extraPrices: tables.extras || {}, keyMode: pair.key_mode, extrasModel: pair.extras_model };
 }
 
 // Recompute the order total from the server price tables for `restaurantId`.
 // Returns { total, error }. Rejects unknown item/extra keys (= tampering) and absurd quantities.
-// Extras model is per-restaurant: x_pizza is name-keyed and counts each once (0/1 toggle);
-// la_musa is id-keyed and qty-aware/standalone with anti-tamper guards (non-array/unknown/qty/dup).
-// restaurantId defaults to 'x_pizza' so existing x_pizza callers are byte-identical.
-function computeServerTotal(items, restaurantId = 'x_pizza', tables = null) {
-  const { menu, extraPrices, keyMode } = resolvePriceTables(restaurantId, tables);
+// The extras model is DATA on the tables (B5): `count_once` counts each entry once (0/1 toggle per instance);
+// `qty` is qty-aware/standalone with anti-tamper guards (non-array/unknown/qty/dup). No default restaurant, no default tables.
+function computeServerTotal(items, restaurantId, tables) {
+  const { menu, extraPrices, keyMode, extrasModel } = resolvePriceTables(restaurantId, tables);
   if (!menu) {
     return { total: NaN, error: `unknown restaurant: ${String(restaurantId).slice(0, 40)}` };
   }
   if (!Array.isArray(items) || items.length === 0) {
     return { total: NaN, error: 'items must be a non-empty array' };
   }
-  const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // B5 commit A: the shadow's pair, else today's literal
+  const byId = extrasModel === 'qty';   // B5: the model the tables carry
   let total = 0;
   for (const it of items) {
     const key = itemPricingKey(it, restaurantId, keyMode);
@@ -301,10 +292,10 @@ function summaryLineName(v, fallback) {
   const s = String(v == null ? '' : v).replace(/[<>]/g, '').trim().slice(0, 80);
   return s || fallback;
 }
-function summaryLines(items, restaurantId = 'x_pizza', redemption = null, tables = null) {
-  const { menu, extraPrices, keyMode } = resolvePriceTables(restaurantId, tables);
+function summaryLines(items, restaurantId, redemption, tables) {
+  const { menu, extraPrices, keyMode, extrasModel } = resolvePriceTables(restaurantId, tables);
   if (!menu || !Array.isArray(items) || items.length === 0) return null;
-  const byId = extrasModelInForce(restaurantId, tables) === 'qty';   // B5 commit A: the shadow's pair, else today's literal
+  const byId = extrasModel === 'qty';   // B5: the model the tables carry
   const lines = [];
   for (const it of items) {
     const key = itemPricingKey(it, restaurantId, keyMode);
@@ -353,8 +344,8 @@ function summaryLines(items, restaurantId = 'x_pizza', redemption = null, tables
   return lines;
 }
 
-module.exports = { PRICING_KEY_STAMP, availIdentityField, defaultKeyMode, effectiveKeyMode, TABLES_KEY_MODE, keyModeOfTables, attachTablesKeyMode, TABLES_PRICING_META, pricingMetaOfTables, attachTablesPricingMeta, TABLES_PAIR, shadowPairOf, attachShadowPair, extrasModelInForce, weekendDecision, TABLES_LABELS, labelsOfTables, attachTablesLabels,
+module.exports = { PRICING_KEY_STAMP, availIdentityField, effectiveKeyMode, TABLES_KEY_MODE, keyModeOfTables, attachTablesKeyMode, TABLES_PRICING_META, pricingMetaOfTables, attachTablesPricingMeta, pairOfTables, withPair, TABLES_LABELS, labelsOfTables, attachTablesLabels,
   MENU_BY_RESTAURANT, EXTRA_PRICES, EXTRAS_BY_RESTAURANT, computeServerTotal, itemPricingKey, extraPricingKey, summaryLines,
   resolvePriceTables,   // 1b-1b: the shared PIN-B-asserting table resolver, reused across the redemption graph
-  X_PIZZA_WEEKEND_ONLY, hnDayFromMs, weekendOnlyViolation,
+  hnDayFromMs, weekendOnlyViolation, weekendRefusal,
 };

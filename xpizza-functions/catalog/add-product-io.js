@@ -48,6 +48,7 @@ function addProductIo({ fs, rtdb }) {
     /* The activation's generation comes from the ACTIVE POINTER, read after the publish (catalog-publish.js is pinned
        and is not modified to return it). If the pointer already names a NEWER version, this activation was superseded:
        that publish writes its own list, and this one is skipped (the generation-conditional writer would no-op it). */
+    isServing: require('./first-menu').servingReader(rtdb),   // B12b: the first publication's `active` (is this location serving customers?)
     syncKds: async (rid, { versionId }) => {
       try {
         const ptr = await getActivePointer(fs, rid);

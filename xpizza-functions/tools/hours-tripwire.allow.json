@@ -660,6 +660,17 @@
     "reason": "the seed: validates hours through the grammar module (BC-3) + its writer"
   },
   {
+    "file": "seed_identity.js",
+    "line_sha256": "308d57b43cdae6f4d24ad4bb79778958943750a3c7d462bf00c95e493a1bf110",
+    "occurrence": 1,
+    "rules": [
+      "R4"
+    ],
+    "line": 107,
+    "text": "const ref = db.ref(`restaurants/${rid}/identity`); // never touches factura_config",
+    "reason": "the seed: validates hours through the grammar module (BC-3) + its writer"
+  },
+  {
     "file": "whatsapp.js",
     "line_sha256": "991e58765020957c5caa4ee2f3c959a4f4e35d85e7d6dbeefa58320dddea62f4",
     "occurrence": 1,
@@ -748,91 +759,14 @@
     "reason": "R4 false positive: the staff-push label reads identity/display_name and identity/name LEAVES only (B3 staffLabels), no hours"
   },
   {
-    "file": "merit/level-read.js",
-    "line_sha256": "3e2aa7ae3032131f2ea7cc43939d775b974a0a4f91a80f3342cee50832e87d05",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 56,
-    "text": "rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value'),",
-    "reason": "R4 false positive: identity/onboarded_at LEAF read (merit eligibility), no hours (advisor 2026-11-23)"
-  },
-  {
-    "file": "merit/nightly.js",
-    "line_sha256": "fd80da32c85b1dcd788a4b504bf93f67d6445e7e23a6a9cd29e97bbfecdc690c",
+    "file": "admin/owner-writes.js",
+    "line": 61,
+    "text": "const BRANCH_KEYS = ['location_name', 'phone', 'hours', 'prep_default_min'];",
+    "line_sha256": "ce07a754a1552e928bd38f502cf5e39cdd4eeed42ea1b22c5b4cf2240daa70c8",
     "occurrence": 1,
     "rules": [
       "R1"
     ],
-    "line": 77,
-    "text": "const paused_s = await soft('hours', async () => {",
-    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
-  },
-  {
-    "file": "merit/nightly.js",
-    "line_sha256": "751cb484e0e319d53eedde5c03bdf73972602b079d47a30c61f701b1249d8d94",
-    "occurrence": 1,
-    "rules": [
-      "R1"
-    ],
-    "line": 79,
-    "text": "if (!(sched && sched.valid && sched.source === 'fresh')) { if (strict) throw unavailable('hours'); return null; }",
-    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
-  },
-  {
-    "file": "merit/nightly.js",
-    "line_sha256": "207de7c9e778930dbfe917dd11b91650c4c071989c85d20c21390453b2e2bd7a",
-    "occurrence": 1,
-    "rules": [
-      "R1"
-    ],
-    "line": 80,
-    "text": "return pausedOpenSeconds({ events: eventsSnap.val(), hours: sched.hours, from: dayStart(from), to: dayStart(toExcl) });   // the WHOLE log: carry-in",
-    "reason": "merit paused-while-open: the loadSchedule result (the one-source loader) — its skip label, its fresh/valid gate, its hours into pausedOpenSeconds; no parsing (advisor 2026-11-14, re-keyed + label lines 2026-11-23)"
-  },
-  {
-    "file": "merit/nightly.js",
-    "line_sha256": "2d3d71972f9514684898a3b5a16e396c76a950632511fbe88698ab21eca40a59",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 117,
-    "text": "const onb = (await rtdb.ref(`restaurants/${rid}/identity/onboarded_at`).once('value')).val();",
-    "reason": "R4 false positive: identity/onboarded_at LEAF read (merit eligibility), no hours (advisor 2026-11-23)"
-  },
-  {
-    "file": "seed_identity.js",
-    "line_sha256": "74c6ca2acf97d9b26741b5d12490526c3656bf4936d8f95efabfaab45931616e",
-    "occurrence": 1,
-    "rules": [
-      "R4"
-    ],
-    "line": 98,
-    "text": "const tx = await db.ref(`restaurants/${rid}/identity`).transaction((cur) => {",
-    "reason": "the seed: validates hours through the grammar module (BC-3) + its writer — now ONE create-only identity transaction (seedOne; re-keyed, advisor 2026-11-23)"
-  },
-  {
-    "file": "marketing/anuncio-core.js",
-    "line": 50,
-    "text": "return { hours: sched.hours, events };",
-    "line_sha256": "5853a930e53e41a095d9430f85f535ad9e4f8fddb4ee283892616a20dabed864",
-    "occurrence": 1,
-    "rules": [
-      "R1"
-    ],
-    "reason": "anuncio paused-heavy: the loadSchedule result (the one-source loader), fresh/valid gated, its hours into pausedOpenSeconds; no parsing — mirrors merit/nightly.js (advisor 2026-11-14; amendment advisor-APPROVED 2026-12-12)"
-  },
-  {
-    "file": "marketing/anuncio-core.js",
-    "line": 53,
-    "text": "const pausedHeavy = (inputs, thresholds, from, to) => pausedOpenSeconds({ events: inputs.events, hours: inputs.hours, from, to }) > thresholds.paused_max_h_30d * 3600;",
-    "line_sha256": "d29b7bbce80baa59148ec57a442636538c4e955afd51927bbefc83be19067bc5",
-    "occurrence": 1,
-    "rules": [
-      "R1"
-    ],
-    "reason": "anuncio paused-heavy: the loadSchedule result (the one-source loader), fresh/valid gated, its hours into pausedOpenSeconds; no parsing — mirrors merit/nightly.js (advisor 2026-11-14; amendment advisor-APPROVED 2026-12-12)"
+    "reason": "R1 false positive: BRANCH_KEYS is the exact-body key list of adminCreateBrand's first_branch (and the input of its request hash) — a field NAME, no hours read or parse here. The value is validated by branch-ops draftErrors (the hours grammar) and written by createBrandWithDraft, the one writer (advisor 2026-12-16; introduced in B13 S4, allowlisted in S5a)"
   }
 ]

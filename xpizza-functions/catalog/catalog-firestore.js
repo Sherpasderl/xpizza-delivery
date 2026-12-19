@@ -157,7 +157,8 @@ async function getActiveVersionId(db, restaurantId) {
 }
 
 // The restaurant's key mode as the read found it: present only when the stored value is a real mode, absent when there is
-// none (the frozen per-restaurant default then applies), and REFUSED when malformed, so a corrupt value is never cached.
+// none (the pricing resolver then refuses to serve: no pair), and REFUSED when malformed, so a corrupt value is never cached.
+// The resolver reads this refusal as TERMINAL (pricing_mode_missing), never as a failed read (catalog/pricing-tables.js).
 function keyModeField(value, where) {
   if (value === undefined || value === null) return {};
   if (value !== 'id' && value !== 'name') throw new Error(`key_mode_invalid: ${where} — ${JSON.stringify(value).slice(0, 40)}`);
@@ -165,9 +166,9 @@ function keyModeField(value, where) {
 }
 
 // B5 — the rest of the pricing metadata, as ONE bundle beside the key mode (`meta`), present only when the version RECORD has
-// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). COMMIT A SERVES
-// EXACTLY AS BEFORE (rule 27; Codex #738 P1-1): the values are carried AS STORED — never validated here, never a reason to refuse
-// a read — and NOTHING else is read for them (no profile, no extra document). Only the shadow interprets them (pricing-shadow.js).
+// something to carry: its extras_model and its weekend_policy (the published wrapper, catalog/weekend-policy.js). The values are
+// carried AS STORED — never validated here, and NOTHING else is read for them (no profile, no extra document). The pricing
+// resolver (catalog/pricing-tables.js) is the one place that refuses to serve tables whose pair is missing or invalid.
 function recordMeta(record) {
   const out = {};
   if (record.extras_model !== undefined && record.extras_model !== null) out.extras_model = record.extras_model;

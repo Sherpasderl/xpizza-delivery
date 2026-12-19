@@ -84,7 +84,34 @@ async function releaseClaim(db, id, held) {
   return removed && r.committed === true;
 }
 
+// RETIRE a BRAND id (B13 S4, Codex #903 P1 — advisor ruling 12-15: «ids are never reused», at the root): when a never-opened brand
+// is removed with its last draft, its id is NOT freed. Records keyed by a brand id outlive the brand (its catalog, its roster
+// node, its owner invite), so a later brand on the same id would inherit them. The claim `held` — the exact value the delete
+// observed under the brand lock, as releaseClaim — is rewritten as
+//     id_claims/{id} = { kind: 'brand', brand_id, retired: true, at }
+// which carries NO op_id: `owns` is false for every op (the one that held it included), so claimId answers `id_taken` to
+// everybody, forever, and releaseClaim never matches it. Nothing un-retires an id. A resumed delete finds it retired: a no-op.
+// A deleted brand's NAME is free again and gets the next candidate id.
+// LOCATION rids (B13 S5b, Q-1): the rids of a brand that is DELETED (branch-store.js delete_brand) are retired the same way, keeping
+// their kind — records keyed by a rid outlive it too (a revoked device's row, a config document). A draft deleted inside a LIVING
+// brand keeps its existing rule (released: delete_draft).
+// → true when the claim is retired (by this call or an earlier one)
+const isRetired = (cur) => isObj(cur) && cur.retired === true;
+async function retireClaim(db, id, held, at) {
+  if (!isStr(id) || !okOwner(held) || !isStr(held.inc) || !Number.isFinite(at)) return false;
+  let done = false;
+  const r = await db.ref(claimPath(id)).transaction((cur) => {
+    done = false;
+    if (cur === null) return null;                                  // null-first safe; a claim that is truly gone is not re-made
+    if (isRetired(cur)) { done = true; return undefined; }
+    if (!sameClaim(cur, held)) return undefined;                    // another incarnation's claim: left alone, as a release
+    done = true;
+    return { kind: cur.kind, brand_id: cur.brand_id, retired: true, at };
+  });
+  return done && isRetired(r.snapshot.val());
+}
+
 // the incarnation now on a claim (null: none) — what a takeover reads BEFORE its lease renewal and passes back as `prev`
 async function incOf(db, id) { const c = (await db.ref(claimPath(id)).once('value')).val(); return isObj(c) && isStr(c.inc) ? c.inc : null; }
 
-module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, owns, sameClaim, incOf };
+module.exports = { KINDS, claimPath, SEEDED_PATH, seeded, claimId, ownsClaim, releaseClaim, retireClaim, isRetired, owns, sameClaim, incOf };

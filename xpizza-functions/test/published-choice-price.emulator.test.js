@@ -40,7 +40,8 @@ const { addProductIo } = require('../catalog/add-product-io');
 const { makeRtdbMirror } = require('../catalog/mirror-rtdb');
 const { catalogSnapshot } = require('../catalog/generate-form-bundle');
 const { backfillIdentities } = require('../catalog/identity-backfill');
-const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, computeServerTotal } = require('../menu-pricing');
+const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('../menu-pricing');
+const { computeServerTotal } = require('./_code-tables').seeded;   // B5: pricing takes tables that state their pair — bare / absent tables get the code seed's own (test/_code-tables.js)
 const { orderBreakdownCents } = require('../order-money');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);

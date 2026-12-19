@@ -12,7 +12,12 @@
  * `npm test`, the emulator file proves the part a fixture cannot.
  */
 const assert = require('assert');
-const { shadowValidateIds, occurrencesOf, trackSettled, startShadowCheck, reportIdentityShadow } = require('./identity-shadow-validate');
+const { trackSettled, reportIdentityShadow } = require('./identity-shadow-validate');
+const occurrencesOf = (rid, items, km = require('./form-menu-source').codeSeedPairOf(rid).key_mode) => require('./identity-shadow-validate').occurrencesOf(rid, items, km);
+// B5: the caller states the key mode of the tables that price the request (index.js: keyModeOfTables) — here the code seed's
+const __opts = (rid, o) => ({ keyMode: require('./form-menu-source').codeSeedPairOf(rid).key_mode, ...(o || {}) });
+const shadowValidateIds = (fs, rid, items, o) => require('./identity-shadow-validate').shadowValidateIds(fs, rid, items, __opts(rid, o));
+const startShadowCheck = (getFs, rid, items, o) => require('./identity-shadow-validate').startShadowCheck(getFs, rid, items, __opts(rid, o));
 const { classifyClaim, validateClaim } = require('./identity-registry');
 const { memFirestore } = require('./identity-fixture');
 const { ensureIdentity } = require('./identity-registry');

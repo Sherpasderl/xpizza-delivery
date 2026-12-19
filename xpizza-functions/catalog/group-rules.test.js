@@ -88,7 +88,7 @@ const rename = (src, id, name) => {
   // the ungated builder: an x_pizza group travels store → build → bundle → public body exactly like la_musa's
   const g = GROUPS.x_pizza();
   const i = sourceToBuildInputs(g.src);
-  const built = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras });
+  const built = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode });
   assert.deepStrictEqual(built.structure.variant_items, g.src.structure.variant_items, 'the build carries the authored map (x_pizza is no longer gated out)');
   const idx = groupIndexFrom(built);
   assert.deepStrictEqual([idx.ok, [...idx.launchers]], [true, ['NY Plain Slice']], 'the group index names the launcher by its PRICING key (the name, on x_pizza)');
@@ -100,7 +100,7 @@ const rename = (src, id, name) => {
   // assertWholeBody. Its reader is not injectable, so the carry is mirrored here; the real endpoint is exercised by the
   // emulator cells (public menu) in the PB-1 hand-back.
   const body = generateFormBundle('x_pizza', menu);
-  for (const f of ['extras_by_category', 'extras_by_item', 'badges']) if (menu.structure[f] !== undefined) body[f] = menu.structure[f]; body.avail_identity = { field: availIdentityField('x_pizza') };   // + the 1d.3 field the server sets before the check (PLAN-avail-identity r1)
+  for (const f of ['extras_by_category', 'extras_by_item', 'badges']) if (menu.structure[f] !== undefined) body[f] = menu.structure[f]; body.avail_identity = { field: availIdentityField(require('./form-menu-source').codeSeedPairOf('x_pizza').key_mode) };   // + the 1d.3 field the server sets before the check (PLAN-avail-identity r1)
   assert.doesNotThrow(() => assertWholeBody('x_pizza', body, menu), 'the public body is whole (variant_items reaches it)');
   const dropped = { ...body }; delete dropped.variant_items;
   assert.throws(() => assertWholeBody('x_pizza', dropped, menu), /variant_items is missing although the catalog carries it/, 'sensitivity: a body that dropped the groups is refused');
@@ -110,10 +110,10 @@ const rename = (src, id, name) => {
   // unequal prices are allowed for every brand; the derived "desde" is the cheapest choice
   const u = withXpGroup(xpSrc(), { prices: [600, 650, 700] });
   assert.doesNotThrow(() => validateSource(u.src, 'x_pizza'), 'unequal per-choice prices validate on x_pizza too');
-  const ui = sourceToBuildInputs(u.src); const ub = buildCatalogV2('x_pizza', { formData: ui.formData, priceTable: ui.priceTable, extrasTable: ui.extras });
+  const ui = sourceToBuildInputs(u.src); const ub = buildCatalogV2('x_pizza', { formData: ui.formData, priceTable: ui.priceTable, extrasTable: ui.extras, keyMode: ui.keyMode });
   assert.strictEqual(rebuildFormMenu('x_pizza', ub.items, ub.structure, ub.extras).variant_items[u.launcherId].basePrice, 600, '"desde" = the cheapest choice');
   // no groups → the key stays ABSENT (never {}), so today’s x_pizza bytes are unchanged
-  const plain = buildCatalogV2('x_pizza', (() => { const p = sourceToBuildInputs(xpSrc()); return { formData: p.formData, priceTable: p.priceTable, extrasTable: p.extras }; })());
+  const plain = buildCatalogV2('x_pizza', (() => { const p = sourceToBuildInputs(xpSrc()); return { formData: p.formData, priceTable: p.priceTable, extrasTable: p.extras, keyMode: p.keyMode }; })());
   assert.ok(!('variant_items' in plain.structure), 'no groups → no variant_items key');
   ok('the ungated builder: an x_pizza group is carried by the build, indexed by pricing key, emitted in the bundle (derived "desde"), and served whole; unequal prices allowed; no groups → the key stays absent; la_musa’s order is unchanged');
 }
@@ -124,7 +124,7 @@ const rename = (src, id, name) => {
   const { generateKdsManifest } = require('./generate-form-bundle');
   const g = GROUPS.x_pizza();
   const i = sourceToBuildInputs(g.src);
-  const built = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras });
+  const built = buildCatalogV2('x_pizza', { formData: i.formData, priceTable: i.priceTable, extrasTable: i.extras, keyMode: i.keyMode });
   const rows = generateKdsManifest('x_pizza', built).slice(-4);
   assert.deepStrictEqual(rows, [
     { key: 'NY Plain Slice', label: 'NY Plain Slice', category: 'ny' },

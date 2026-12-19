@@ -13,6 +13,7 @@ const { buildMaterializeUpdates } = require('./materialize');
 const { claimOrderCore } = require('./claim-order');
 const { decideStatusMirror } = require('./status-mirror');
 const { MENU_BY_RESTAURANT } = require('./menu-pricing');
+const { codeTables } = require('./test/_code-tables');   // B5: the recipe writer takes tables that state their pair — the code seed's here
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -82,7 +83,7 @@ function harness(db, { limitedFor = () => false, contextFor = usableCtx } = {}) 
 // the REAL writers
 const intake = async (db, uid, id, { now, items = [{ name: 'Margherita', qty: 1 }], status = 'new', rid = 'x_pizza', total = 250 } = {}) => {
   const u = { [`orders/${id}`]: { status, restaurant_id: rid } };
-  attachCustomerAttribution(u, id, uid, { now, total, orderType: 'delivery', items_text: `${items.length}x Pizza`, restaurantId: rid, items });
+  attachCustomerAttribution(u, id, uid, { now, total, orderType: 'delivery', items_text: `${items.length}x Pizza`, restaurantId: rid, tables: codeTables(rid), items });
   await db.ref().update(u);
 };
 const confirm = async (db, uid, id, { now }) => {
@@ -305,7 +306,7 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     const u = buildCreateOrderUpdates({ orderId: id, orderType: type, now, trackingToken: 'tk' + id.slice(-4), total: bd.total_cents / 100, lat: type === 'delivery' ? 14.07 : null, lng: type === 'delivery' ? -87.19 : null,
       fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: 'sin cebolla', payment_method: pay, ...(type === 'delivery' ? { address_detected: 'Col. Palmira', address_details: 'casa azul', address_area: 'Palmira' } : {}) },
       hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: rid, priceBreakdown: bd, facturaPriced: fp, cashTenderedCents: pay === 'cash' ? 50000 : null });
-    attachCustomerAttribution(u, id, uid, { now, total: bd.total_cents / 100, orderType: type, items_text: '2x Margherita', restaurantId: rid, items: body });
+    attachCustomerAttribution(u, id, uid, { now, total: bd.total_cents / 100, orderType: type, items_text: '2x Margherita', restaurantId: rid, tables: codeTables(rid), items: body });
     await db.ref().update(u);
     if (pay === 'online') await db.ref().update(buildMaterializeUpdates({ orderId: id, order: { ...db.get(`orders/${id}`), customer_uid: uid }, trackingToken: 'tk' + id.slice(-4), now: now + 1, restaurant: rid, paymentMethod: 'online' }));
     return u;
@@ -476,7 +477,7 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
       fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '2x Margherita', notes: '', payment_method: 'cash' },
       hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' }, restaurantId: 'x_pizza', priceBreakdown: bd,
       facturaPriced: pricedLineItems(items, MENU_BY_RESTAURANT.x_pizza, EXTRAS_BY_RESTAURANT.x_pizza), cashTenderedCents: 50000, scheduledFor: 5000, releaseAt: 4000 });
-    attachCustomerAttribution(u, 'XPZ-sch', A, { now: 100, total: 300, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', items });
+    attachCustomerAttribution(u, 'XPZ-sch', A, { now: 100, total: 300, orderType: 'pickup', items_text: '2x Margherita', restaurantId: 'x_pizza', tables: codeTables('x_pizza'), items });
     await db.ref().update(u);
     assert.strictEqual(db.get('orders/XPZ-sch/status'), 'scheduled', 'premise: the real hold');
     assert.ok(!('track_token' in (await rcpt(call, `tok-${A}`, 'XPZ-sch')).body.receipt), '🔴 V3S-PRELIVE: the real scheduled hold ⇒ no token');
@@ -521,7 +522,7 @@ const mirror = async (db, uid, id, status) => { const d = decideStatusMirror(id,
     await place(db, A, 'XPZ-ps', { items: xItems }); await place(db, B, 'XPZ-psb', { items: xItems });
     const want = db.get(`user_orders/${A}/XPZ-ps`).price_snapshot;
     assert.ok(want && want.v === 2 && want.lines.length === 2 && Array.isArray(want.lines[0].extras) && !('extras' in want.lines[1]), 'premise: the REAL intake writer stored a v2 snapshot (an extras line + a plain line)');
-    assert.deepStrictEqual(want, RN.reorderPriceSnapshot(xItems, 'x_pizza'), 'premise: it is the writer\'s snapshot');
+    assert.deepStrictEqual(want, RN.reorderPriceSnapshot(xItems, 'x_pizza', codeTables('x_pizza')), 'premise: it is the writer\'s snapshot');
     const rc = (await rcpt(call, `tok-${A}`, 'XPZ-ps')).body.receipt;
     assert.deepStrictEqual(rc.price_snapshot, want, '🔴 the receipt carries the entry\'s price_snapshot VERBATIM');
     const other = await rcpt(call, `tok-${A}`, 'XPZ-psb');

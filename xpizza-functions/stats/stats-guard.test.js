@@ -31,11 +31,13 @@ const ALLOWED_GRAPH = new Set([...RUNTIME_ENTRIES,
   'restaurant-id.js',              // DEFAULT_RESTAURANT_ID for rid-less legacy orders (advisor C2)
   'menu-pricing.js', 'price-valid.js',   // pulled in by restaurant-id.js (pure tables); nothing is called
   'catalog/pricing-meta.js',       // B5: menu-pricing's pair validator (pure; no I/O), loaded with menu-pricing — nothing is called by stats
+  'catalog/weekend-policy.js',     // B5 commit B: the weekend verdict's pure rule (no I/O), loaded with menu-pricing — nothing is called by stats
   'tools/require-project.js',      // the CLI's project pin
   'tools/emu-mixed-guard.js',      // R1: require-project's mixed-signal refusal (pure — env checks, no I/O)
   'lib/emulator-endpoint.js',      // R1: the run-endpoint validator it calls (pure, no dependencies)
   'catalog/restaurant-registry.js',// makeFirestoreRegistryReader (read-only listDocuments)
   'catalog/mirror-rtdb.js',        // the CLI imports RTDB_URL only — see cell 2's call check
+  'catalog/catalog-binding.js',    // G7a A1: the membership resolver's catalog binding (pure: no I/O, no require)
   'catalog/mirror-keys.js', 'avail-key.js',   // hotfix 2026-10-26: mirror-rtdb's PURE key encoder (no I/O; nothing is called by stats)
 ]);
 const ALLOWED_EXTERNALS = new Set(['crypto', 'firebase-admin', 'fs', 'path', 'dotenv']);

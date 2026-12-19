@@ -28,7 +28,8 @@ function mkVersion(menu, extras = {}) {
       schema_version: 2,
       item_order: items.map((i) => i.key),
       extra_order: extraRecords.map((e) => e.key),
-      categories: [{ id: 'main' }],
+      categories: [{ id: 'main', name: 'Principal' }],   // B12: named — a restaurant with no shipped form must name its categories
+      weekend_policy: { authored: true },   // B5: a version is published only with its weekend policy stated (no list ⇒ none)
       ...(extraRecords.length ? {
         extra_categories: ['Extras'],
         // 1A Task 8: a menu that sells options must say who is offered them.
@@ -38,6 +39,7 @@ function mkVersion(menu, extras = {}) {
     extras,
     extraRecords,
     source_sha: 'test',
+    key_mode: 'name', extras_model: 'count_once',   // B5: a version is published only with its pricing pair — this menu is keyed by name (above)
   };
 }
 

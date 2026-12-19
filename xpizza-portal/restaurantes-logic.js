@@ -36,6 +36,8 @@ export const LEGEND = [['Borrador', 'recién creado, Sherpa lo está configurand
 // branch rows (detail): the branch read model's lifecycle (5f 12-02 #4) → the same four pastel families
 const BRANCH_CHIP = Object.freeze({ draft: 'draft', staged: 'pending', active: 'active', inactive: 'off' });
 export const branchChipOf = (lifecycle) => chipOf(BRANCH_CHIP[lifecycle]);
+// switching a brand off leaves its branches' own state as it was (5f S5a): an open branch of a brand that is off receives nothing
+export const shownLifecycle = (b, brand) => (b.lifecycle === 'active' && brand.chip !== 'active' ? 'inactive' : b.lifecycle);
 export function branchSub(b) {
   if (!isObj(b)) return '';
   if (b.lifecycle === 'active') return 'Abierta · recibe pedidos';
@@ -84,7 +86,7 @@ export function parseListPage(body) {
 
 // ── the create builder (frames 3–6): four steps, ONE write ────────────────────────────────────────────────────────────────────
 export const STEPS = Object.freeze(['Marca', 'Primera sucursal', 'Dueño', 'Revisá']);
-export const NAME_MAX = 60;
+export const CREATE_MAX = Object.freeze({ name: 80, branch: 60, owner: 80 });   // S4's limits (brand-store validBrandName, branch-ops draftErrors, invites normName)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function newCreateDraft(opId) {
   return Object.freeze({ opId, step: 1, name: '', branch: Object.freeze({ name: '', phone: '', prep: 20, hours: {} }), owner: Object.freeze({ name: '', email: '' }), touched: Object.freeze({}) });
@@ -92,8 +94,9 @@ export function newCreateDraft(opId) {
 export function editCreate(d, patch) {
   const branch = patch.branch ? Object.freeze({ ...d.branch, ...patch.branch }) : d.branch;
   const owner = patch.owner ? Object.freeze({ ...d.owner, ...patch.owner }) : d.owner;
-  return Object.freeze({ ...d, ...patch, branch, owner, opId: d.opId });   // the op_id is minted ONCE, when the builder opens
+  return Object.freeze({ ...d, ...patch, branch, owner, opId: d.opId });   // an edit never changes the op_id: only renewOp does
 }
+export const renewOp = (d, opId) => Object.freeze({ ...d, opId });
 export function stepPrep(cur, dir) {
   const base = Number.isInteger(cur) ? cur : 20;
   return Math.min(PREP_MAX, Math.max(PREP_MIN, base + (dir > 0 ? PREP_STEP : -PREP_STEP)));
@@ -101,41 +104,61 @@ export function stepPrep(cur, dir) {
 // per-step field errors (null = fine). The copy is the drawing's (frame 6 crops A/B); the server re-checks everything.
 export const FIELD_COPY = Object.freeze({
   name_required: 'Escribí el nombre del restaurante.',
-  name_long: `Usá hasta ${NAME_MAX} caracteres.`,
+  name_long: `Usá hasta ${CREATE_MAX.name} caracteres.`,
   name_taken: 'Ya existe un restaurante con ese nombre en la plataforma. Elegí otro.',
   branch_required: 'Escribí el nombre de la sucursal.',
+  branch_long: `Usá hasta ${CREATE_MAX.branch} caracteres.`,
   bad_phone: 'Revisá el teléfono: son 8 dígitos de Honduras, sin el +504.',
   hours_order: (d) => `El cierre del ${d} es antes de la apertura. Revisá la hora.`,
   hours_missing: 'Completá el horario de cada día o marcalo como cerrado.',
   owner_required: 'Escribí el nombre del dueño.',
+  owner_long: `Usá hasta ${CREATE_MAX.owner} caracteres.`,
   bad_email: 'Revisá el correo.',
 });
 export function stepErrors(d, step) {
   const e = {};
   if (step === 1) {
     const n = d.name.trim();
-    if (!n) e.name = 'name_required'; else if (n.length > NAME_MAX) e.name = 'name_long';
+    if (!n) e.name = 'name_required'; else if (n.length > CREATE_MAX.name) e.name = 'name_long';
   } else if (step === 2) {
-    if (!d.branch.name.trim()) e.branchName = 'branch_required';
+    const n = d.branch.name.trim();
+    if (!n) e.branchName = 'branch_required'; else if (n.length > CREATE_MAX.branch) e.branchName = 'branch_long';
     if (!validPhone(normalizePhone(d.branch.phone))) e.phone = 'bad_phone';
     const hours = cleanHours(d.branch.hours);
     const bad = HOUR_KEYS.filter((k) => !own(hours, k) || dayError(hours[k]) !== null);
     if (bad.length) e.hours = { days: bad, kind: bad.some((k) => own(hours, k) && dayError(hours[k]) === 'order') ? 'order' : 'missing' };
   } else if (step === 3) {
-    if (!d.owner.name.trim()) e.ownerName = 'owner_required';
+    const n = d.owner.name.trim();
+    if (!n) e.ownerName = 'owner_required'; else if (n.length > CREATE_MAX.owner) e.ownerName = 'owner_long';
     if (!EMAIL.test(d.owner.email.trim())) e.email = 'bad_email';
   }
   return e;
 }
 export const stepOk = (d, step) => Object.keys(stepErrors(d, step)).length === 0;
-// the ONE create body (5f r0 §3: adminCreateBrand({ op_id, name, first_branch:{ name, phone, prep, hours }, owner:{ name, email } }))
+// the ONE create body (5f S4 cc6926cbe: adminCreateBrand({ op_id, name, first_branch:{ location_name, phone, hours, prep_default_min },
+// owner:{ name, email } }) — exact keys, any other is a 400 bad_request)
 export function createBody(d) {
-  return { op_id: d.opId, name: d.name.trim(), first_branch: { name: d.branch.name.trim(), phone: normalizePhone(d.branch.phone), prep: d.branch.prep, hours: cleanHours(d.branch.hours) },
+  return { op_id: d.opId, name: d.name.trim(), first_branch: { location_name: d.branch.name.trim(), phone: normalizePhone(d.branch.phone), hours: cleanHours(d.branch.hours), prep_default_min: d.branch.prep },
     owner: { name: d.owner.name.trim(), email: d.owner.email.trim() } };
 }
 // a refusal that belongs to a field sends the flow back to that field's step (frame 6 crops A/B)
 const FIELD_OF = Object.freeze({ name_taken: [1, 'name'], bad_phone: [2, 'phone'], bad_hours: [2, 'hours'], bad_email: [3, 'email'] });
 export const refusalField = (code) => (own(FIELD_OF, code) ? { step: FIELD_OF[code][0], field: FIELD_OF[code][1] } : null);
+// What a refused create means for its op_id (5f S4). The server's receipt is never deleted, so:
+//   SPENT — the brand step's definitive refusals (the server's DEFINITIVE map): nothing was created and the op_id is used up. The next
+//   send needs a NEW one. name_taken goes back to its field; allocation_lost (retryable) is sent again at once; the rest show the family copy.
+//   op_conflict — this op_id went out with other data: a restaurant may exist, so the only way on is the list.
+//   a 400 — the input was refused before anything was written: same op_id, the admin corrects and sends.
+//   anything else (brand_busy, a switch that is off, an unknown 409) — the op may still finish: the SAME request again, never an edited one.
+//   id_retired (5f S5b) — the restaurant this op was creating has since been deleted: the op never succeeds, a new one creates it afresh.
+export const SPENT = Object.freeze(['name_taken', 'allocation_lost', 'claims_not_seeded', 'rid_exhausted', 'brand_invalid', 'id_retired']);
+export function createRefusal(code, status) {
+  if (refusalField(code)) return 'field';
+  if (code === 'allocation_lost') return 'renew';
+  if (SPENT.includes(code)) return 'spent';
+  if (code === 'op_conflict') return 'conflict';
+  return status === 400 ? 'refused' : 'held';
+}
 
 // hours rows for the builder and the review line («lun–jue 11:00 a. m. – 9:00 p. m. · …»)
 export const DAY_SHORT = Object.freeze({ mon: 'lun', tue: 'mar', wed: 'mié', thu: 'jue', fri: 'vie', sat: 'sáb', sun: 'dom' });
@@ -171,6 +194,7 @@ export function classify(res) {
   if (res.status === 403) return { kind: 'forbidden' };
   const code = b && typeof b.error === 'string' ? b.error : null;
   if (code === 'audit_voided') return { kind: 'retry' };
+  if (code === 'pricing_meta_not_live') return { kind: 'refused', code, body: b };   // a 503 that IS an answer: the server refused, nothing was written
   if (code && res.status >= 400 && res.status < 500) return { kind: 'refused', code, body: b };
   return { kind: 'unknown' };   // 5xx / unparseable: the server may or may not have committed
 }
@@ -181,11 +205,12 @@ export function createResult(body) {
   const inv = isObj(body.invite) && typeof body.invite.invite_id === 'string' && body.invite.invite_id && int(body.invite.invite_rev) ? { inviteId: body.invite.invite_id, inviteRev: body.invite.invite_rev } : null;
   return { brandId: body.brand_id, rid: body.rid, invite: inv };
 }
-// resend: { invite_id, invite_rev, email } — the email is used ONCE for the sign-in link and dropped (advisor 12-02: never stored,
-// rendered, cached or logged). This returns it to the caller only; nothing here keeps it.
+// resend (5f S4): { invite: { invite_id, invite_rev }, owner: { name, email } } — the email is used ONCE for the sign-in link and dropped
+// (advisor 12-02: never stored, rendered, cached or logged). This returns it to the caller only; nothing here keeps it.
 export function resendResult(body) {
-  if (!isObj(body) || typeof body.invite_id !== 'string' || !body.invite_id || !int(body.invite_rev) || typeof body.email !== 'string' || !EMAIL.test(body.email)) return null;
-  return { inviteId: body.invite_id, inviteRev: body.invite_rev, email: body.email };
+  const inv = isObj(body) && isObj(body.invite) ? body.invite : null; const email = isObj(body) && isObj(body.owner) ? body.owner.email : null;
+  if (!inv || typeof inv.invite_id !== 'string' || !inv.invite_id || !int(inv.invite_rev) || typeof email !== 'string' || !EMAIL.test(email)) return null;
+  return { inviteId: inv.invite_id, inviteRev: inv.invite_rev, email };
 }
 
 // the copy of a refusal that is not a field's: { title, detail }. Family copy for anything unknown (r3 §3 / §7).
@@ -208,7 +233,7 @@ export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
 // ── readiness (r3 §3 + §7 a + §8 c) ─────────────────────────────────────────────────────────────────────────────────────────
-// ONE row per key, in this order; `closing` rows come per branch the commit would close. fix → the link target (null = Sherpa-side).
+// ONE row per key, in this order; a branch the commit would close has its own `closing` item (closingRows). fix → the link target (null = Sherpa-side).
 export const KEYS = Object.freeze(['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing']);
 export const KEY_LABEL = Object.freeze({ catalog: 'Menú publicado y certificado', catalog_integrity: 'Integridad del menú', config: 'Configuración de plataforma al día',
   identity: 'Datos de la sucursal', team: 'Equipo: dueño o gerente', handheld: 'Handheld emparejado', routing: 'Ruteo de pedidos por dirección', closing: 'Pedidos activos' });
@@ -235,29 +260,32 @@ export const HINTS = Object.freeze({
 });
 export const closingLine = (name) => `${name} tiene pedidos activos o programados. Resolvelos desde Central antes de activar.`;
 // one branch's checklist → rows { key, label, state: 'ok'|'bad'|'pending', reason, fix }. Unknown hints show the family copy.
-export function checklist(items, branchName) {
+export function checklist(items) {
   const byKey = new Map();
   for (const it of Array.isArray(items) ? items : []) if (isObj(it) && typeof it.key === 'string') byKey.set(it.key, it);
   const rows = [];
-  for (const key of [...KEYS, 'closing']) {
+  for (const key of KEYS) {
     const it = byKey.get(key);
-    if (!it) { if (key !== 'closing') rows.push({ key, label: KEY_LABEL[key], state: 'unknown', reason: 'Sin dato todavía.', fix: null }); continue; }
+    if (!it) { rows.push({ key, label: KEY_LABEL[key], state: 'unknown', reason: 'Sin dato todavía.', fix: null }); continue; }
     if (it.ok === true) { rows.push({ key, label: KEY_LABEL[key], state: 'ok', reason: null, fix: null }); continue; }
     const h = own(HINTS, it.fix_hint) ? HINTS[it.fix_hint] : null;
-    const reason = key === 'closing' ? closingLine(branchName) : h ? h[0] : 'Falta resolver este punto.';
-    rows.push({ key, label: KEY_LABEL[key], state: h && h[2] === 'pending' ? 'pending' : 'bad', reason, fix: h ? h[1] : null });
+    rows.push({ key, label: KEY_LABEL[key], state: h && h[2] === 'pending' ? 'pending' : 'bad', reason: h ? h[0] : 'Falta resolver este punto.', fix: h ? h[1] : null });
   }
   return rows;
 }
 export const unmetCount = (rows) => rows.filter((r) => r.state !== 'ok').length;
-// readiness answer (PROVISIONAL wire): { generation, branches: [{ rid, items }], closes: [rid] }
+// the readiness list (5f S5a): { branches: [{ rid, items }], closing: [{ rid, key: 'closing', ok, fix_hint? }] } — the branches that would
+// OPEN, and those the commit would CLOSE, each with its own item. The preview (200) and not_ready (409) carry the same two lists; a
+// not_ready raised while closing carries only `closing` ⇒ null: not a whole list, the page reads it again.
 export function parseReadiness(body) {
-  if (!isObj(body) || !int(body.generation) || !Array.isArray(body.branches)) return null;
+  if (!isObj(body) || !Array.isArray(body.branches) || !Array.isArray(body.closing)) return null;
   const branches = [];
   for (const b of body.branches) { if (!isObj(b) || typeof b.rid !== 'string' || !Array.isArray(b.items)) return null; branches.push({ rid: b.rid, items: b.items }); }
-  const closes = Array.isArray(body.closes) ? body.closes.filter((r) => typeof r === 'string') : [];
-  return { generation: body.generation, branches, closes };
+  for (const c of body.closing) if (!isObj(c) || typeof c.rid !== 'string') return null;
+  return { branches, closing: body.closing };
 }
+// the one row of a branch that would close and cannot yet (G6-e E2); nothing pending there ⇒ no row
+export const closingRows = (item, name) => (item.ok === true ? [] : [{ key: 'closing', label: KEY_LABEL.closing, state: 'bad', reason: closingLine(name), fix: null }]);
 // the activation ticks: the FIRST branch is always in `open` and cannot be unticked (r1 §2.7)
 // the branches the admin chose to open, each once (codex #635-5: no branch is implied — S1 gives no founding-branch field yet)
 export function openSet(ticked) {
@@ -289,12 +317,12 @@ export function dateText(ms) {
   const d = dayText(ms);
   return d === null ? null : `${d}, ${clock12(ms)}`;
 }
-// the audit op → its verb (PROVISIONAL op names; 5f's S2 fixes them). An unknown op reads «Cambiado».
-const VERB = Object.freeze({ create_brand: 'Creado', activate_brand: 'Activado', deactivate_brand: 'Desactivado', rename: 'Renombrado', delete_draft_brand: 'Eliminado' });
-export function whoLine(op, ms) {
-  const d = dateText(ms);
-  if (!d) return null;
-  return `${own(VERB, op) ? VERB[op] : 'Cambiado'} por Sherpa · ${d}`;
+// adminGetBrand.last_change { kind, at } → the quiet line, mapped HERE only. kind = the admin endpoint's name (5f S5a); a kind without its own
+// verb reads «Cambiado»; absent (nothing recorded) ⇒ no line. (A deleted draft has no page: its line is the list's own toast.)
+export const CHANGE_VERB = Object.freeze({ adminCreateBrand: 'Creado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminRename: 'Renombrado' });
+export function whoLine(change) {
+  const d = isObj(change) && typeof change.kind === 'string' ? dateText(change.at) : null;
+  return d ? `${own(CHANGE_VERB, change.kind) ? CHANGE_VERB[change.kind] : 'Cambiado'} por Sherpa · ${d}` : null;
 }
 
 // ── the detail (PROVISIONAL wire, 5f r0 §3 + 12-02: absent keys are «not yet», never null-as-data) ─────────────────────────────
@@ -310,13 +338,22 @@ export function parseDetail(body) {
     lastChange: isObj(body.last_change) ? body.last_change : null };
 }
 export const INVITE_CHIP = Object.freeze({ sent: ['lav', 'Invitación enviada'], accepted: ['mint', 'Aceptada'], failed: ['rose', 'No se pudo enviar'] });
+// dateText ends in «a. m.» / «p. m.»: that period also closes the sentence
 export function inviteNote(inv) {
   if (!isObj(inv)) return null;
-  if (inv.status === 'sent') { const d = dateText(inv.sent_at); return d ? `Enviada el ${d}. Será dueño cuando la acepte con ese correo verificado.` : 'Será dueño cuando la acepte con ese correo verificado.'; }
-  if (inv.status === 'accepted') { const d = dateText(inv.accepted_at); return d ? `Aceptó la invitación el ${d}.` : 'Aceptó la invitación.'; }
+  if (inv.status === 'sent') { const d = dateText(inv.sent_at); return d ? `Enviada el ${d} Será dueño cuando la acepte con ese correo verificado.` : 'Será dueño cuando la acepte con ese correo verificado.'; }
+  if (inv.status === 'accepted') { const d = dateText(inv.accepted_at); return d ? `Aceptó la invitación el ${d}` : 'Aceptó la invitación.'; }
   if (inv.status === 'failed') return 'Revisá el correo y reenviá. El restaurante ya existe; solo falta la invitación.';
   return null;
 }
+export const validEmail = (v) => EMAIL.test(String(v).trim());   // the create step's own check; the server's is final (400 email)
+// «Corregir correo»: what the correction is written against, and what its screen shows of the invite on record
+export const inviteBasis = (data) => ({ ownerName: data.ownerInvite.name || '', masked: data.ownerInvite.email_masked || '', rev: data.ownerInvite.invite_rev });
+// The request has no op_id and the server says only THAT the invite moved, never whose write moved it (Codex #923 P2-1). So a fresh read
+// answers 'accepted' | 'open' (the revision is the one we wrote against: nothing committed) | 'moved' — and 'moved' is never called ours.
+export const correctionOutcome = (rev, data) => (!canResend(data.ownerInvite) ? 'accepted' : data.ownerInvite.invite_rev === rev ? 'open' : 'moved');
+// the address an email was sent to, as the server masks one (admin/brand-reads.js): first letter + domain
+export const maskEmail = (e) => { const [u, dom] = String(e).split('@'); return u && dom ? `${u.slice(0, 1)}•••@${dom}` : ''; };
 export const canResend = (inv) => isObj(inv) && (inv.status === 'sent' || inv.status === 'failed') && int(inv.invite_rev);
 // team = { owners, managers, people } (5f S1). «3 personas · 1 gerente» (frame 8): `people` = DISTINCT people — one person may hold both
 // roles (codex #635-7), so it is never owners + managers.

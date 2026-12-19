@@ -3,7 +3,7 @@
  *
  * A brand-new merchant's FIRST catalog is not a portal edit (publishEdited edits an existing active catalog) and the CLI
  * refuses unknown brands (seed-source-store). The real first-publish path is the one c2a-evidence drives: the SOURCE
- * document in the store → the shared builder (sourceToBuildInputs → buildCatalogV2(rid, { formData, priceTable })) →
+ * document in the store → the shared builder (sourceToBuildInputs → buildCatalog(rid, { carry, formData, priceTable, extrasTable })) →
  * publishVersion, the same function the CLI and the portal call (verify-before-flip, CAS on the pointer).
  *
  * The source is derived from x_pizza's, with EVERY dish key and name renamed (an exact-string bijection over the whole
@@ -13,7 +13,8 @@
  * lesson). No production rid, host or literal is rewritten.
  */
 const { buildSourceFromCode } = require('../tools/seed-source-store');
-const { buildCatalogV2 } = require('../catalog/form-menu-source');
+const { buildCatalog } = require('../catalog/catalog-build');   // B12: the live, form-free build
+const { carryOf } = require('../catalog/renderer-vocabulary');
 const { publishVersion } = require('../catalog/catalog-publish');
 const { getActivePointer } = require('../catalog/catalog-firestore');
 const { sourceRefOf, canonicalize, sourceToBuildInputs, encodeUpdateTime } = require('../catalog/source-store');
@@ -40,14 +41,16 @@ function thirdBrandSource(rid = THIRD) {
   src.structure = { ...src.structure, extra_categories: [], extras_by_category: Object.fromEntries(Object.keys(src.structure.extras_by_category || {}).map((k) => [k, []])),
     exposure: { ...(src.structure.exposure || {}), category_allow: Object.fromEntries(Object.keys((src.structure.exposure || {}).category_allow || {}).map((k) => [k, []])), item_overrides: {} } };
   for (const it of src.items) { if (it.display) delete it.display.identity_id; }
+  src.structure = require('../test/_formless-names').withCategoryNames(src.structure);   // B12: a form-less restaurant names its categories
   src.restaurant_id = rid;   // fix/third-brand-rid-5f: the copy is THIS brand's source (validateSource refuses a foreign restaurant_id on read)
   return { source: src, renamed: map };
 }
 
 function candidateFromSource(rid, src) {
   const inputs = sourceToBuildInputs(src);
-  const built = buildCatalogV2(rid, { formData: inputs.formData, priceTable: inputs.priceTable });
-  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })) };
+  const built = buildCatalog(rid, { carry: carryOf(rid), formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel });
+  return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: (src.extras || []).map((e) => ({ key: e.key, price: e.price, display: e.display })),
+    key_mode: built.key_mode, extras_model: built.extras_model };   // B5: a version is published with the pair its source states
 }
 
 // publish the third brand's V1 through the real path; returns { versionId, source, renamed }

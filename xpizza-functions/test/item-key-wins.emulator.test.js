@@ -30,13 +30,13 @@ const RID = 'tb_merch_ikw';
 const KEY = 'Dish One';
 const OTHER = 'Dish Two';
 const NEW = 'Dish One Renamed';
-const source = (dish1Name) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'name', ...(dish1Name !== KEY ? { frozen_keys: { 2: KEY } } : {}),
+const source = (dish1Name) => ({ restaurant_id: RID, schema_version: 2, key_mode: 'name', extras_model: 'count_once', ...(dish1Name !== KEY ? { frozen_keys: { 2: KEY } } : {}),
   items: [{ key: KEY, price: 100, display: { id: 2, name: dish1Name, cat: 'c1', price: 100 } },
     { key: OTHER, price: 80, display: { id: 1, name: OTHER, cat: 'c1', price: 80 } }],
   extras: [{ key: 'Extra X', price: 15, display: { id: 'e1', name: 'Extra X', cat: 'Adicionales', price: 15 } }],
   structure: { schema_version: 1, categories: [{ id: 'c1', name: 'Cat One' }], item_order: [KEY, OTHER], extra_categories: ['Adicionales'],
-    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [] } });
-const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) }; };
+    exposure: { category_allow: { c1: ['Adicionales'] }, item_overrides: {} }, extras_by_category: { c1: ['Adicionales'] }, pickup_only_cats: [], weekend_only_cats: [], weekend_policy: { authored: true } } });
+const inputOf = (src, sha) => { const { inputs, built } = buildSourceCandidate(RID, src); return { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: sha, key_mode: built.key_mode, extras_model: built.extras_model, ...(built.frozen_keys ? { frozen_keys: built.frozen_keys } : {}) }; };
 const down = { getTables: async () => { throw new Error('down'); } };
 // the renamed line as an updated client sends it, and what each route must answer
 const judge = (tables, label, wantDescription) => {

@@ -56,10 +56,10 @@ async function readDraft(rid) {
 }
 const toPrecondition = (v) => { const [s2, ns] = String(v).split('.'); return new Timestamp(Number(s2), Number(ns)); };
 const deps = { db, authorize: staff, readActiveBuilt, readDraft, publishVersion, toPrecondition };
-const storeBuiltOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const storeBuiltOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 // The EXTRAS DISPLAY RECORDS, kept apart from `extras` (the numeric table the parity gate compares).
 // 1A Task 5: a published version has to name its options, and storeBuiltOf overwrites them.
-const storeExtraRecordsOf = (src, rid) => { const i = sourceToBuildInputs(src); return buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras; };
+const storeExtraRecordsOf = (src, rid) => { const i = sourceToBuildInputs(src); return buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras; };
 
 (async () => {
   for (const [rid, key, fiscal] of [['la_musa', 'dimsum_01', false], ['x_pizza', 'Margherita', true]]) {
@@ -67,7 +67,8 @@ const storeExtraRecordsOf = (src, rid) => { const i = sourceToBuildInputs(src); 
     const seeded = buildSourceFromCode(rid);
     await sourceRefOf(db, rid).set(canonicalize(seeded));
     const built0 = storeBuiltOf(seeded, rid);
-    const v1 = await publishVersion(db, rid, { items: built0.items, structure: built0.structure, extras: built0.extras, extraRecords: storeExtraRecordsOf(seeded, rid), source_sha: 'e2e-seed' }, { expected: { activeVersionId: null } });
+    const seededPair = require('../catalog/candidate-validate').buildSourceCandidate(rid, seeded).built;   // B5: the pair a version is published with, from the real candidate builder
+    const v1 = await publishVersion(db, rid, { items: built0.items, structure: built0.structure, extras: built0.extras, extraRecords: storeExtraRecordsOf(seeded, rid), source_sha: 'e2e-seed', key_mode: seededPair.key_mode, extras_model: seededPair.extras_model }, { expected: { activeVersionId: null } });
     assert.strictEqual(await getActiveVersionId(db, rid), v1.versionId, `${rid}: v1 is live`);
     // the 2a invariant holds at the starting state, on real data
     assertStoreCodeParity(rid, storeBuiltOf(seeded, rid), { ...buildCatalogV2(rid), extras: EXTRAS_BY_RESTAURANT[rid] || {} });
@@ -119,16 +120,17 @@ const storeExtraRecordsOf = (src, rid) => { const i = sourceToBuildInputs(src); 
       for (const role of ['dispatcher', 'staff']) {
         const asOther = { ...deps, authorize: asRole(role) };
         const r = await publishEditedCore(asOther, { restaurantId: rid, token: e.body.token, acknowledgedChanges: ack, fiscalAck: true }, {});
-        assert.strictEqual(r.body.error, 'not_owner', `x_pizza: a ${role} cannot manufacture an owner fiscal acknowledgement`);
+        assert.deepStrictEqual([r.status, r.body.error], [403, 'not_authorized'], `x_pizza: a ${role} cannot publish at all, so cannot manufacture an owner fiscal acknowledgement (G7a A1)`);
         assert.strictEqual(await getActiveVersionId(db, rid), v1.versionId, `x_pizza: and a ${role} moved no pointer`);
       }
     } else {
-      // la_musa owes no platform factura, so no tier is gated on it — an ordinary dispatcher publishes.
-      const probe = await publishEditedCore({ ...deps, authorize: asRole('dispatcher') }, { restaurantId: rid, token: e.body.token, acknowledgedChanges: ack }, {});
-      assert.strictEqual(probe.status, 200, 'la_musa: a dispatcher publishes without any owner tier or fiscal ack');
-      assert.notStrictEqual(await getActiveVersionId(db, rid), v1.versionId, 'la_musa: and it really published');
-      await rollbackVersion(db, rid, v1.versionId, { expected: { activeVersionId: await getActiveVersionId(db, rid) } });   // back to v1 so the rest of the walk is unchanged
-      assert.strictEqual(await getActiveVersionId(db, rid), v1.versionId, 'la_musa: restored for the remainder of the walk');
+      // G7a A1 (owner 2026-12-12, P2-13 = A): one rule for every restaurant — kitchen staff and dispatchers hold no catalog capability.
+      // la_musa owes no platform factura, and the rule is still the same one: a dispatcher and kitchen staff do not publish.
+      for (const role of ['dispatcher', 'staff']) {
+        const probe = await publishEditedCore({ ...deps, authorize: asRole(role) }, { restaurantId: rid, token: e.body.token, acknowledgedChanges: ack }, {});
+        assert.deepStrictEqual([probe.status, probe.body.error], [403, 'not_authorized'], `la_musa: a ${role} does not publish`);
+        assert.strictEqual(await getActiveVersionId(db, rid), v1.versionId, `la_musa: and a ${role} moved no pointer`);
+      }
     }
 
     // Re-saving the SAME content does not invalidate the token, and that is correct rather than lax:

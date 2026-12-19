@@ -60,7 +60,7 @@ export async function published(rid, { rename = null, mint = null } = {}) {
   const log = console.log; console.log = () => {};   // the publish's own diagnostics (mirror skip, post-flip pass) are not this suite's
   try {
     await publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's3',
-      ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } });
+      ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: null } });
   } finally { console.log = log; }
   const m = await buildPublicMenu(db, rid, { known: KNOWN, isActive: async () => true });
   const reader = createCatalogReader({ getRestaurantDocs: (r) => CF.getRestaurantDocs(db, r) });

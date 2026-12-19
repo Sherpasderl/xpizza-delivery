@@ -146,9 +146,10 @@ cell('SC-CAPS: the 31st category and the 13th subcat → structure_caps', (L) =>
   for (let k = 0; k < 11; k++) { b.subcats.push(`S${k}`); move(e, keys[k], 'bebidas', `S${k}`); }
   refused(ON(() => judge('la_musa', LM, e)), 'structure_caps', `${L}: 13 subcats`);
 });
-cell('SC-AUTHORED-GUARD (R3.2): a new category in an AUTHORED map → section_not_attachable_yet (409)', (L) => {
+cell('SC-AUTHORED-GUARD (R3.2, narrowed by B12b server r3 §2.1 / §2.5): a new category in the reward-eligibility list → section_not_attachable_yet (409); its extras and its availability are judged by their own rules', (L) => {
   const a = postres(); a.structure.exposure.category_allow.postres = ['Salsas'];
-  refused(ON(() => judge('la_musa', LM, a)), 'section_not_attachable_yet', `${L}: category_allow`);
+  accepted(ON(() => judge('la_musa', LM, a, { extrasCatalog: true, extrasAuthoring: true })), `🔴 ${L}: a declared group on a new category (the builder derives the maps; a hand-edited map is the save's accountAuthored, SC-PERDISH-NEGATIVE)`);
+  for (const f of ['pickup_only_cats', 'weekend_only_cats']) { const v = postres(); v.structure[f] = ['postres']; accepted(ON(() => judge('la_musa', LM, v)), `🔴 ${L}: a new category in ${f}`); }
   const r = postres(); r.structure.redeem_eligible_cats = [...r.structure.redeem_eligible_cats, 'postres'];
   refused(ON(() => judge('la_musa', LM, r)), 'section_not_attachable_yet', `${L}: redeem_eligible_cats`);
 });
@@ -172,13 +173,19 @@ cell('SC-PERDISH-EXPOSURE (R4.1 condition 1): the move + an authored exposure ch
   d.structure.exposure.item_overrides.dimsum_01 = { deny: ['Salsas'] }; reproject('la_musa', d);
   const o = ON(() => judge('la_musa', LM, d)); assert.ok(!o.ok, `${L}: refused (${JSON.stringify(o)})`);
 });
-cell('SC-X-MATRIX (R2.3/R3.2, sections × extrasCatalog): attach a group to a LIVE category → S2\'s rule, unchanged by S4; to a NEW category → refused whatever extrasCatalog says', (L) => {
+cell('SC-X-MATRIX (R2.3, sections × extrasCatalog): attach a group to a LIVE category → S2\'s rule, unchanged by S4; to a NEW category → the same rule (B12b)', (L) => {
   const live = clone(LM); live.structure.exposure.category_allow.dim_sum = [...live.structure.exposure.category_allow.dim_sum, 'Proteínas']; reproject('la_musa', live);
   for (const xc of [false, true]) {
     const over = { extrasCatalog: xc, extrasAuthoring: true };
     assert.deepStrictEqual(ON(() => judge('la_musa', LM, live, over)), today('la_musa', LM, live, over), `${L}: live attach, extrasCatalog ${xc} — S4 changes nothing`);
+    // B12b server r3 §2.5 (rule 6d): a NEW category takes extras in the same publication — judged by the rule every category's list is
+    // judged by (gain-only, declared groups); with the Extras page OFF it gets exactly the answer a LIVE attach gets
     const nw = postres(); nw.structure.exposure.category_allow.postres = ['Proteínas']; reproject('la_musa', nw);
-    refused(ON(() => judge('la_musa', LM, nw, over)), 'section_not_attachable_yet', `${L}: new-category attach, extrasCatalog ${xc}`);
+    const got = ON(() => judge('la_musa', LM, nw, over));
+    if (xc) accepted(got, `🔴 ${L}: new-category attach, extrasCatalog ON`);
+    else assert.deepStrictEqual(got && got.code, (today('la_musa', LM, live, over) || {}).code, `🔴 ${L}: new-category attach, extrasCatalog OFF — the live attach's answer`);
+    const ghost = postres(); ghost.structure.exposure.category_allow.postres = ['Grupo Fantasma'];
+    assert.ok((ON(() => judge('la_musa', LM, ghost, over)) || {}).code, `🔴 ${L}: an UNDECLARED group on a new category is still refused (extrasCatalog ${xc})`);
     accepted(ON(() => judge('la_musa', LM, postres(), over)), `${L}: the plain new-category move, extrasCatalog ${xc}`);
   }
 });

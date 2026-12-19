@@ -32,6 +32,17 @@ function ridCandidates(brandId, locationName, count = SUFFIX_MAX) {
   return out;
 }
 
+// G6 S4 / B13 (PLAN-5f-G6-B13-admin-cores r0 D-2): a NEW brand's id is allocated from its name — the same scheme as a branch rid:
+// the slug, then `slug_2` … `slug_999`. Every candidate satisfies both id grammars (never starts with `_`, never all digits, ≥ 2 chars).
+const BRAND_SLUG_MAX = 30;
+function brandIdCandidates(brandName, count = SUFFIX_MAX) {
+  let stem = runs(fold(brandName)).slice(0, BRAND_SLUG_MAX).replace(/_+$/, '');
+  if (stem.length < 2 || /^\d+$/.test(stem)) stem = stem ? `marca_${stem}` : 'marca';
+  const out = [stem];
+  for (let i = 2; out.length < Math.min(count, SUFFIX_MAX); i += 1) out.push(`${stem}_${i}`);
+  return out;
+}
+
 function nameKey(locationName) {
   const norm = fold(locationName).trim().replace(/\s+/g, ' ');
   const k = runs(norm).slice(0, 48);
@@ -50,4 +61,4 @@ const keyedMap = (v) => (Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [
 const RESIDUE_KEYS = ['draft_seq', 'audit_keys'];
 const isRidResidue = (node) => node !== null && typeof node === 'object' && !Array.isArray(node) && Number.isSafeInteger(node.draft_seq) && Object.keys(node).every((k) => RESIDUE_KEYS.includes(k));
 
-module.exports = { ridCandidates, ridBase, ridSlug, nameKey, isRidResidue, keyedMap, BASE_MAX, SLUG_MAX, SUFFIX_MAX };
+module.exports = { brandIdCandidates, ridCandidates, ridBase, ridSlug, nameKey, isRidResidue, keyedMap, BASE_MAX, SLUG_MAX, SUFFIX_MAX };

@@ -73,7 +73,7 @@ const order = async (oid) => (await rtdb.ref(`orders/${oid}`).get()).val();
 async function publishSource(rid, src) {
   const { inputs, built } = buildSourceCandidate(rid, src);
   const active = await getActivePointer(fs, rid);
-  await realPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 'apg' },
+  await realPublish.publishVersion(fs, rid, { items: built.items, structure: built.structure, extras: inputs.extras, key_mode: built.key_mode, extras_model: built.extras_model, extraRecords: built.extras, source_sha: 'apg' },
     { mirror: makeRtdbMirror(rtdb), expected: { activeVersionId: active.version } });
 }
 // x_pizza gains the SAME group shape la_musa already has (allocated by the real pure core, authoring on)
@@ -127,7 +127,7 @@ async function wipe() {
       const before = WC.calls.length;
       const r = await send('x_pizza', oid, method, [line('x_pizza', G.x_pizza.launcher, 624)]);
       assert.deepStrictEqual([r.status, r.json && r.json.error, r.json && r.json.item], [400, 'weekend_only', G.x_pizza.launcher], `🔴 ${method} on a Monday: weekend_only — ${r.text.slice(0, 160)}`);
-      assert.ok(WC.calls.slice(before).some((c) => c.restaurantId === 'x_pizza' && c.isNow && c.day === 1 && c.result === G.x_pizza.launcher), `${method}: the REAL rule ran on the handler's "now", read as Monday`);
+      assert.ok(WC.calls.slice(before).some((c) => c.restaurantId === 'x_pizza' && c.isNow && c.day === 1 && c.result && c.result.violation === G.x_pizza.launcher), `${method}: the REAL rule ran on the handler's "now", read as Monday`);
       assert.strictEqual(await order(oid), null, `${method}: nothing written`);
     }
     const lm = await send('la_musa', 'apg_wk_lm', 'cash', [line('la_musa', G.la_musa.launcher, 414)]);

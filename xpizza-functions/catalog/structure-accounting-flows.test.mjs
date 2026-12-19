@@ -26,7 +26,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = (rid) => clone(buildSourceFromCode(rid));
 const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@x.hn' });
 // the live version as the reader returns it (category-rename-flow.test.js's harness)
-const liveRead = (rid) => async () => { const src = base(rid); const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }); return { built: { ...b, extras: i.extras }, versionId: ACTIVE, extraRecords: b.extras }; };
+const liveRead = (rid) => async () => { const src = base(rid); const i = sourceToBuildInputs(src); const b = buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }); return { built: { ...b, extras: i.extras }, versionId: ACTIVE, extraRecords: b.extras }; };
 function saveDb(rid) {
   const state = { source: { data: base(rid), updateTime: T0 } };
   const doc = (path) => ({

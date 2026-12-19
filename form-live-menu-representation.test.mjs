@@ -14,6 +14,8 @@ import assert from 'node:assert';
 import { loadForm, closeAll, counter, settle, BRAND, serve, envelope } from './form-harness.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('./xpizza-functions/x.js', import.meta.url));
+const B5T = (rid) => require('./test/_code-tables').codeTables(rid);   // B5: the code seed's tables, stating their pricing pair
+const B5K = (rid) => require('./menu-pricing').keyModeOfTables(B5T(rid));
 const { computeServerTotal, MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT } = require('./menu-pricing');
 const { generateFormBundle, catalogSnapshot } = require('./catalog/generate-form-bundle');
 const { applyIdentityToServedBody } = require('./catalog/identity-overlay');
@@ -33,7 +35,7 @@ async function servedMenu(dir, { withIds = true } = {}) {
   const rid = BRAND[dir].rid;
   const bundle = generateFormBundle(rid, catalogSnapshot(rid));
   if (!withIds) return bundle;
-  const { body } = await applyIdentityToServedBody(fullRegistry(rid), rid, bundle);
+  const { body } = await applyIdentityToServedBody(fullRegistry(rid), rid, bundle, { keyMode: B5K(rid) });
   return body;
 }
 
@@ -209,14 +211,14 @@ function captureWarn(w) {
          wire. So turning the live menu back on cannot change what is charged — the cart that now
          carries ids prices to exactly what the server's tables say. */
       const rid = BRAND[dir].rid;
-      const priced = computeServerTotal(emitted, rid, { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] });
+      const priced = computeServerTotal(emitted, rid, B5T(rid));
       assert.ok(!priced.error, `${dir}: the live-applied cart prices server-side (${priced.error})`);
       assert.ok(priced.total > 0, `${dir}: …to a real amount (${priced.total})`);
       const stripped = JSON.parse(JSON.stringify(emitted)).map((l) => {
         const { dish_id, extras, ...r } = l;
         return { ...r, extras: (extras || []).map(({ extra_id, ...e }) => e) };
       });
-      assert.deepStrictEqual(computeServerTotal(stripped, rid, { restaurantId: rid, menu: MENU_BY_RESTAURANT[rid], extras: EXTRAS_BY_RESTAURANT[rid] }), priced,
+      assert.deepStrictEqual(computeServerTotal(stripped, rid, B5T(rid)), priced,
         `🔴 ${dir}: the identity the live menu restored changed the SERVER's total — it must price from its own tables by legacy key`);
       ok(`${dir}: a live body's ids reach the emitted cart, and the server's total is unmoved by them (${priced.total})`);
       closeAll();

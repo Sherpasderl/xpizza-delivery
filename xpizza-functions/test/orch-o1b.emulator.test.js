@@ -86,6 +86,7 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
   // ── seed through the real writers ──
   await db.ref(`platform_admins/${ADMIN}`).set(true);   // as the owner's CLI grants it
   await db.ref('platform_config').set({ membership_writes_enabled: true, handheld_pairing_enabled: true, service_bounds: { min_lat: 13, max_lat: 17, min_lng: -90, max_lng: -83 } });
+  await require('./_pricing-live').live(db);   // B5: after the pricing migration — the activation flag is set (the real writer)
   await require('./_seed-id-claims').seedIdClaims(db, require('firebase-admin/firestore').getFirestore());   // G7a A0: the owner's REAL id-claim seed (RTDB + the Firestore restaurants ids), before the first create
   const cb = await S.createBrandWithDraft(db, { brandId: 'tb_nuevo', brandName: 'Nuevo', input: { location_name: 'Centro', phone: '+50431234567', hours: H7, prep_default_min: 20 }, opId: 'create_tb_nuevo', callerUid: 'sherpa', now: Date.now() });
   assert.deepStrictEqual(cb, { ok: true, rid: 'tb_nuevo_centro' });
@@ -157,14 +158,28 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
 
   // ── C4 E8: gaps → fixed → activate → deactivate → reactivate; R-LEGACY ──
   {
-    await db.ref('menus/tb_nuevo').set({ published: true });
-    assert.ok((await S.activateBrand(db, { brandId: 'tb_nuevo', open: [], now: Date.now(), readers: {} })).ok, 'Sherpa takes the NEW brand off → on (no branch opened)');
+    // B12b: «menú publicado» is read from the publication — the brand's first menu, published by the real writers (never a hand-written node)
+    await require('./_formless-world').publishFirstMenu({ fs: require('firebase-admin/firestore').getFirestore(), rtdb: db, loc: 'tb_nuevo_centro', catalogId: 'tb_nuevo', uid: OWNER });
+    // G6 S5a: a brand is switched on only by opening its first branch (an empty open is refused), so the cell runs in the order
+    // production now has: the never-opened branch's gap is seen and fixed while the brand is off → Sherpa activates the brand
+    // opening it → E8 closes it → gap → fix → E8 reopens → closes → reopens. Then E8 opens a SECOND, staged branch of the on brand.
+    const { readyReaders } = require('./_ready-readers'); const { portalReaders } = require('../branches/readiness-readers');
+    assert.deepStrictEqual(await S.activateBrand(db, { brandId: 'tb_nuevo', open: [], now: Date.now(), readers: readyReaders() }), { ok: false, error: 'open_required' }, 'G6 S5a: an empty open is refused');
+    await db.ref('restaurants/tb_nuevo_centro/identity/prep_default_min').set(3);
+    const v0 = await val('restaurants/tb_nuevo_centro/identity/version');
+    const e1row = (await call(ops.getMyBranches, { method: 'GET', uid: OWNER })).json.branches.find((r) => r.rid === 'tb_nuevo_centro');
+    assert.deepStrictEqual(e1row.readiness, { unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'B7 follow-up: E1 gives a merchant owner the restaurant part of readiness on its own never-opened branch (here the prep gap)');
+    const fix0 = await call(ops.updateBranchProfile, { uid: MGR, body: { rid: 'tb_nuevo_centro', expectedVersion: v0, patch: { prep_default_min: 20 } } });
+    assert.strictEqual(fix0.status, 200, fix0.text);
+    const act = await S.activateBrand(db, { brandId: 'tb_nuevo', open: ['tb_nuevo_centro'], now: Date.now(), readers: readyReaders(portalReaders(db, 'tb_nuevo', require('firebase-admin/firestore').getFirestore())) });
+    assert.deepStrictEqual(act, { ok: true, opened: ['tb_nuevo_centro'] }, `Sherpa takes the NEW brand off → on, opening its first branch (${JSON.stringify(act)})`);
+    assert.deepStrictEqual([await val('brands/tb_nuevo/activation/state'), await val('brands/tb_nuevo/ever_activated'), await val('brands/tb_nuevo/locations/tb_nuevo_centro'), await val('restaurants/tb_nuevo_centro/identity/active')], ['on', true, 'member', true]);
+    const shut = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix0.json.version + 1, active: false } });
+    assert.deepStrictEqual([shut.json.ok, shut.json.state], [true, 'inactive'], shut.text);
     await db.ref('restaurants/tb_nuevo_centro/identity/prep_default_min').set(3);
     const v = await val('restaurants/tb_nuevo_centro/identity/version');
-    const e1row = (await call(ops.getMyBranches, { method: 'GET', uid: OWNER })).json.branches.find((r) => r.rid === 'tb_nuevo_centro');
     const nr = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: v, active: true } });
     assert.deepStrictEqual(nr.json, { error: 'not_ready', unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'E8 not_ready with the gap');
-    assert.deepStrictEqual(e1row.readiness, { unmet: ['identity_invalid'], identity_gaps: ['prep'] }, 'B7 follow-up: E1 gives a merchant owner the restaurant part of readiness on its own never-opened branch (here the prep gap)');
     const fix = await call(ops.updateBranchProfile, { uid: MGR, body: { rid: 'tb_nuevo_centro', expectedVersion: v, patch: { prep_default_min: 20 } } });
     assert.strictEqual(fix.status, 200, fix.text);
     const on = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version, active: true } });
@@ -175,6 +190,21 @@ const H7 = { sun: DAY, mon: { open: false }, tue: DAY, wed: DAY, thu: DAY, fri: 
     assert.deepStrictEqual([off.json.ok, off.json.state, off.json.consequences.devices, off.json.projection], [true, 'inactive', 1, 'published']);
     const re = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_nuevo_centro', expectedVersion: fix.json.version + 2, active: true } });
     assert.deepStrictEqual(re.json, { ok: true, state: 'active', projection: 'published' }, 'reversible');
+    {   // E8 opens a SECOND branch of the on brand while it is STAGED (staged → member): the real draft, materialize, pairing and heartbeat
+      class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+      const hdeps = () => ({ db, adminAuth: getAuth(), resolveBrand, HttpsError, now: () => Date.now(), timestamp: () => ServerValue.TIMESTAMP,
+        newOpId: () => `oc_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`, randomId: () => crypto.randomBytes(6).toString('hex'), newClaim: PIO.newClaim });
+      const d2 = await S.createDraft(db, { input: { brand_id: 'tb_nuevo', location_name: 'Sur', phone: '+50471234567', hours: H7, prep_default_min: 20 }, opId: 'opSurS5a01', callerUid: 'sherpa', now: Date.now() });
+      assert.strictEqual(d2.ok, true, `the second draft (${JSON.stringify(d2)})`);
+      const m2 = await S.materializeBranch(db, { rid: d2.rid, token: await draftTokenOf(db, d2.rid), location: { hub: { lat: 15.53, lng: -88.02 }, address_line: 'Blvd 2' }, now: Date.now(), callId: 'materialize_o1b_sur' });
+      assert.deepStrictEqual([m2.ok, m2.state, await val(`brands/tb_nuevo/locations/${d2.rid}`)], [true, 'staged', 'staged'], JSON.stringify(m2));
+      await db.ref(`restaurants/${d2.rid}/order_surface`).set('handheld');
+      const dev = (await D.pairDevice(hdeps(), { uid: OWNER, token: {} }, { rid: d2.rid, label: 'Equipo Sur' })).uid;
+      await D.heartbeat(hdeps(), { uid: dev, token: { handheld: true, rid: d2.rid } }, { rid: d2.rid });
+      const on2 = await call(ops.setBranchActive, { uid: ADMIN, body: { rid: d2.rid, expectedVersion: await val(`restaurants/${d2.rid}/identity/version`), active: true } });
+      assert.deepStrictEqual(on2.json, { ok: true, state: 'active', projection: 'published' }, `E8 opens a staged branch of an on brand: ${on2.text}`);
+      assert.deepStrictEqual([await val(`brands/tb_nuevo/locations/${d2.rid}`), await val(`restaurants/${d2.rid}/identity/active`), await val(`public/brands/tb_nuevo/locations/${d2.rid}/active`)], ['member', true, true]);
+    }
     const before = await snap();
     assert.deepStrictEqual((await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_leg', expectedVersion: 3, active: false } })).json, { error: 'legacy_branch' });
     assert.deepStrictEqual((await call(ops.setBranchActive, { uid: ADMIN, body: { rid: 'tb_leg', expectedVersion: 3, active: true } })).json, { error: 'legacy_branch' });

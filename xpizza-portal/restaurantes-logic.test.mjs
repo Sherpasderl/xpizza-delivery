@@ -1,10 +1,13 @@
 // «Restaurantes» (G6-a) — the pure decisions (restaurantes-logic.js). The cells marked [PROVISIONAL] run against the CONTRACT FAKE
 // (restaurantes-contract-fake.mjs), never a real writer: each is re-pinned to 5f's REAL admin cores when S1/S4/S5 land (advisor 12-02).
 // Run: node --test xpizza-portal/restaurantes-logic.test.mjs
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as L from './restaurantes-logic.js';
 import { makeContractFake } from './restaurantes-contract-fake.mjs';
+import { activationWorld } from './restaurantes-s1-world.mjs';
 
 const NB = ' ';
 const HOURS = { mon: { open: true, start: '11:00', end: '21:00' }, tue: { open: true, start: '11:00', end: '21:00' }, wed: { open: true, start: '11:00', end: '21:00' },
@@ -45,11 +48,14 @@ test('list page: a malformed page is unreadable (null), never partially drawn', 
   assert.equal(L.parseListPage(null), null);
 });
 
-test('create builder: one op_id for the builder\'s life; every step checks its own fields; the body is exactly 5f r0\'s', () => {
+test('create builder: one op_id for the builder\'s life; every step checks its own fields; the body is exactly 5f S4\'s', () => {
   const d0 = L.newCreateDraft('op-9');
   assert.equal(L.editCreate(d0, { name: 'X', opId: 'other' }).opId, 'op-9', 'an edit can never mint a new op_id');
   assert.deepEqual(L.stepErrors(d0, 1), { name: 'name_required' });
-  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(61) }), 1), { name: 'name_long' });
+  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(80) }), 1), {}, 'a restaurant name: 1–80 (S4, the same as its rename)');
+  assert.deepEqual(L.stepErrors(L.editCreate(d0, { name: 'x'.repeat(81) }), 1), { name: 'name_long' });
+  assert.deepEqual([60, 61].map((n) => L.stepErrors(L.editCreate(fullDraft(), { branch: { name: 'x'.repeat(n) } }), 2)), [{}, { branchName: 'branch_long' }], 'a branch name: 1–60');
+  assert.deepEqual([80, 81].map((n) => L.stepErrors(L.editCreate(fullDraft(), { owner: { name: 'x'.repeat(n) } }), 3)), [{}, { ownerName: 'owner_long' }], 'the owner name: 1–80');
   const d = fullDraft();
   for (const s of [1, 2, 3]) assert.equal(L.stepOk(d, s), true, `step ${s}`);
   assert.deepEqual(L.stepErrors(L.editCreate(d, { branch: { phone: '2500 0100' } }), 2), { phone: 'bad_phone' }, 'the server literal: an HN mobile');
@@ -58,7 +64,7 @@ test('create builder: one op_id for the builder\'s life; every step checks its o
   const missing = L.editCreate(d, { branch: { hours: { mon: HOURS.mon } } });
   assert.equal(L.stepErrors(missing, 2).hours.kind, 'missing');
   assert.deepEqual(L.stepErrors(L.editCreate(d, { owner: { email: 'no' } }), 3), { email: 'bad_email' });
-  assert.deepEqual(L.createBody(d), { op_id: 'op-1', name: 'Pizzería Del Valle', first_branch: { name: 'Centro', phone: '+50495000100', prep: 25, hours: HOURS },
+  assert.deepEqual(L.createBody(d), { op_id: 'op-1', name: 'Pizzería Del Valle', first_branch: { location_name: 'Centro', phone: '+50495000100', hours: HOURS, prep_default_min: 25 },
     owner: { name: 'Ana Reyes', email: 'duena@ejemplo.test' } });
   assert.equal(L.stepPrep(25, 1), 30);
   assert.equal(L.stepPrep(5, -1), 5);
@@ -89,8 +95,8 @@ test('create / resend answers: the nested invite (5f r0 D-3); a resend email is 
   assert.deepEqual(L.createResult({ brand_id: 'b', rid: 'b_c', draft_token: 't', invite: { invite_id: 'i', invite_rev: 1 } }), { brandId: 'b', rid: 'b_c', invite: { inviteId: 'i', inviteRev: 1 } });
   assert.deepEqual(L.createResult({ brand_id: 'b', rid: 'b_c', invite_id: 'i', invite_rev: 1 }), { brandId: 'b', rid: 'b_c', invite: null }, 'a flat invite is not the wire');
   assert.equal(L.createResult({ brand_id: 'b' }), null);
-  assert.deepEqual(L.resendResult({ invite_id: 'i2', invite_rev: 2, email: 'a@b.co' }), { inviteId: 'i2', inviteRev: 2, email: 'a@b.co' });
-  assert.equal(L.resendResult({ invite_id: 'i2', invite_rev: 2 }), null, 'no email ⇒ the link cannot be sent ⇒ not a usable answer');
+  assert.deepEqual(L.resendResult({ invite: { invite_id: 'i2', invite_rev: 2 }, owner: { name: 'Ana', email: 'a@b.co' } }), { inviteId: 'i2', inviteRev: 2, email: 'a@b.co' });
+  assert.equal(L.resendResult({ invite: { invite_id: 'i2', invite_rev: 2 } }), null, 'no email ⇒ the link cannot be sent ⇒ not a usable answer');
 });
 
 test('readiness: one row per key in the drawn order; hints → reason + link; pending is lavender; unknown hint → family; closing per branch', () => {
@@ -98,27 +104,39 @@ test('readiness: one row per key in the drawn order; hints → reason + link; pe
     { key: 'routing', ok: false, fix_hint: 'routing_not_ready' }, { key: 'catalog', ok: true, fix_hint: null },
     { key: 'catalog_integrity', ok: false, fix_hint: 'integrity_pending' }, { key: 'config', ok: true, fix_hint: null },
     { key: 'identity', ok: false, fix_hint: 'identity_hours' }, { key: 'team', ok: false, fix_hint: 'brand_new_hint' },
-    { key: 'handheld', ok: true, fix_hint: null }, { key: 'closing', ok: false, fix_hint: 'branch_has_live_orders' }], 'Col. Trejo');
-  assert.deepEqual(rows.map((r) => r.key), ['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing', 'closing']);
-  assert.deepEqual(rows.map((r) => r.state), ['ok', 'pending', 'ok', 'bad', 'bad', 'ok', 'bad', 'bad']);
+    { key: 'handheld', ok: true, fix_hint: null }]);
+  assert.deepEqual(rows.map((r) => r.key), ['catalog', 'catalog_integrity', 'config', 'identity', 'team', 'handheld', 'routing']);
+  assert.deepEqual(rows.map((r) => r.state), ['ok', 'pending', 'ok', 'bad', 'bad', 'ok', 'bad']);
   assert.deepEqual([rows[3].reason, rows[3].fix], ['Falta el horario', 'Sucursales']);
   assert.deepEqual([rows[4].reason, rows[4].fix], ['Falta resolver este punto.', null], 'an unknown hint: family copy, no link, never the raw code');
   assert.equal(rows[6].fix, null, 'routing is Sherpa-side: no link');
-  assert.equal(rows[7].reason, 'Col. Trejo tiene pedidos activos o programados. Resolvelos desde Central antes de activar.');
-  assert.equal(L.unmetCount(rows), 5);
-  const missing = L.checklist([], 'Centro');
-  assert.equal(missing.length, 7, 'no closing row unless the server sends one');
+  assert.equal(L.unmetCount(rows), 4);
+  assert.deepEqual(L.closingRows({ rid: 'r', key: 'closing', ok: false, fix_hint: 'branch_has_live_orders' }, 'Col. Trejo'),
+    [{ key: 'closing', label: 'Pedidos activos', state: 'bad', reason: 'Col. Trejo tiene pedidos activos o programados. Resolvelos desde Central antes de activar.', fix: null }]);
+  assert.deepEqual(L.closingRows({ rid: 'r', key: 'closing', ok: true }, 'Col. Trejo'), [], 'nothing pending there: no row');
+  const missing = L.checklist([]);
+  assert.equal(missing.length, 7);
   assert.ok(missing.every((r) => r.state === 'unknown'), 'a key the server did not answer is never shown as met');
   assert.deepEqual(L.openSet(['r2', 'r1', 'r2']), ['r2', 'r1'], 'each chosen branch once, in the order chosen; none implied (codex #635-5)');
   assert.deepEqual(L.openSet([]), [], 'nothing chosen, nothing open');
-  assert.equal(L.parseReadiness({ generation: 3, branches: [{ rid: 'r', items: 'x' }] }), null);
+  assert.equal(L.parseReadiness({ branches: [{ rid: 'r', items: 'x' }], closing: [] }), null);
 });
 
-test('who · when: «… por Sherpa · {fecha}», no name ever; an unknown op reads «Cambiado»', () => {
-  const ms = Date.UTC(2026, 11, 1, 22, 5);
-  assert.equal(L.whoLine('activate_brand', ms), `Activado por Sherpa · mar${NB}1${NB}dic, 4:05${NB}p.${NB}m.`);
-  assert.match(L.whoLine('mystery', ms), /^Cambiado por Sherpa · /);
-  assert.equal(L.whoLine('create_brand', 0), null);
+test('who · when: last_change { kind, at } (5f S5a; kind = the endpoint name) → «… por Sherpa · {fecha}», no name ever; a kind without its own verb reads «Cambiado»', () => {
+  const at = Date.UTC(2026, 11, 1, 22, 5); const tail = ` por Sherpa · mar${NB}1${NB}dic, 4:05${NB}p.${NB}m.`;
+  assert.deepEqual(['adminCreateBrand', 'adminActivateBrand', 'adminDeactivateBrand', 'adminRename', 'adminSetConfigSection'].map((kind) => L.whoLine({ kind, at })),
+    ['Creado', 'Activado', 'Desactivado', 'Renombrado', 'Cambiado'].map((v) => v + tail), 'the endpoint name, mapped in one place');
+  assert.deepEqual([null, undefined, {}, { kind: 'adminCreateBrand', at: 0 }, { at }, { op: 'adminCreateBrand', at }].map((c) => L.whoLine(c)), [null, null, null, null, null, null], 'absent or unreadable ⇒ no line');
+});
+
+// the drift cell against 5f's ONE list (admin/change-kinds.js): a kind added, renamed or dropped there fails here until its words are decided
+test('[S5a REAL] CHANGE_KINDS: every operation that moves last_change has its decided verb, and no verb names an operation the server lacks', () => {
+  const KINDS = createRequire(import.meta.url)('../xpizza-functions/admin/change-kinds.js'); const at = Date.UTC(2026, 11, 1, 22, 5);
+  const WORDS = { adminCreateBrand: 'Creado', adminRename: 'Renombrado', adminMaterialize: 'Cambiado', adminSetLocation: 'Cambiado', adminInitConfig: 'Cambiado', adminSetConfigSection: 'Cambiado',
+    adminPublishConfig: 'Cambiado', adminActivateBrand: 'Activado', adminDeactivateBrand: 'Desactivado', adminCorrectOwnerEmail: 'Cambiado' };
+  assert.deepEqual([...KINDS.CHANGE_KINDS].sort(), Object.keys(WORDS).sort(), 'the decided list is the server\'s list');
+  assert.deepEqual(KINDS.CHANGE_KINDS.map((kind) => [kind, L.whoLine({ kind, at }).split(' por Sherpa')[0]]), KINDS.CHANGE_KINDS.map((kind) => [kind, WORDS[kind]]));
+  assert.deepEqual(Object.keys(L.CHANGE_VERB).filter((k) => !KINDS.CHANGE_KINDS.includes(k)), [], 'no verb for an operation that never moves it');
 });
 
 test('detail: invite chip/note, resend availability, team line, delete only on a never-activated Borrador', () => {
@@ -135,39 +153,42 @@ test('detail: invite chip/note, resend availability, team line, delete only on a
   assert.equal(L.canDeleteDraft({ chip: 'draft', ever_activated: true }), false);
   assert.equal(L.canDeleteDraft({ chip: 'pending', ever_activated: false }), false);
 });
+// S4's contract: after a DEFINITIVE refusal of the brand step the op_id is spent. The set is the server's own map, read from its source.
+test('[S4] the spent codes are exactly the server\'s DEFINITIVE map; renewOp is the only way to a new op_id and keeps every field', () => {
+  const src = readFileSync(new URL('../xpizza-functions/admin/owner-writes.js', import.meta.url), 'utf8');
+  const map = /const DEFINITIVE = \{([^}]*)\}/.exec(src); assert.ok(map, 'premise: the server map');
+  assert.deepEqual([...L.SPENT].sort(), [...new Set([...map[1].matchAll(/: '([a-z_]+)'/g)].map((m) => m[1]))].sort());
+  const d = fullDraft('op-A'); const n = L.renewOp(d, 'op-B');
+  assert.deepEqual([n.opId, { ...n, opId: 'op-A' }], ['op-B', { ...d }]);
+});
+// what one answer means for the create: field | spent | renew | conflict | refused | held — `held` keeps the SAME op_id
+test('[S4] createRefusal: a field refusal, a spent op, a conflict, an input refusal, and everything that may still be running', () => {
+  const of = (code, status = 409) => L.createRefusal(code, status);
+  assert.deepEqual(['name_taken', 'allocation_lost', 'rid_exhausted', 'op_conflict', 'brand_busy', 'writes_disabled', 'something_new'].map((c) => of(c)),
+    ['field', 'renew', 'spent', 'conflict', 'held', 'held', 'held']);
+  assert.deepEqual(['bad_phone', 'bad_hours', 'bad_email', 'bad_prep', 'bad_request'].map((c) => of(c, 400)), ['field', 'field', 'field', 'refused', 'refused']);
+  assert.deepEqual([of('id_retired'), L.SPENT.includes('id_retired')], ['spent', true], '5f S5b: the restaurant this op was creating was deleted — the op never succeeds, so it is spent (never held)');
+});
+
+// ── activation on S5a's REAL endpoints ───────────────────────────────────────────────────────────────────────────────────
+test('[S5a REAL] activation: the preview and not_ready carry the same two lists (not_ready without a generation); stale, open_required and committed classify', async () => {
+  const w = await activationWorld(); const { b, A, B } = await w.twoOff('Pizzería Del Valle'); await w.order('o1', B, 'scheduled');
+  const g = w.a.gen(b); const ask = (fn, open, gen = g) => w.call(fn, { brand_id: b, open, expected_generation: gen });
+  const pre = await ask('adminGetReadiness', L.openSet([A])); const no = await ask('adminActivateBrand', [A]);
+  assert.deepEqual([pre.status, no.status, L.classify(no).code, 'generation' in no.body], [200, 409, 'not_ready', false]);
+  assert.deepEqual(L.parseReadiness(no.body), L.parseReadiness(pre.body));
+  assert.deepEqual(L.parseReadiness(pre.body).closing, [{ rid: B, key: 'closing', ok: false, fix_hint: 'branch_has_live_orders' }]);
+  assert.equal(L.unmetCount(L.checklist(pre.body.branches[0].items)), 0, 'the closing branch is the only blocker');
+  assert.equal(L.parseReadiness({ error: 'not_ready', closing: no.body.closing }), null, 'only the closing branch: not a whole list');
+  assert.equal(L.parseReadiness({ branches: pre.body.branches, closing: [{ key: 'closing' }] }), null, 'a closing item that names no branch');
+  assert.deepEqual([L.classify(await ask('adminActivateBrand', [A], g + 1)).code, L.classify(await ask('adminActivateBrand', [])).code], ['stale', 'open_required']);
+  await w.order('o1', B, 'delivered');
+  assert.equal(L.classify(await ask('adminActivateBrand', [A])).kind, 'committed');
+  assert.equal(L.classify(await ask('adminActivateBrand', [A], g + 1)).code, 'brand_already_on');
+  assert.equal(L.parseListPage((await w.call('adminListBrands', {})).body).rows[0].chip, 'active');
+});
 
 // ── [PROVISIONAL] against the contract fake ──────────────────────────────────────────────────────────────────────────────
-test('[PROVISIONAL] create: the same op_id replays the same brand; a different payload is op_conflict; nothing is created twice', () => {
-  const f = makeContractFake();
-  const d = fullDraft('op-A');
-  const a = L.classify(f.call('adminCreateBrand', { body: L.createBody(d) }));
-  const b = L.classify(f.call('adminCreateBrand', { body: L.createBody(d) }));
-  assert.equal(a.kind, 'committed');
-  assert.deepEqual(L.createResult(b.body), L.createResult(a.body), 'a retry with the same op_id answers the same brand');
-  assert.equal(f.state.brands.size, 1);
-  const c = L.classify(f.call('adminCreateBrand', { body: { ...L.createBody(d), name: 'Otro' } }));
-  assert.deepEqual([c.kind, c.code], ['refused', 'op_conflict']);
-  const taken = L.classify(f.call('adminCreateBrand', { body: L.createBody(fullDraft('op-B')) }));
-  assert.deepEqual([taken.kind, taken.code, L.refusalField(taken.code)], ['refused', 'name_taken', { step: 1, field: 'name' }]);
-});
-
-test('[PROVISIONAL] activation: not_ready carries the re-checked list; stale binds the generation; the first branch is mandatory', () => {
-  const f = makeContractFake();
-  f.seed.brand({ id: 'pdv', name: 'Pizzería Del Valle', branches: [{ rid: 'pdv_c', name: 'Centro', lifecycle: 'staged' }, { rid: 'pdv_t', name: 'Col. Trejo', lifecycle: 'draft' }], owners: 1 });
-  f.seed.unmet('pdv', 'pdv_c', { handheld: 'no_handheld_online' });
-  const pre = L.parseReadiness(f.call('adminGetReadiness', { body: { brand_id: 'pdv', open: L.openSet(['pdv_c']), expected_generation: 1 } }).body);
-  assert.equal(L.unmetCount(L.checklist(pre.branches[0].items, 'Centro')), 1);
-  const r = L.classify(f.call('adminActivateBrand', { body: { brand_id: 'pdv', open: ['pdv_c'], expected_generation: 1 } }));
-  assert.deepEqual([r.kind, r.code], ['refused', 'not_ready']);
-  assert.ok(L.REREADS.includes('not_ready'));
-  f.seed.unmet('pdv', 'pdv_c', {});
-  assert.equal(L.classify(f.call('adminActivateBrand', { body: { brand_id: 'pdv', open: ['pdv_t'], expected_generation: 1 } })).code, 'open_required');
-  assert.equal(L.classify(f.call('adminActivateBrand', { body: { brand_id: 'pdv', open: ['pdv_c'], expected_generation: 0 } })).code, 'stale');
-  assert.equal(L.classify(f.call('adminActivateBrand', { body: { brand_id: 'pdv', open: ['pdv_c'], expected_generation: 1 } })).kind, 'committed');
-  const row = L.parseListPage(f.call('adminListBrands').body).rows[0];
-  assert.equal(row.chip, 'active');
-});
-
 test('[PROVISIONAL] delete: only a never-activated draft; replay is idempotent; a non-admin gets 403', () => {
   const f = makeContractFake();
   f.seed.brand({ id: 'bv', name: 'Brasas del Valle', branches: [{ rid: 'bv_c', name: 'Centro', lifecycle: 'draft' }] });
@@ -205,4 +226,12 @@ test('5f S1 (77d805fa4): a retired row carries only { rid, lifecycle, name } and
   assert.ok(d, 'the detail still parses');
   assert.deepEqual(d.branches.map((b) => b.rid), ['r1']);
   assert.equal(L.parseDetail({ brand: { name: 'B' }, branches: [{ rid: 'r1', lifecycle: 'draft', name: null }] }), null, 'a live row without a name is still refused');
+});
+
+test('16b (SBS 12-16): the invite note closes on the date\'s own «a. m.» / «p. m.» — never «m..»', () => {
+  const at = Date.UTC(2026, 11, 16, 18);
+  for (const inv of [{ status: 'sent', sent_at: at }, { status: 'accepted', accepted_at: at }]) {
+    const n = L.inviteNote(inv); assert.ok(n.includes(L.dateText(at)), n); assert.ok(!n.includes('..'), n);
+  }
+  assert.ok(L.inviteNote({ status: 'sent', sent_at: at }).endsWith('m. Será dueño cuando la acepte con ese correo verificado.'));
 });

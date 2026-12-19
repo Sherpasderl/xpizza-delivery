@@ -10,6 +10,7 @@ const path = require('path');
 const FN = path.join(__dirname, '..');
 const ST = require('./support-tickets');
 const { buildCreateOrderUpdates, attachCustomerAttribution } = require(path.join(FN, 'create-order-build'));
+const { publishedTables } = require('../test/_published-tables');   // B5: tables as production serves them (the real publisher + resolver)
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -42,7 +43,7 @@ async function place(db, uid, id) {
   const u = buildCreateOrderUpdates({ orderId: id, orderType: 'pickup', now: 1, trackingToken: `trk_${id}_${'z'.repeat(20)}`, total: 300, lat: null, lng: null,
     fields: { customer_name: 'Ana', customer_phone: '50499990000', items_text: '1x', notes: '', payment_method: 'cash' }, hubSnap: { hub_lat: 1, hub_lng: 2, restaurant_name: 'R', restaurant_phone: '1' },
     restaurantId: 'x_pizza', priceBreakdown: { total_cents: 30000, subtotal_cents: 26087, tax_cents: 3913 }, facturaPriced: { items: null }, cashTenderedCents: 30000 });
-  if (uid) attachCustomerAttribution(u, id, uid, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 1 }] });
+  if (uid) attachCustomerAttribution(u, id, uid, { now: 1, total: 300, orderType: 'pickup', items_text: '1x', restaurantId: 'x_pizza', items: [{ name: 'Margherita', qty: 1 }], tables: await publishedTables('x_pizza') });
   await db.ref().update(u);
   return db.get(`orders/${id}/tracking_token`);
 }

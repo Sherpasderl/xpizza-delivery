@@ -7,8 +7,8 @@
 // preserves. That property is the whole point — a backfill that re-mints is a backfill that hands the
 // same object two identities, and every record written between the runs then points at the wrong one.
 //
-// 🔴 THE LEGACY KEY COMES FROM THE PRICING RESOLVER, NOT FROM A SECOND COPY OF ITS RULE. x_pizza keys
-// by name and la_musa by id, and that asymmetry is already stated once, in itemPricingKey — which
+// 🔴 THE LEGACY KEY COMES FROM THE PRICING RESOLVER, NOT FROM A SECOND COPY OF ITS RULE. A version keys
+// by name or by id (its key mode), and that choice is already stated once, in itemPricingKey — which
 // pricing AND the 86 gate both resolve through precisely so the two can never drift. If this module
 // re-implemented "name or id" it would become a third opinion, correct today and silently wrong the
 // first time the rule moves. Extras follow their brand's dish rule (checked in menu-pricing's own
@@ -23,7 +23,7 @@ const { itemPricingKey } = require('../menu-pricing');
 /* 🔴 TWO PRODUCERS, TWO SHAPES — and getting this wrong registered NOTHING, silently.
    The catalog READER emits { key, price, display }: the legacy key is already computed and sits at
    `record.key`. The SERVED projection and a cart line carry the display fields instead — name on
-   x_pizza, id on la_musa — which is what itemPricingKey reads.
+   a name-keyed version, id on an id-keyed one — which is what itemPricingKey reads.
    The first version fed reader records straight to itemPricingKey. There is no top-level name or id
    there, so every key came back null, every record was filtered out, and backfillIdentities returned a
    perfectly healthy report with every count zero: 24 dishes in, 0 registered, no error. Tests passed
@@ -33,14 +33,15 @@ const { itemPricingKey } = require('../menu-pricing');
    the key the version was WRITTEN under. Falling through to itemPricingKey covers the display/cart
    shape. Anything else returns null — and the caller below now treats a wholesale null as a fault
    rather than as an empty day's work. */
-function legacyKeyOf(rid, record) {
+function legacyKeyOf(rid, record, keyMode) {
   if (record && typeof record.key === 'string' && record.key) return record.key;   // reader shape
-  const k = itemPricingKey(record, rid);                                            // display / cart shape
+  if (keyMode == null) return null;                                                 // B5: no mode handed ⇒ only the reader shape is keyable (never a restaurant default)
+  const k = itemPricingKey(record, rid, keyMode);                                   // display / cart shape
   return typeof k === 'string' && k ? k : null;
 }
 
-const dishKey = (rid, item) => legacyKeyOf(rid, item);
-const extraKey = (rid, extra) => legacyKeyOf(rid, extra);
+const dishKey = (rid, item, keyMode) => legacyKeyOf(rid, item, keyMode);
+const extraKey = (rid, extra, keyMode) => legacyKeyOf(rid, extra, keyMode);
 
 /* Enumerate what is LIVE, from a menu snapshot in getRestaurantMenu's shape. Deliberately takes the
    snapshot rather than reading it here: the caller decides which read it is willing to make, and this
@@ -59,7 +60,7 @@ function liveKeys(rid, menu) {
      test happens to check, and a future third record shape fails on record #1 instead of leaving
      holes. The error keeps its name: identity_backfill_unkeyable is the same fault, found earlier. */
   const keyed = (kind, records, keyOf) => records.map((rec, i) => {
-    const k = keyOf(rid, rec);
+    const k = keyOf(rid, rec, menu && menu.keyMode);   // the snapshot's own key mode (getRestaurantMenu's shape)
     if (!k) {
       const shape = rec && typeof rec === 'object' ? Object.keys(rec).join(',') : typeof rec;
       throw new Error(`identity_backfill_unkeyable: ${rid} ${kind}[${i}] yields no legacy key — fields were {${shape}}`);

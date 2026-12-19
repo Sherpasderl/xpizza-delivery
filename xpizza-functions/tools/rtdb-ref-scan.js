@@ -20,6 +20,7 @@ const RULINGS = {
   'catalog/catalog-publish.js|sourceRefOf(db, rid)': { firestore: true },
   'catalog/context-source.js|contextRefOf(rtdb, rid)': { path: 'catalog_snapshot_ctx/{}' },
   'catalog/context-writer.js|activePointerRef(db, rid)': { firestore: true },
+  'catalog/first-menu.js|sourceRefOf(db, rid)': { firestore: true },   // B12b: the stored source of a catalog with no active pointer (restaurants/{rid}/meta/source)
   'catalog/identity-record-writer.js|activePointerRef(needIo(io).db, rid)': { firestore: true },
   'catalog/portal-reads.js|_sourceRefOf(fsdb, rid)': { firestore: true },
   'catalog/publish-request.js|sourceRefOf(fs, rid)': { firestore: true },

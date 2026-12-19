@@ -44,4 +44,14 @@ function photoError(code, detail) {
   return err;
 }
 
-module.exports = { ERRORS, errorBody, photoError };
+// G7a A1 (PLAN-5f-G7a-catalog-foundation r1 §8) — the authorization result of THIS request (catalog-edit-auth.js), mapped onto
+// the table above: → { uid, cid } | { fail: code }. `cid` is the CATALOG id the upload is stored under (its idempotency, quota,
+// object path and registry entry) — the brand's for a brand catalog, so a photo uploaded through one branch attaches to the
+// draft opened through another; a founder's own id, as before. Never taken from the client.
+function callerOf(a, rid) {
+  if (!a || a.ok !== true) return { fail: a && a.status === 400 ? 'bad_request' : a && a.status === 503 ? 'unavailable' : 'not_authorized' };
+  if (!Array.isArray(a.caps) || !a.caps.includes('catalog.edit')) return { fail: 'not_authorized' };
+  try { return { uid: a.uid, cid: require('../catalog/catalog-binding').catalogOf(a, rid).id }; } catch (_) { return { fail: 'unavailable' }; }
+}
+
+module.exports = { callerOf, ERRORS, errorBody, photoError };

@@ -9,7 +9,7 @@ const RIDS = ['x_pizza', 'la_musa'];
 // Guarded, restaurant-TAGGED tables in the shape the pricing resolver returns.
 function tablesFor(rid) {
   const s = catalogSnapshot(rid);
-  return { restaurantId: rid, menu: Object.fromEntries(s.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(s.extras.map((e) => [e.key, e.price])) };
+  return require('./_code-tables').seedPair({ restaurantId: rid, menu: Object.fromEntries(s.items.map((i) => [i.key, i.price])), extras: Object.fromEntries(s.extras.map((e) => [e.key, e.price])) });   // B5: tables state their pair (the code seed's)
 }
 
 // Carts as each FORM emits them: x_pizza by NAME with per-instance extras; la_musa by id with qty-aware extras.

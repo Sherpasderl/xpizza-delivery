@@ -19,7 +19,8 @@
 // caller needs to branch on "this candidate cannot go live" while a human still needs the reason.
 // ---------------------------------------------------------------------------
 const { validateSource, SCHEMA_VERSION, sourceToBuildInputs } = require('./source-store');
-const { buildCatalogV2 } = require('./form-menu-source');
+const { buildCatalog } = require('./catalog-build');   // B12: the form-free build — the live path never loads the form reader
+const { carryOf } = require('./renderer-vocabulary');
 
 // A candidate in source shape. `extras` is the RECORD array (key/price/display), never the numeric
 // charging table — the publisher carries both and they are easy to confuse, so the one that names
@@ -28,9 +29,11 @@ function candidateSource(restaurantId, { items, extras, structure, key_mode, ext
   return { restaurant_id: restaurantId, schema_version: SCHEMA_VERSION, ...(key_mode == null ? {} : { key_mode }), ...(extras_model == null ? {} : { extras_model }), ...(frozen_keys == null ? {} : { frozen_keys }), ...(frozen_extra_keys == null ? {} : { frozen_extra_keys }), items, extras, structure };
 }
 
-function assertCandidateValid(restaurantId, candidate, where) {
+// `opts.firstMenu` (B12b): the SAVE of a catalog with no active pointer passes its trusted authoring context, so a first menu's empty or
+// staged-only draft can be stored. PUBLICATION never passes it: what goes live is validated strictly, always.
+function assertCandidateValid(restaurantId, candidate, where, opts) {
   try {
-    validateSource(candidate, restaurantId);
+    validateSource(candidate, restaurantId, opts && opts.firstMenu === true ? { firstMenu: true } : undefined);
   } catch (e) {
     const err = new Error(`publish_refused_invalid: ${where} — ${String((e && e.message) || e)}`);
     err.code = 'publish_refused_invalid';
@@ -48,12 +51,12 @@ function assertCandidateValid(restaurantId, candidate, where) {
 // CLIs alike; with an unedited source (extras equal to code today) the output is byte-identical to the old call.
 function buildSourceCandidate(restaurantId, source) {
   const inputs = sourceToBuildInputs(source);
-  const built = buildCatalogV2(restaurantId, { formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel, frozenKeys: inputs.frozenKeys, frozenExtraKeys: inputs.frozenExtraKeys });
+  const built = buildCatalog(restaurantId, { carry: carryOf(restaurantId), formData: inputs.formData, priceTable: inputs.priceTable, extrasTable: inputs.extras, keyMode: inputs.keyMode, extrasModel: inputs.extrasModel, frozenKeys: inputs.frozenKeys, frozenExtraKeys: inputs.frozenExtraKeys });
   return { inputs, built };
 }
 // …and the built candidate is validated exactly as PUBLISH validates it (pre-publish), so a draft that cannot publish
 // is refused when it is SAVED rather than discovered at publish.
-const assertBuiltValid = (restaurantId, built, where) =>
-  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where);
+const assertBuiltValid = (restaurantId, built, where, opts) =>
+  assertCandidateValid(restaurantId, candidateSource(restaurantId, { items: built.items, extras: built.extras, structure: built.structure, key_mode: built.key_mode, extras_model: built.extras_model, frozen_keys: built.frozen_keys, frozen_extra_keys: built.frozen_extra_keys }), where, opts);
 
 module.exports = { candidateSource, assertCandidateValid, buildSourceCandidate, assertBuiltValid };

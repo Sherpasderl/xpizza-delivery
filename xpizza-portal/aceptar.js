@@ -23,13 +23,17 @@ export const ERR = Object.freeze({
   inactive: { title: 'Esta invitación ya no está activa', text: 'El dueño la canceló o envió una nueva. Revisá tu correo más reciente.', portal: true },
   failed: { title: 'No pudimos completar la invitación', text: 'Revisá tu conexión e intentá de nuevo.', action: 'Reintentar', neutral: true },
 });
+// an OWNER invite comes from Sherpa, never from a «dueño» (owner decision 12-16, amends G6-e E1 note 3); titles and buttons are the same
+const OWNER_TEXT = Object.freeze({ used: 'Pedile a Sherpa que te reenvíe la invitación.', inactive: 'Sherpa la canceló o envió una nueva. Revisá tu correo más\u00a0reciente.' });
 // server acceptance code → card (PLAN §3 step 2)
 export const CARD_FOR = Object.freeze({ already_used: 'used', expired: 'used', superseded: 'inactive', cancelled: 'inactive', email_mismatch: 'mismatch',
   // codex T-c build r1: the inviter lost authority / the branch or brand is gone → «ya no está activa», never a retry
-  inviter_not_authorized: 'inactive', location_not_member: 'inactive', brand_invalid: 'inactive' });
+  inviter_not_authorized: 'inactive', location_not_member: 'inactive', brand_invalid: 'inactive',
+  roster_not_empty: 'inactive' });   // an owner invite whose brand already has its owner: the server cancelled it
 
 export function ledeOf(p) {
   const brand = p && typeof p.brand_name === 'string' && p.brand_name ? p.brand_name : null;
+  if (p && p.kind === 'owner') return `Te invitaron a administrar ${brand || 'un restaurante'} en Sherpa.`;   // G6-e E1: the owner a Sherpa-admin create invites
   const branches = p && Array.isArray(p.branch_names) && p.branch_names.length ? ` (${p.branch_names.join(', ')})` : '';
   const role = `como Gerente de sucursal${branches}.`;
   const inviter = p && typeof p.inviter_name === 'string' && p.inviter_name ? p.inviter_name : null;
@@ -59,7 +63,7 @@ export function startAceptar(deps) {
   function card(kind) {
     const c = ERR[kind];
     $('err-card').className = `errbox${c.neutral ? ' neutral' : ''}`;
-    $('err-title').textContent = c.title; $('err-text').textContent = c.text;
+    $('err-title').textContent = c.title; $('err-text').textContent = (st.preview && st.preview.kind === 'owner' && OWNER_TEXT[kind]) || c.text;
     $('err-portal').hidden = !c.portal;
     $('err-action').hidden = !c.action; $('err-action').textContent = c.action || '';
     st.cardAction = kind === 'mismatch' ? tryAgain : kind === 'failed' ? (st.failedRetry || init) : null;

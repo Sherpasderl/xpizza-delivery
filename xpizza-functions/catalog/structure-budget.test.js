@@ -36,15 +36,15 @@ const SCALE = { x_pizza: scaledSource('x_pizza'), la_musa: scaledSource('la_musa
   await cell('SERVED-COMPLETE (Codex build r1 P2-8): the served measure includes the public eligibility and item_keys, above the bare body', (L) => {
     const s = SCALE.x_pizza; const d = records('x_pizza', s);
     const elig = require('./extras-eligibility-store').buildEligibilityDoc(d);
-    const bare = Buffer.byteLength(JSON.stringify(require('./public-menu').composeServedMenu('x_pizza', d)));
+    const bare = Buffer.byteLength(JSON.stringify(require('./public-menu').composeServedMenu('x_pizza', { ...d, keyMode: s.key_mode })));
     const m = judge('x_pizza', s);
     // the measured CORE (the bound minus its fixed allowances) is exactly the endpoint's composition WITH the public eligibility and item_keys
     // the endpoint's own sequence (catalog/public-menu.js buildPublicMenu): compose, then attach the version's public eligibility and avail_identity
     const body = require('./public-menu').composeServedMenu('x_pizza', { ...d, keyMode: s.key_mode });
     body.extras_eligibility = { version: elig.version, deny: elig.public_deny };
-    body.avail_identity = { field: require('../menu-pricing').availIdentityField('x_pizza', s.key_mode) };
+    body.avail_identity = { field: require('../menu-pricing').availIdentityField(s.key_mode) };
     assert.ok(Object.keys(elig.public_deny).length, `${L}: premise — the deny lists are not empty`);
-    const core = Buffer.byteLength(JSON.stringify(require('./identity-overlay').withServedItemKeys('x_pizza', body, null)));
+    const core = Buffer.byteLength(JSON.stringify(require('./identity-overlay').withServedItemKeys('x_pizza', body, null, s.key_mode)));
     const parts = SB.servedParts({ rid: 'x_pizza', draft: d, elig, keyMode: s.key_mode });
     assert.strictEqual(parts.core, core, `${L}: the bound's core is the complete composition`);
     assert.strictEqual(m.servedBytes, parts.core + parts.photos + parts.identity + parts.header, `${L}: the bound is its measured parts`);
@@ -111,7 +111,7 @@ const SCALE = { x_pizza: scaledSource('x_pizza'), la_musa: scaledSource('la_musa
     const IO = require('./identity-overlay');
     const body = require('./public-menu').composeServedMenu('x_pizza', { ...d, keyMode: s.key_mode });
     body.extras_eligibility = { version: elig.version, deny: elig.public_deny };
-    body.avail_identity = { field: require('../menu-pricing').availIdentityField('x_pizza', s.key_mode) };
+    body.avail_identity = { field: require('../menu-pricing').availIdentityField(s.key_mode) };
     const served = IO.withServedItemKeys('x_pizza', body, IO.servedKeyMap({ items: d.items }));   // the endpoint's own call (public-menu.js)
     const parts = SB.servedParts({ rid: 'x_pizza', draft: d, elig, keyMode: s.key_mode });
     assert.strictEqual(parts.core, Buffer.byteLength(JSON.stringify(served)), `${L}: the core is the served body with the endpoint's key map`);

@@ -15,12 +15,16 @@ const EXPECTED = {
     'branches/branch-store.js',
     'branches/drafts.js',
     'branches/id-claims.js',
+    'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
+    'branches/readiness.js',   // G6 S5a: the ONE readiness evaluator (pure; the single-branch open asks it for today's four facts)
     'branches/rid-alloc.js',
     'brands/brand-model.js',
     'brands/brand-projection.js',
     'brands/brand-store.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -33,12 +37,12 @@ const EXPECTED = {
     'catalog/extras-eligibility.js',
     'catalog/extras-exposure.js',
     'catalog/extras-projection.js',
-    'catalog/form-menu-source.js',
-    'catalog/menu-structure-rows.js',
     'catalog/pending-summary.js',
+    'catalog/pricing-carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/restaurant-registry.js',
+    'catalog/weekend-policy.js',   // B5 commit B: the weekend verdict's pure rule (requires nothing), loaded with menu-pricing
     'delivery/delivery-pricing.js',
     'delivery/limits.js',
     'delivery/pricing-admin-core.js',
@@ -73,7 +77,6 @@ const EXPECTED = {
     'schedule/load-schedule.js',
     'scheduled-orders.js',
     'sweep-pending.js',
-    'tools/migrations/2026-10-26-menu-structure.json',
     'tools/order-control-core.js',
   ],
   marketing: [
@@ -86,12 +89,16 @@ const EXPECTED = {
     'branches/branch-store.js',
     'branches/drafts.js',
     'branches/id-claims.js',
+    'branches/pricing-admit.js',   // B5 commit B: the activation gate's one node (pure; requires nothing), loaded with branch-store
     'branches/readiness-readers.js',
+    'branches/readiness.js',   // G6 S5a: the ONE readiness evaluator (pure; the single-branch open asks it for today's four facts)
     'branches/rid-alloc.js',
     'brands/brand-model.js',
     'brands/brand-projection.js',
     'brands/brand-store.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure); replaces form-menu-source.js, menu-structure-rows.js and the 2026-10-26 migration data here
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
     'catalog/catalog-menu.js',
@@ -104,13 +111,13 @@ const EXPECTED = {
     'catalog/extras-eligibility.js',
     'catalog/extras-exposure.js',
     'catalog/extras-projection.js',
-    'catalog/form-menu-source.js',
-    'catalog/menu-structure-rows.js',
     'catalog/mirror-keys.js',
     'catalog/pending-summary.js',
+    'catalog/pricing-carriers.js',   // B12b: the readiness fact «menú publicado» reads the publication's pair verdict (pure; via branches/readiness-readers.js)
     'catalog/pricing-meta.js',
     'catalog/redeem-source.js',
     'catalog/snapshot-fallback.js',
+    'catalog/weekend-policy.js',   // B5 commit B: the weekend verdict's pure rule (requires nothing), loaded with menu-pricing
     'delivery/delivery-pricing.js',
     'delivery/limits.js',
     'delivery/zone-shape.js',
@@ -162,7 +169,6 @@ const EXPECTED = {
     'schedule/load-schedule.js',   // merit group M0: the pause term's schedule read (anuncio-core pauseInputs)
     'scheduled-orders.js',
     'sweep-pending.js',
-    'tools/migrations/2026-10-26-menu-structure.json',
     'tools/order-control-core.js',
   ],
   team: [
@@ -179,6 +185,8 @@ const EXPECTED = {
     'catalog/add-product.js',
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure)
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',
     'catalog/catalog-integrity.js',
@@ -208,6 +216,7 @@ const EXPECTED = {
     'catalog/extras-projection.js',
     'catalog/extras-rollback.js',
     'catalog/extras-validate.js',
+    'catalog/first-menu.js',   // B12b: the authoring state (no active pointer ⇒ the empty active); requires catalog-firestore + source-store, both already here
     'catalog/form-menu-source.js',
     'catalog/frozen-extra-keys.js',
     'catalog/frozen-keys.js',
@@ -245,6 +254,7 @@ const EXPECTED = {
     'catalog/publish-request.js',
     'catalog/redeem-source.js',
     'catalog/renderer-contract.generated.js',
+    'catalog/renderer-vocabulary.js',   // B12
     'catalog/reserved-keys.js',
     'catalog/review-diff.js',
     'catalog/reward-icons.js',
@@ -289,6 +299,8 @@ const EXPECTED = {
     'catalog/add-product.js',
     'catalog/candidate-validate.js',
     'catalog/canonical-json.js',
+    'catalog/catalog-binding.js',   // G7a A1: the pure catalog binding (no require, no I/O), via access/membership.js
+    'catalog/catalog-build.js',   // B12: the form-free builder (pure)
     'catalog/catalog-edit-auth.js',
     'catalog/catalog-edit.js',
     'catalog/catalog-firestore.js',
@@ -321,6 +333,7 @@ const EXPECTED = {
     'catalog/extras-projection.js',
     'catalog/extras-rollback.js',
     'catalog/extras-validate.js',
+    'catalog/first-menu.js',   // B12b: the authoring state (no active pointer ⇒ the empty active); requires catalog-firestore + source-store, both already here
     'catalog/form-menu-source.js',
     'catalog/frozen-extra-keys.js',
     'catalog/frozen-keys.js',
@@ -360,6 +373,7 @@ const EXPECTED = {
     'catalog/public-photos.js',
     'catalog/redeem-source.js',
     'catalog/renderer-contract.generated.js',
+    'catalog/renderer-vocabulary.js',   // B12
     'catalog/reserved-keys.js',
     'catalog/reset-draft.js',
     'catalog/review-diff.js',

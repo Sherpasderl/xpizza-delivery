@@ -43,7 +43,7 @@
 // in production) and stopped at the page where id MAX_KEYS + 1 appears (Codex #633 P2) — never the whole collection first.
 // Work ≤ 6 listings + 6 × MAX_KEYS small reads, once per run.
 // Names and counts only leave this module's callers (the CLI prints counts; ids are restaurant ids, never personal data).
-const { claimPath, SEEDED_PATH, owns } = require('../branches/id-claims');
+const { claimPath, SEEDED_PATH, owns, isRetired } = require('../branches/id-claims');
 const { keyedMap } = require('../branches/rid-alloc');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
@@ -93,7 +93,10 @@ function planSeed({ brands, restaurants, reservations, opMaps, fsIds, claims }) 
     if (cur != null) { if (owns(cur, owner)) { out.already += 1; continue; } out.conflicts.push({ id, why: 'claim_differs' }); continue; }
     out.claims[id] = { kind: owner.kind, brand_id: owner.brand_id, op_id: owner.op_id, inc: SEED_OP };   // inc: the seed's incarnation (id-claims.js)
   }
-  const covered = new Set([...want.keys()]);
+  // a RETIRED brand id (id-claims.js retireClaim) is accounted for by its own claim: it has no owner on purpose, and what the
+  // deleted brand left under that id (its Firestore catalog) is expected. If anything still WANTS a retired id, that is the
+  // `claim_differs` conflict above — loud, never repaired here.
+  const covered = new Set([...want.keys(), ...Object.keys(C).filter((id) => isRetired(C[id]))]);
   for (const id of Array.isArray(fsIds) ? fsIds : []) if (isStr(id) && !covered.has(id)) out.uncovered.push(id);
   for (const id of Object.keys(C)) if (!covered.has(id)) out.conflicts.push({ id, why: 'claim_without_owner' });
   out.conflicts.sort((a, z) => (a.id < z.id ? -1 : 1)); out.uncovered.sort();

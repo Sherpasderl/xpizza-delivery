@@ -6,7 +6,9 @@
 //   3 body     a JSON object, then spec.parse(body)         → 400 { error: 'bad_request', field? }
 //   4 core     spec.core({ db, fs, uid, now }, args)        → its { status, body }; a throw is an outage (503), logged by code only
 //
-// spec = { name, kind: 'read' | 'write', parse(body) → { ok: true, args } | { ok: false, field? }, core }.
+// spec = { name, kind: 'read' | 'write', parse(body) → { ok: true, args } | { ok: false, field? }, core, prepare? }.
+//   prepare(ctx, args) → args (G6 S4): a WRITER's read-only step between the body and the intent, for what the audit target needs
+//   and only the server can choose (adminCreateBrand: the brand id allocated from the name). It writes nothing; a throw ⇒ 503.
 // A WRITER (kind 'write') registers only WITH its audit spec, and then every attempt is audited (admin/audit.js; plan r1 §6 +
 // r2 §4 + r3 §1):
 //   audit = { store: 'rtdb' | 'firestore',
@@ -15,6 +17,8 @@
 //             summary(args)         → field NAMES and numbers only (never the body)
 //             fenceAbsent?          → true: the target node may not exist yet and the attempt itself can create it (publish: the
 //                                     first projection) — the sweep's void then lands on the absent node too
+//             markSettled?          → true: the op's own writer may void its proof (create: a definitive refusal) — the sweep marks
+//                                     the proof it settles as committed, so that void can never undo it
 //             present(ctx, args)?   → false ⇒ 404 not_found BEFORE the intent: an op whose proof target must already exist
 //                                     (Codex #636 P2-4: a void needs a node to land on; see admin/audit.js) }
 //   3b intent  admin_audit_outbox/{key} is written BEFORE the core runs; a failure to write it ⇒ 503, the core never runs
@@ -30,6 +34,7 @@ const AUDIT = require('./audit');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const NAME_RE = /^[a-z][A-Za-z]{2,40}$/;
 
+const write0 = (spec) => spec.kind === 'write';
 function adminEndpoint(spec) {
   if (!isObj(spec) || typeof spec.name !== 'string' || !NAME_RE.test(spec.name)) throw new Error('adminEndpoint: a name is required');
   if (typeof spec.parse !== 'function' || typeof spec.core !== 'function') throw new Error(`adminEndpoint: ${spec.name} needs parse and core`);
@@ -40,6 +45,7 @@ function adminEndpoint(spec) {
   }
   if (spec.kind === 'read' && au !== undefined) throw new Error(`adminEndpoint: ${spec.name} is a read — a read carries no audit spec`);
   const { name, parse, core } = spec;
+  if (spec.prepare !== undefined && !(write0(spec) && typeof spec.prepare === 'function')) throw new Error(`adminEndpoint: ${spec.name} — prepare is a writer's function`);
   const write = spec.kind === 'write';
   return async function endpoint(deps, req) {
     if (!req || req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
@@ -52,20 +58,25 @@ function adminEndpoint(spec) {
     try { p = parse(body); } catch (_) { p = null; }
     if (!isObj(p) || p.ok !== true) return reply(400, { error: 'bad_request', ...(isObj(p) && typeof p.field === 'string' ? { field: p.field } : {}) });
     const now = deps.now || (() => Date.now());
-    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims) };
-    let key = null; let row = null; let missing = false;
+    const ctx = { db: deps.db, fs: deps.fs, uid: a.uid, now, actorName: displayName(claims), ...(typeof deps.randomToken === 'function' ? { randomToken: deps.randomToken } : {}),
+      ...(deps.adminAuth ? { adminAuth: deps.adminAuth } : {}),   // B13 S5b: the Auth admin a brand delete revokes devices through
+      ...(typeof deps.routingReader === 'function' ? { routingReader: deps.routingReader } : {}) };   // G6 S5a: the seam G1's router check fills (admin/functions.js passes none)
+    let key = null; let row = null; let missing = false; let closing = false;
     if (write) {
       try {
+        if (spec.prepare) { const prepared = await spec.prepare(ctx, p.args); if (!isObj(prepared)) throw new Error('bad_prepare'); p = { ok: true, args: prepared }; }
         if (typeof au.present === 'function' && (await au.present(ctx, p.args)) !== true) missing = true;
+        else if (au.closingOk !== true && (await brandClosing(deps.db, await au.target(ctx, p.args)))) closing = true;
         else {
         key = (deps.newAuditKey || AUDIT.newKey)();
-        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}) });
+        row = await AUDIT.openIntent(deps.db, { key, actorUid: a.uid, op: name, target: await au.target(ctx, p.args), summary: au.summary(p.args), store: au.store, targetPath: au.targetPath(p.args), at: now(), ...(au.fenceAbsent === true ? { fenceAbsent: true } : {}), ...(au.markSettled === true ? { markSettled: true } : {}) });
         }
       } catch (e) {
         try { console.error(`${name}: intent failed`, e && typeof e.code === 'string' ? e.code : 'error'); } catch (_) { /* a log never blocks */ }
         return UNAVAILABLE();   // no intent ⇒ the core never runs: nothing can commit unaudited
       }
       if (missing) return reply(404, { error: 'not_found' });   // nothing attempted: no intent, no core
+      if (closing) return reply(409, { error: 'brand_closing' });   // B13 S5b: the brand is being deleted — nothing attempted
     }
     try {
       const out = await core(write ? { ...ctx, audit: { key, month: row ? row.month : undefined } } : ctx, p.args);
@@ -82,6 +93,20 @@ function adminEndpoint(spec) {
       return UNAVAILABLE();
     }
   };
+}
+
+// B13 S5b (delta Q-B) — ONE check for every Sherpa-admin WRITE that does not run under the brand's lifecycle lock (config init /
+// section / publish, and the rest alike): the brand its audit target names carries `closing` while its delete is in flight ⇒ the
+// write is refused before anything is attempted. The lifecycle writes are serialized by the lock the delete holds; the delete's own
+// endpoint opts out (`closingOk`: its retry must reach its own op). `target` = { brand_id? , rid? } (ids only).
+async function brandClosing(db, target) {
+  if (!isObj(target)) return false;
+  const read = async (p) => (await db.ref(p).once('value')).val();
+  let brandId = typeof target.brand_id === 'string' && target.brand_id ? target.brand_id : null;
+  if (!brandId && typeof target.rid === 'string' && target.rid) {
+    brandId = (await require('../branches/branch-store').brandOfRid(db, target.rid)) || target.rid;   // the store's one «brand of this branch»; a legacy singleton is its own brand
+  }
+  return brandId ? (await read(`brands/${brandId}/closing`)) != null : false;
 }
 
 // the admin's DISPLAY NAME from the verified token's `name` claim — what «guardada por …» prints (advisor 2026-12-04). A name only:

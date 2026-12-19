@@ -28,10 +28,10 @@ const owner = async () => ({ ok: true, uid: 'u_owner', role: 'owner', actor: 'o@
 const asRole = (role) => async () => ({ ok: true, uid: `u_${role}`, role, actor: `${role}@x.hn` });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = (rid) => clone(buildSourceFromCode(rid));
-const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }), extras: i.extras }; };
+const builtOf = (src, rid) => { const i = sourceToBuildInputs(src); return { ...buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }), extras: i.extras }; };
 const liveRead = (rid) => async () => {
   const src = base(rid); const i = sourceToBuildInputs(src);
-  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable }).extras };
+  return { built: builtOf(src, rid), versionId: ACTIVE, extraRecords: buildCatalogV2(rid, { formData: i.formData, priceTable: i.priceTable, keyMode: i.keyMode }).extras };
 };
 const NAMES = { x_pizza: ['Pizzas de 12', 'NY de 18'], la_musa: ['Dim Sum de la Casa'] };
 const renamed = (rid) => { const s = base(rid); NAMES[rid].forEach((nm, i) => { s.structure.categories[i].name = nm; }); return s; };

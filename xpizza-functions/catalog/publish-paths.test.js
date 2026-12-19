@@ -86,7 +86,7 @@ const pointerOf = async (db, rid) => {
 };
 const inputFor = (rid, over = {}) => {
   const v2 = buildCatalogV2(rid);
-  return { items: v2.items, structure: v2.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: v2.extras, source_sha: 't7', ...over };
+  return { items: v2.items, structure: v2.structure, extras: EXTRAS_BY_RESTAURANT[rid] || {}, extraRecords: v2.extras, source_sha: 't7', ...require('../test/_code-tables').pairOf(rid), ...over };   // B5: published with its pricing pair (the code seed's)
 };
 const publishFresh = async (db, rid, over = {}) => publishVersion(db, rid, inputFor(rid, over),
   { expected: { activeVersionId: await pointerOf(db, rid) } });
@@ -352,9 +352,9 @@ const publishFresh = async (db, rid, over = {}) => publishVersion(db, rid, input
     // (2) THE MERCHANT edits and publishes. A price a customer now pays.
     const edited = await writeDraft(codePrice + 7);
     const inputsB = require('./source-store').sourceToBuildInputs(edited);
-    const builtB = buildCatalogV2(rid, { formData: inputsB.formData, priceTable: inputsB.priceTable });
+    const builtB = buildCatalogV2(rid, { formData: inputsB.formData, priceTable: inputsB.priceTable, keyMode: inputsB.keyMode, extrasModel: inputsB.extrasModel });
     const v2id = (await publishVersion(db, rid, {
-      items: builtB.items, structure: builtB.structure, extras: inputsB.extras, extraRecords: builtB.extras, source_sha: 'merchant',
+      items: builtB.items, structure: builtB.structure, extras: inputsB.extras, extraRecords: builtB.extras, source_sha: 'merchant', key_mode: builtB.key_mode, extras_model: builtB.extras_model,
     }, { expected: { activeVersionId: v1 } })).versionId;
     assert.strictEqual((await getRestaurantMenu(db, rid)).items.find((i) => i.key === KEY).price, codePrice + 7,
       'premise: the merchant\'s new price is LIVE');

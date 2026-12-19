@@ -23,7 +23,7 @@ const quiet = async (fn) => { const l = console.log, wn = console.warn; console.
 async function publish(db, rid, source, expected) {
   const { inputs, built } = buildSourceCandidate(rid, source);
   return (await quiet(() => publishVersion(db, rid, { items: built.items, structure: built.structure, extras: inputs.extras, extraRecords: built.extras, source_sha: 's4f',
-    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
+    ...(built.key_mode == null ? {} : { key_mode: built.key_mode }), ...(built.extras_model == null ? {} : { extras_model: built.extras_model }), ...(built.frozen_keys == null ? {} : { frozen_keys: built.frozen_keys }) }, { expected: { activeVersionId: expected } }))).versionId;
 }
 const served = async (db, rid) => { const m = await quiet(() => buildPublicMenu(db, rid, { known: KNOWN, isActive: async () => true })); return { rid: m.rid, representation_version: m.representation_version, menu: clone(m.body) }; };
 async function rendered(rid, before, after) {

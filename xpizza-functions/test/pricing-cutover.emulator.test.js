@@ -13,7 +13,8 @@ require('./_emulator-required')('firestore');   // refuse if the emulator host v
 const assert = require('assert');
 const admin = require('firebase-admin');
 const { MENU_BY_RESTAURANT, EXTRAS_BY_RESTAURANT, computeServerTotal } = require('../menu-pricing');
-const { seedCatalog } = require('../catalog/seed-catalog-core');
+const { publishSeed } = require('./_publish-seed');   // B5: a restaurant is priced only from a PUBLISHED version that states its pricing pair — the flat seed states none
+const { codeTables } = require('./_code-tables');     // the code tables with the code seed's own pair: the «code» side of every comparison
 const { getRestaurantDocs } = require('../catalog/catalog-firestore');
 const { createCatalogReader } = require('../catalog/catalog');
 const { createPricingResolver } = require('../catalog/pricing-tables');
@@ -22,10 +23,8 @@ admin.initializeApp({ projectId: 'demo-xpizza' });   // FIRESTORE_EMULATOR_HOST 
 const firestore = admin.firestore();
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 
-const R = (over = {}) => ({
-  x_pizza: { profile: { name: 'X. Pizza', tier: 'flagship' }, menu: over.x_pizza || MENU_BY_RESTAURANT.x_pizza, extras: EXTRAS_BY_RESTAURANT.x_pizza },
-  la_musa: { profile: { name: 'La Musa', tier: 'flagship' }, menu: MENU_BY_RESTAURANT.la_musa, extras: EXTRAS_BY_RESTAURANT.la_musa },
-});
+// the two code-seeded restaurants LIVE, through the real source → candidate builder → publisher; `over` edits x_pizza dish prices as a NEW version
+const seedLive = async (over = null) => { await publishSeed(firestore, 'x_pizza', over ? { prices: over } : {}); await publishSeed(firestore, 'la_musa'); };
 // The REAL wiring, exactly as index.js builds it — real reader over real Firestore, fresh each time
 // so the 5-min cache never masks a re-seed within this test.
 const build = () => {
@@ -40,7 +39,7 @@ const build = () => {
 };
 
 (async () => {
-  await seedCatalog(firestore, R());
+  await seedLive();
 
   // (1) PIN E — parity holds → the CATALOG is the source. Identity, not just value, proves the read.
   for (const rid of ['x_pizza', 'la_musa']) {
@@ -60,7 +59,7 @@ const build = () => {
                               ['la_musa', [{ id: Object.keys(MENU_BY_RESTAURANT.la_musa)[0], qty: 2, extras: [{ id: 'rice_white', qty: 1 }] }]]]) {
     const { resolver } = build();
     const t = await resolver.getPricingTables(rid);
-    assert.deepStrictEqual(computeServerTotal(items, rid, t), computeServerTotal(items, rid), `${rid} order total: catalog-read == code`);
+    assert.deepStrictEqual(computeServerTotal(items, rid, t), computeServerTotal(items, rid, codeTables(rid)), `${rid} order total: catalog-read == code`);
     ok(`money proof ${rid}: a real order priced off the FIRESTORE-read catalog equals the code total`);
   }
 
@@ -68,7 +67,7 @@ const build = () => {
   //     Deliberately the INVERSE of the pre-flip assertion: refusing a divergence would suppress the
   //     very portal edit this program exists to enable.
   const firstKey = Object.keys(MENU_BY_RESTAURANT.x_pizza)[0];
-  await seedCatalog(firestore, R({ x_pizza: { ...MENU_BY_RESTAURANT.x_pizza, [firstKey]: 99999 } }));
+  await seedLive({ [firstKey]: 99999 });
   {
     const { resolver, alarms } = build();
     const t = await resolver.getPricingTables('x_pizza');
@@ -96,7 +95,7 @@ const build = () => {
   // (5) 1b-1b PIN E — the REDEMPTION cluster on the real Firestore-read catalog. Same discriminator:
   //     on parity the values match either way, so we prove the tables were consulted with a sentinel and
   //     prove the fiscal output is byte-identical to the code-fed path.
-  await seedCatalog(firestore, R());
+  await seedLive();
   {
     const { computeRedemption } = require('../rewards-redeem');
     const { applyRedemptionToPricing } = require('../rewards-redeem-pricing');
@@ -106,12 +105,12 @@ const build = () => {
     const XKEY = 'Margherita';
     const redeem = { type: 'free_pizza_choice', item_id: XKEY };
     const rCat = computeRedemption({ redeem, items: paid, restaurantId: 'x_pizza', tables: t });
-    const rCode = computeRedemption({ redeem, items: paid, restaurantId: 'x_pizza' });
+    const rCode = computeRedemption({ redeem, items: paid, restaurantId: 'x_pizza', tables: codeTables('x_pizza') });
     assert.deepStrictEqual(rCat, rCode, 'redemption computed off the FIRESTORE-read catalog == code');
     assert.notStrictEqual(t.menu, MENU_BY_RESTAURANT.x_pizza, 'and the tables really came from Firestore');
     const total = MENU_BY_RESTAURANT.x_pizza.Ham;
     const pCat = applyRedemptionToPricing({ items: paid, restaurantId: 'x_pizza', redemption: rCat, totalLempiras: total, tables: t });
-    const pCode = applyRedemptionToPricing({ items: paid, restaurantId: 'x_pizza', redemption: rCode, totalLempiras: total });
+    const pCode = applyRedemptionToPricing({ items: paid, restaurantId: 'x_pizza', redemption: rCode, totalLempiras: total, tables: codeTables('x_pizza') });
     // S1d (PLAN r6 §2.5): factura lines read off a VERSIONED catalog also STORE the key and the pricing version (additive). The value
     // is compared with those two provenance fields projected away; the fields themselves are asserted, never ignored.
     const S1D = (v) => JSON.parse(JSON.stringify(v, (k, x) => (k === 'item_key' || k === 'menu_version_id' ? undefined : x)));
@@ -123,7 +122,7 @@ const build = () => {
   //     CODE too. The whole cluster moves together; there is no split-brain even under divergence.
   {
     const XKEY = 'Margherita';
-    await seedCatalog(firestore, R({ x_pizza: { ...MENU_BY_RESTAURANT.x_pizza, [XKEY]: 88888 } }));
+    await seedLive({ [XKEY]: 88888 });
     const { computeRedemption } = require('../rewards-redeem');
     const { resolver, alarms } = build();
     const t = await resolver.getPricingTables('x_pizza');
@@ -135,7 +134,7 @@ const build = () => {
 
   // (7) 1b-2 PIN E — the NON-redeem X. Pizza FACTURA off the real Firestore-read catalog. The factura is
   //     a Void-only SAR document, so this is the strictest byte-identity claim in the migration.
-  await seedCatalog(firestore, R());
+  await seedLive();
   {
     const { pricedLineItems } = require('../factura/pricing');
     const { resolvePriceTables } = require('../menu-pricing');
@@ -156,7 +155,7 @@ const build = () => {
   {
     const { pricedLineItems } = require('../factura/pricing');
     const { resolvePriceTables } = require('../menu-pricing');
-    await seedCatalog(firestore, R({ x_pizza: { ...MENU_BY_RESTAURANT.x_pizza, Margherita: 55555 } }));
+    await seedLive({ Margherita: 55555 });
     const { resolver, alarms } = build();
     const t = await resolver.getPricingTables('x_pizza');
     const { menu, extraPrices } = resolvePriceTables('x_pizza', t);
@@ -166,7 +165,7 @@ const build = () => {
     ok('2c FLIP: a diverged catalog → the factura asserts the CATALOG value (fiscal follows the authoritative source)');
   }
 
-  await seedCatalog(firestore, R());   // restore
+  await seedLive();   // restore
   console.log(`pricing-cutover(emulator): OK (${n})`);
   process.exit(0);
 })().catch((e) => { console.error('PIN E FAILED:', e && e.message); process.exit(1); });
