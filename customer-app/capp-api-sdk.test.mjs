@@ -1321,7 +1321,9 @@ test('SDK-RIG-PIN (#557-9): the SDK rig\'s server closure = asm15 (every module 
   // verified member; covered by C9-21 (rig + emulator E-S1-4), C9-20, the sdkPayStatus reads cell and mutant c9b-11; no other rig module is stale)
   // REPLACED (asm20, advisor ruling): finish.js 3a4a144b → fcdb3c93f = B5 commit A's ONE added line (a NON-enumerable createdOrder flag on the
   // answer, read only by the pricing shadow); the answer's bytes are unchanged. git diff 3a4a144b fcdb3c93f is that single line.
-  const KNOWN = { '_honest-rtdb-model.js': 'e03bc62cfa5f49da6115c6d6e615e60c0e6734a7', 'payments/sdk/finish.js': 'fcdb3c93fc4b232605d3f927f7cd8af30cbbb6f4',
+  // REPLACED BACK (asm21, 2e): B5 commit B (29e64d11f, Codex #745) deletes that line with the shadow it fed (nothing else reads createdOrder),
+  // so finish.js returns to 3a4a144b — the blob capp B5-RO (55ba90f34, rides with commit B) pins. The H8 merge had kept main's asm20 pin.
+  const KNOWN = { '_honest-rtdb-model.js': 'e03bc62cfa5f49da6115c6d6e615e60c0e6734a7', 'payments/sdk/finish.js': '3a4a144b9a1250c6f32d02e6dfbd28ae9ea2a9d4',
     'member-auth.js': '46be82b8f97515360b5b717766ddf8314cfb3c3d', 'payments/sdk/cards.js': 'f24d046ee66a7cbbacf9172b8962593c9bfbfd78',
     'payments/sdk/endpoints.js': '39a17c802871bc2d7b6ceba2058c94840448bfac', 'payments/sdk/intake.js': '0ec80148da0154dadff1a32a86b39f90a168e197' };
   const diff = mods.filter((m) => { const h = blob('HEAD', `xpizza-functions/${m}`); return !h || (h !== blob('0bccdef54199463c9858eea4d8cf3a4a47becf5c', `xpizza-functions/${m}`) && h !== KNOWN[m]); });
