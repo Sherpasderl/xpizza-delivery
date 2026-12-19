@@ -208,6 +208,35 @@ const draftIn = (brandId) => ({ brand_id: brandId, location_name: 'Centro', phon
   assert.deepStrictEqual([rm.status, rm.body.brand_id, Object.keys((await val('admin_ops/op-emu-mark-01')).audit_keys), (await val(`admin_audit/${AUDIT.monthOf(tM + AUDIT.SWEEP_AFTER_MS + 1)}/${kM2}`)).outcome], [200, 'emu_marcada', [kM], 'refused:replayed'], `EMU-MARK: the retry answers the same brand under the settled proof — no second proof (${JSON.stringify(rm.body)})`);
   ok('the sweep marks the proof of a create it settles; the retry stamps no second proof');
 
+  // ── 5f push limits (PLAN-5f-push-limits-server r1): the platform setting's read / save on the REAL transaction ─────────────
+  // what the in-memory handle cannot prove: the first save on a node the SDK has never cached, the sweep's void as that node's
+  // only content, and the version a total-damage repair gets.
+  const PUSHW = require('../admin/push-writes'); const PP = require('../marketing/push-policy');
+  const PEP = Object.fromEntries(Object.values(PUSHW.ENDPOINTS).map((e) => [e.name, adminEndpoint(e)]));
+  const pcall = (name, body, at) => PEP[name]({ db, fs, verifyIdToken, now: () => at, newAuditKey }, req(body));
+  const POL = { promo_daily_max: 2, promo_weekly_max: 5, quiet_from: 1260, quiet_to: 480 };
+  const tP = Date.now() + 10 * 60 * 1000;   // after every row above
+  assert.deepStrictEqual([await val(PP.PATH), (await pcall('adminGetPushPolicy', {}, tP)).body.state], [null, 'default'], 'EMU-PUSH: premise — never saved ⇒ the defaults');
+  const vP = newAuditKey();
+  await AUDIT.openIntent(db, { key: vP, actorUid: 'tbEmuAdmin2', op: 'adminSetPushPolicy', target: { platform: true }, summary: { repair: false, expected_version: 0 }, store: 'rtdb', targetPath: PP.PATH, at: tP, fenceAbsent: true });
+  await AUDIT.sweepAudit({ db, fs, now: () => tP + AUDIT.SWEEP_AFTER_MS + 1 });   // an attempt that never wrote: closed on the absent node
+  assert.deepStrictEqual([await val(PP.PATH), (await val(`admin_audit/${AUDIT.monthOf(tP)}/${vP}`)).target, (await pcall('adminGetPushPolicy', {}, tP + 1)).body.state, await PP.readPushPolicy(db)],
+    [{ audit_keys: { [vP]: 'void' } }, { platform: true }, 'default', { ...PP.DEFAULTS }], 'EMU-PUSH: the sweep\'s mark alone still reads as the defaults, for the admin and for the sender');
+  const tS = tP + AUDIT.SWEEP_AFTER_MS + 10;
+  const s1 = await pcall('adminSetPushPolicy', { expected_version: 0, policy: POL }, tS); const kPush = keys[keys.length - 1];
+  const stored = await val(PP.PATH);
+  assert.deepStrictEqual([s1.status, s1.body.version, s1.body.policy, stored.v, stored.by, stored.at, stored.audit_keys[kPush], (await val(`admin_audit/${AUDIT.monthOf(tS)}/${kPush}`)).outcome],
+    [200, tS, POL, tS, 'sherpa-admin', tS, { prior_rev: 0, new_rev: tS }, 'committed'], `EMU-PUSH: the first save ⇒ the commit time as its version, with its proof: ${JSON.stringify(s1.body)}`);
+  const s2 = await pcall('adminSetPushPolicy', { expected_version: 0, policy: POL }, tS + 1);
+  assert.deepStrictEqual([s2.status, s2.body.error, s2.body.current.version, (await val(PP.PATH)).v], [409, 'stale', tS, tS], 'EMU-PUSH: the same save again ⇒ stale, nothing written');
+  await db.ref(PP.PATH).set('garbage');
+  const blind = await pcall('adminSetPushPolicy', { expected_version: 1, policy: POL }, tS + 2);
+  const rep = await pcall('adminSetPushPolicy', { expected_version: 'damaged', policy: POL }, tS + 3);
+  const tab = await pcall('adminSetPushPolicy', { expected_version: 1, policy: { ...POL, promo_daily_max: 0 } }, tS + 4);
+  assert.deepStrictEqual([blind.status, blind.body.error, rep.status, rep.body.version, tab.status, tab.body.error, (await val(PP.PATH)).v, (await val(PP.PATH)).promo_daily_max],
+    [409, 'damaged', 200, tS + 3, 409, 'stale', tS + 3, 2], 'EMU-PUSH: total damage — a version number never overwrites it; the repair takes the commit time as its version; the tab that read version 1 is stale');
+  ok('push limits: the sweep\'s mark reads as the defaults; first save, stale repeat, and a total-damage repair on the real transaction');
+
   console.log(`\nadmin-writes (emulator): OK (${n})`);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
