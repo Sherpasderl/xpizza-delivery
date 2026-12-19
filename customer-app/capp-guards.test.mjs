@@ -54,6 +54,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // from that cut point — D-9 ships in the SAME release (advisor 12-11 (1)) — the same shape as the e6ba1065e re-pin above.
 // BASE → 1402a9a81 (the arrival window, owner 12-13): asm19 is RELEASED as main 1402a9a81 (it carries C-8, C-4 and 3a G3's
 // payouts/dispute-core.js); the arrival-window lane is cut from it and pins its range from that cut point, the same shape as the 2560383bc re-pin above.
+// BASE → e14e5ddff (B5-RO, advisor 12-08 (a)): asm18 is main 9bfd34702; 5f's B5 commit B FINAL e14e5ddff (Codex #745; rides asm20) is cut
+// from it, and B5-RO is cut from e14e5ddff (no merge): the lane pins its range from that cut point — B5 ships in the SAME release — the
+// same shape as the e6ba1065e re-pin above.
+// asm21 (2e): BASE stays 1402a9a81 (the union precedent); B5-RO's e14e5ddff cut point above is history.
 const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 150f49a75: the g6-12 cell recut (test-only, advisor 11-27), a capp commit after the launch stack's pin.
 // CAPP_TIP → 33453b67e: the asm15 capp union (2e, advisor 11-30): dead-API a095c2321 + paypend 7cf944522 + desk-edit 668a56dc0, all cut from
@@ -95,6 +99,8 @@ const BASE = '1402a9a81cb4111a3368a676668ed38aa2e24d2b';
 // CAPP_TIP → 224f194e3: AW-4 made deterministic (the digest-order race; waits on an arrival event), a capp commit after the pin.
 // CAPP_TIP history from capp fit360 (a550e8f1e, asm20 merge 9): 6a3999356: the 16b fit360 slice (advisor 12-14: the tracker title glue at 360). asm20 keeps the arrival line's pin (the asm18/asm19 union precedent): fit360's capp commits are merged-in history, never first-parent.
 // CAPP_TIP → d3ec1bc3c: asm20 (2e, advisor ruling): SDK-RIG-PIN finish.js KNOWN → B5 commit A's blob, one capp commit on arrival 224f194e3, merged in.
+// CAPP_TIP → 4dada7404: B5-RO (advisor 12-08), every extras model's real reorder recipe rebuilds in the app + live writer mutant b5ro-1, a capp commit after the pin.
+// asm21 (2e): CAPP_TIP kept; B5-RO's 4dada7404 pin recorded as history (asm20 step 9 union precedent).
 const CAPP_TIP = 'd3ec1bc3c1b5ae839d252eb3aedc7b37cd7bfbd2';
 // ASSEMBLY STEPS (asm11 step 4, advisor 11-17): a capp commit made ON THE TRAIN line, before the lane's merge — it can't be the pin (a pin on
 // the train line pulls the train into the lane range). Each is listed by full sha with its EXACT file set: excused from the «after the pin» walk

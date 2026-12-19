@@ -2594,9 +2594,9 @@ test('store-update r2 (round trip): «Abrir App Store» records the store; the N
 // (else 400); one bounded page (limit 1–50, default 20) newest first with an opaque base64url {ts,id} cursor; the Row WHITELIST; active =
 // a status outside {cancelled, delivered, completed}. Entries come from the REAL writer (create-order-build.attachCustomerAttribution) ──
 const { attachCustomerAttribution } = FN_REQ('./create-order-build');
-function userOrderEntry(uid, orderId, { ts, total, orderType = 'delivery', items_text = '1x Margherita (L250)', items = [{ name: 'Margherita', qty: 1 }], restaurantId = 'x_pizza', status = 'new' }) {
+function userOrderEntry(uid, orderId, { ts, total, orderType = 'delivery', items_text = '1x Margherita (L250)', items = [{ name: 'Margherita', qty: 1 }], restaurantId = 'x_pizza', status = 'new', tables = null }) {
   const u = { [`orders/${orderId}`]: { status } };
-  attachCustomerAttribution(u, orderId, uid, { now: ts, total, orderType, items_text, restaurantId, items, tables: FN_REQ('./test/_code-tables').codeTables(restaurantId) });   // the REAL writer, handed the tables that price the order (B5: they state the pair), as createOrder does
+  attachCustomerAttribution(u, orderId, uid, { now: ts, total, orderType, items_text, restaurantId, items, tables: tables || FN_REQ('./test/_code-tables').codeTables(restaurantId) });   // the REAL writer, handed the tables that price the order (B5: they state the pair), as createOrder does
   return u[`user_orders/${uid}/${orderId}`];
 }
 // the RECEIPT detail mode = 3a's REAL projector (advisor 11-14): my-orders.js projectReceipt, loaded from the PINNED 3a ref with every
@@ -3437,6 +3437,92 @@ test('Volver a pedir r2 — the recipe by its DATA (Codex VP r1 #3/#4/#20): opti
   const db = {}, orders = {}; const { e } = placeReal(db, orders, 'u_ana', 'XP-W2', { ts: T0 - 86400e3 }); e.recipe_format = 'canonical';
   const { S } = await pedidosBoot(db, { orders, contextFor: AGAIN_CTX });
   try { S.click('.tabbar [data-tab="orders"]'); await flush(); await flush(); assert.equal(S.q('[data-act="reorder"]'), null, '🔴 VP-14: a format this build does not rebuild ⇒ no pill'); } finally { S.w.close(); }
+});
+// ── B5-RO (advisor 12-07, gates 5f B5 commit B): the reorder recipe of EVERY extras model, through the app's REAL recipeOf + rebuild.
+// The recipes are 5f's REAL writer's (normalizeReorderItems at commit B), exported with the served envelopes of a NON-founder store
+// (tienda_c: a declared store of the real directory's five_stores scenario) by 5f's generator (xpizza-functions/test/b5-reorder-fixture.js).
+// B5_RO_FIXTURE overrides the committed file (5f's writer mutant regenerates into a temp file — the tracked fixture is never rewritten).
+const B5_RO_PATH = process.env.B5_RO_FIXTURE || join(HERE, 'fixtures/b5-reorder/b5-reorder.json');
+const gitBlob = (abs) => { const b = readFileSync(abs); return createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'); };   // = git hash-object
+async function b5Reorder(F, pair, kind, stored, { envelope = null, oid = 'TC-B5' } = {}) {
+  const rid = F.restaurant_id, env = envelope || J(pair.menus[kind].envelope);
+  const db = { u_ana: {} }, orders = {};
+  // the entry: the REAL attribution writer's shape for this store; its two writer-derived fields are commit B's writer's (the fixture)
+  // B5: the writer takes the tables that price the order; a non-founder store has no code seed, so they come as production serves them
+  // (5f's published-tables: the REAL publisher + resolver, the store re-homed from its pair's seed). items: [] ⇒ nothing is priced here —
+  // the recipe is the fixture's (5f's writer), laid next
+  const tables = await FN_REQ('./test/_published-tables').publishedTables(rid, { from: pair.seeded_from });
+  const e = userOrderEntry('u_ana', oid, { ts: T0 - 86400e3, total: 500, orderType: 'pickup', restaurantId: rid, items_text: '2x plato', items: [], status: 'delivered', tables });
+  e.items = J(stored);
+  db.u_ana[oid] = e;
+  const ctx = { availability: 'available', attached: true, usableAsIdentity: true,
+    objects: env.menu.dishes.filter((d) => d.dish_id).map((d) => ({ kind: 'dish', legacyKey: MPRC.itemPricingKey(d, rid, pair.key_mode), canonicalId: String(d.dish_id) })) };
+  const { S } = await pedidosBoot(db, { orders, dirScript: ['five_stores'], contextFor: (r) => (r === rid ? ctx : null), envelope: (r) => (r === rid ? 'hold' : 'ok') });
+  S.click('.tabbar [data-tab="orders"]'); await flush(); await flush();
+  const pill = S.q(`.orow [data-act="reorder"][data-oid="${oid}"]`);
+  let recipe = null;   // recipeOf's lines (S.reorder), read before the menu lands
+  if (pill) { S.click(pill); await flush(); recipe = S.ui.state.reorder ? J(S.ui.state.reorder.lines) : null; S.release(rid, env); await flush(); await flush(); await flush(); }
+  return { S, pill, recipe, lines: () => J(S.ui.store().ui.cart.lines()), note: () => (S.q('.cartnote') ? txt(S.q('.cartnote')) : '') };
+}
+const B5F = () => JSON.parse(readFileSync(B5_RO_PATH, 'utf8'));
+test('Volver a pedir r2 — B5-RO PIN: the fixture is the generation of THIS tree\'s writer (the working reorder-normalize.js + menu-pricing.js blobs)', () => {
+  const F = B5F();
+  assert.deepEqual(Object.keys(F.source.blobs).sort(), ['xpizza-functions/menu-pricing.js', 'xpizza-functions/reorder-normalize.js'], 'premise: the two writer files are recorded');
+  for (const [rel, blob] of Object.entries(F.source.blobs)) assert.equal(gitBlob(join(ROOT, rel)), blob, `🔴 B5-RO PIN: ${rel} is the blob the fixture was generated from (regenerate: node test/b5-reorder-fixture.js --out …)`);
+  assert.equal(F.restaurant_id, 'tienda_c', 'premise: a NON-founder store of the real directory\'s five_stores scenario');
+  assert.ok(rowsOf(SC.five_stores.body).some((r) => r.rid === F.restaurant_id), 'premise: the store is served by the directory fixture');
+  assert.deepEqual(F.pairs.map((p) => p.pair), ['name+count_once', 'id+count_once', 'id+qty'], 'premise: the three extras models');
+});
+// the matrix: pair × served menu {WITH extra_keys, WITHOUT} × n ∈ {1, = line qty 2}. THE SPEC IS ONE LINE PER UNIT (advisor 12-08): the app
+// sends one body line per instance, qty 1 (capp-serialize.js:4, :46), and the writer keeps one recipe line per body line (5f's fixture
+// notes[0]; reorder-normalize.js:29 one pass per body line, :68 one push per line), so «dish ×2 with the extra on n units» is TWO recipe lines of qty 1 (n of them carry the option) — and
+// the cart merges them back into ONE line of qty 2. A quantity-2 recipe line exists only in row 24 (the quantity-capable order page)
+test('Volver a pedir r2 — B5-RO: every extras model\'s REAL recipe rebuilds (pair × menu WITH/WITHOUT extra_keys × n); an id option never matches by name; row 24 (qty 3 on a qty-2 line) is unavailable, never a cart of 3', async () => {
+  const F = B5F();
+  for (const pair of F.pairs) for (const kind of ['WITHOUT', 'WITH']) for (const c of pair.menus[kind].cases) {
+    const tag = `B5-RO ${pair.pair} ${kind} n=${c.n}`, idForm = pair.pair !== 'name+count_once', v = idForm ? c.extra.id : (kind === 'WITH' ? c.extra.extra_key : c.extra.name);
+    // the stored recipe (the writer's): two qty-1 lines of the dish; n of them carry ONE option in the pair's form
+    const opt = idForm ? { id: v, qty: 1 } : { name: v, count: 1 };
+    assert.equal(c.extra.extra_key, kind === 'WITH' ? v : null, `premise: ${tag}: extra_key served ${kind === 'WITH' ? 'and holding the option key' : 'absent'}`);
+    if (kind === 'WITH' && !idForm) assert.notEqual(c.extra.name, v, `premise: ${tag}: the served NAME differs from the key (only extra_key can match)`);
+    const r = await b5Reorder(F, pair, kind, c.reorder_items);
+    try {
+      assert.ok(r.pill, `🔴 ${tag}: the line is reorderable`);
+      // 2. the rebuilt line: the dish, qty 2; the extra on instance 0 (n=1) or on both (n=2); nothing dropped or disclosed
+      const lines = r.lines();
+      assert.deepEqual(lines.map((l) => [l.key, l.qty]), [[c.dish.key, 2]], `🔴 ${tag}: rebuilt as ONE line of the dish at qty 2`);
+      assert.deepEqual(lines[0].ex, [0, 1].map((i) => (i < c.n ? { [c.extra.key]: 1 } : {})), `🔴 ${tag}: the extra on ${c.n === 1 ? 'instance 0 only' : 'both instances'} (matched ${kind === 'WITH' ? 'by extra_key' : idForm ? 'by String(id)' : 'by name'})`);
+      assert.equal(r.note(), '', `🔴 ${tag}: nothing marked unavailable`);
+      // 1. recipeOf: one option per carrying line, by its KIND, v = the key, n = 1 (per unit)
+      assert.deepEqual(r.recipe.map((l) => l.options), [0, 1].map((i) => (i < c.n ? [{ by: idForm ? 'id' : 'name', v, n: 1 }] : [])), `🔴 ${tag}: recipeOf reads the option by its kind`);
+      assert.ok(r.recipe.every((l) => l.dish_id === c.dish.key && l.qty === 1), `🔴 ${tag}: recipeOf keeps the dish (its canonical id) on every line`);
+      // the stored form (last: a writer that stores another form fails the REBUILD above first — the mutant dies at cell 2)
+      assert.deepEqual(c.reorder_items, [0, 1].map((i) => ({ key: idForm ? c.dish.id : c.dish.name, qty: 1, ...(i < c.n ? { options: [opt] } : {}) })), `🔴 ${tag}: the writer stores one line per unit, the option in the pair's form`);
+    } finally { r.S.w.close(); }
+  }
+  // 3. the plant: an extra with the option's key as its NAME but another id ⇒ the id form does NOT match it (never rebound by name)
+  for (const pair of F.pairs.filter((p) => p.pair !== 'name+count_once')) {
+    const c = pair.menus.WITHOUT.cases[1], tag = `B5-RO ${pair.pair} WITHOUT plant`, env = J(pair.menus.WITHOUT.envelope);
+    const x = env.menu.extras.find((e) => e.id === c.extra.id); x.id = `${c.extra.id}_other`; x.name = c.extra.id;
+    const r = await b5Reorder(F, pair, 'WITHOUT', c.reorder_items, { envelope: env });
+    try {
+      assert.ok(r.pill, `premise: ${tag}: reorderable`);
+      assert.equal(r.lines().length, 0, `🔴 ${tag}: same NAME, other id ⇒ the id option matches nothing (no line rebuilt)`);
+      assert.match(r.note(), /no están disponibles$/, `🔴 ${tag}: disclosed as unavailable`);
+    } finally { r.S.w.close(); }
+  }
+  // row 24: { id, qty: 3 } on a qty-2 line — a REAL id+qty writer output (count_once caps at the line qty, so there it cannot arise; the reader
+  // is model-blind: this row covers it) ⇒ the line is unavailable and disclosed, never a cart of 3
+  for (const pair of F.pairs) for (const kind of ['WITHOUT', 'WITH']) {
+    const R = pair.menus[kind].row24; if (pair.pair !== 'id+qty') { assert.equal(R, undefined, `premise: row 24 only under id+qty (${pair.pair})`); continue; }
+    const tag = `B5-RO row 24 ${kind}`;
+    assert.deepEqual(R.reorder_items.map((l) => [l.qty, l.options]), [[2, [{ id: R.reorder_items[0].options[0].id, qty: 3 }]]], `premise: ${tag}: the writer stored { id, qty: 3 } on a qty-2 line`);
+    const r = await b5Reorder(F, pair, kind, R.reorder_items);
+    try {
+      assert.deepEqual([r.lines().length, r.S.ui.store().ui.cart.count()], [0, 0], `🔴 ${tag}: unavailable — never a cart of 3`);
+      assert.match(r.note(), /no están disponibles$/, `🔴 ${tag}: disclosed`);
+    } finally { r.S.w.close(); }
+  }
 });
 test('Volver a pedir r2 — «+» (Codex VP r1 #5/#7/#8): an existing line the live menu no longer carries ⇒ nothing written (the store opens and discloses); a SOLD-OUT dish ⇒ its store, nothing added', async () => {
   const marg = PROV.x_pizza.envelope.menu.dishes.find((d) => d.name === 'Margherita');
