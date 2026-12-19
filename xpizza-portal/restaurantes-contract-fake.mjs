@@ -21,12 +21,16 @@ const mask = (e) => { const [u, d] = String(e).split('@'); return `${u.slice(0, 
 const ok = (body) => ({ status: 200, body: { outcome: 'committed', ...body } });
 const no = (status, error, extra = {}) => ({ status, body: { ok: false, error, ...extra } });
 
+import { createRequire } from 'node:module';
+// the server's ONE name comparison (rule 4: imported, never copied) — branch-store.js brandNameTaken / branchNameTaken both use it
+const { nameKey } = createRequire(new URL('../xpizza-functions/package.json', import.meta.url))('./branches/rid-alloc');
+
 export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(2026, 11, 1, 22, 5) } = {}) {
   const st = { brands: new Map(), ops: new Map(), calls: [], uid: 'uAdmin', mailOut: [], publishNow: true };
   const chipOf = (b) => (b.activation === 'on' || b.activation === 'legacy' ? 'active'
     : b.activation === 'off' && b.ever_activated ? 'off'
     : b.activation === 'off' && b.branches.some((x) => x.lifecycle === 'staged') ? 'pending' : 'draft');
-  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation, ...(b.projection ? { projection: b.projection } : {}) });
+  const brandOut = (b) => ({ brand_id: b.id, name: b.name, chip: chipOf(b), activation_state: b.activation, ever_activated: b.ever_activated, generation: b.generation });
   // 5f #610 fold: total = every non-retired branch (drafts included); staged / member = what the brand record lists (the first branch is listed
   // staged while still a draft; later drafts are not in the record); the fake's brands stay under the cap, so total is never null here
   const listed = (b, st) => b.branches.filter((x, i) => (st === 'staged' ? x.lifecycle === 'staged' || (x.lifecycle === 'draft' && i === 0) : x.lifecycle === 'active' || x.lifecycle === 'inactive')).length;
@@ -57,6 +61,10 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   }
   const branchOf = (rid) => { for (const b of st.brands.values()) { const x = b.branches.find((y) => y.rid === rid); if (x) return x; } return null; };
   const admitted = () => admins.includes(st.uid);
+  // G6-b (5f PROVISIONAL 6c48938b5): a draft's token as P.draftToken mints it — d.{op}.{inc}.{version}; every draft rename rotates it
+  const tokenOf = (x) => x.draft_token || (x.draft_token = `d.op_${x.rid}.1.1`);
+  const rotate = (x) => { const v = Number(tokenOf(x).split('.').pop()) + 1; x.draft_token = `d.op_${x.rid}.1.${v}`; return x.draft_token; };
+  const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && nameKey(a) === nameKey(b);   // Codex #851-1: the SERVER's nameKey (branches/rid-alloc.js), imported — accents, case, punctuation and spacing never make a name new
   const replay = (opId, payload) => {
     const prev = st.ops.get(opId);
     if (!prev) return null;
@@ -66,7 +74,8 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     adminListBrands() { return ok({ brands: [...st.brands.values()].map((b) => (b.invalid ? { brand_id: b.id, invalid: true } : row(b))), next: null }); },
     adminGetBrand({ brand_id }) {
       const b = st.brands.get(brand_id); if (!b) return no(404, 'not_found');
-      return { status: 200, body: { brand: brandOut(b), branches: b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: `dt_${x.rid}` } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
+      return { status: 200, body: { brand: { ...brandOut(b), projection: { ...b.projection } }, branches:   // 5f G6-b FINAL 9b3301034 (brand-reads.js:171): the DETAIL always states { published, at|null }; the list omits it (Codex #851-3)
+       b.branches.map((x) => (x.lifecycle === 'retired' ? { rid: x.rid, lifecycle: 'retired', name: x.name === undefined ? null : x.name } : { rid: x.rid, name: x.name, lifecycle: x.lifecycle, is_founding: !b.ever_activated && b.founding === x.rid, ...(x.lifecycle === 'draft' ? { draft_token: tokenOf(x) } : { identity_version: x.identity_version || 1, location: x.location || { address_line: null, address_reference: null, hub: null, zone_radius_km: null }, off_since: x.off_since || null }), config: cfgOut(x) })),
         ...(b.invite ? { owner_invite: { name: b.invite.name, email_masked: mask(b.invite.email), status: b.invite.status, sent_at: b.invite.sent_at, accepted_at: b.invite.accepted_at || null, invite_rev: b.invite.rev } } : {}),
         team: { owners: b.owners, managers: b.managers, people: b.owners + b.managers }, ...(b.last_change ? { last_change: b.last_change } : {}) } };
     },
@@ -99,28 +108,49 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (st.publishNow) x.cfg.pub = { rev: x.cfg.rev, at: now() };   // a deferred save keeps the last projection (Codex #682-2)
       return { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
     },
-    // PROVISIONAL (5f S2 not built): adminRename({ op_id, kind, id, name, expected }) — expected = brand generation | branch identity_version
+    // adminRename — 5f S3 925eb355f (brand + materialized branch, held by the [S3 REAL] cells) + the AGREED draft extension and
+    // brand.projection (NOTE-5f-G6b-rename-wire-contract.md, 5f slice pending: re-pin to its FINAL). expected = brand generation | the
+    // branch's integer identity version | a draft's draft_token string. 200 { ok, kind, id, version|generation, outcome }.
     adminRename(body) {
-      const r = replay(body.op_id, body); if (r) return r;
-      const name = String(body.name || '').trim();
-      const owner = body.kind === 'brand' ? st.brands.get(body.id) : [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id));
-      if (owner && owner.closing) return no(409, 'brand_closing');
-      if (!name || name.length > (body.kind === 'brand' ? 80 : 60)) return no(400, 'bad_name');
+      // parse — 5f rename-writes.js parseRename (6c48938b5): the exact keys; a bad field is 400 { error: 'bad_request', field }
+      const keys = Object.keys(body || {}).sort().join();
+      if (keys !== 'expected,id,kind,name,op_id') return no(400, 'bad_request');
+      const bad = (field) => ({ status: 400, body: { error: 'bad_request', field } });
+      if (body.kind !== 'branch' && body.kind !== 'brand') return bad('kind');
+      if (typeof body.id !== 'string' || !body.id) return bad('id');
+      const name = typeof body.name === 'string' ? body.name : '';
+      if (!name || name !== name.trim() || name.length > (body.kind === 'brand' ? 80 : 60)) return bad('name');
+      const token = body.kind === 'branch' && typeof body.expected === 'string';
+      if (token ? !/^d\.[A-Za-z0-9_.-]{1,200}$/.test(body.expected) : (!Number.isSafeInteger(body.expected) || body.expected < (body.kind === 'brand' ? 0 : 1))) return bad('expected');
+      if (typeof body.op_id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(body.op_id)) return bad('op_id');
+      // a completed request answers from its receipt whatever happened since (#823 P2); otherwise a missing target is 404 BEFORE op_conflict
+      const prev = st.ops.get(body.op_id); if (prev && JSON.stringify(prev.payload) === JSON.stringify(body)) return prev.out;
+      const behind = (b) => ({ published: false, at: b.projection && Number.isSafeInteger(b.projection.at) ? b.projection.at : null });   // #823 P3: the stored time stays
+      let out;
       if (body.kind === 'brand') {
         const b = st.brands.get(body.id); if (!b) return no(404, 'not_found');
+        if (prev) return no(409, 'op_conflict');
         if (body.expected !== b.generation) return no(409, 'stale');
-        if ([...st.brands.values()].some((x) => x !== b && x.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : { published: false };
+        if (name === b.name) return no(409, 'noop');
+        if ([...st.brands.values()].some((x) => x !== b && sameName(x.name, name))) return no(409, 'name_taken');
+        b.name = name; b.generation++; b.projection = st.publishNow ? { published: true, at: now() } : behind(b);
+        out = { ok: true, kind: 'brand', id: b.id, generation: b.generation };
       } else {
-        const b = [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id)); if (!b) return no(404, 'not_found');
+        const b = [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id && y.lifecycle !== 'retired')); if (!b) return no(404, 'not_found');
+        if (prev) return no(409, 'op_conflict');
         const br = b.branches.find((y) => y.rid === body.id);
-        if (body.expected !== (br.identity_version || 1)) return no(409, 'stale_branch');
-        if (b.branches.some((y) => y !== br && y.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_taken');
-        br.name = name; br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : { published: false };
+        const isDraft = br.lifecycle === 'draft';
+        if (token !== isDraft) return no(409, 'stale_branch');   // a token on a materialized branch / a version on a draft: the screen is stale
+        if (body.expected !== (isDraft ? tokenOf(br) : (br.identity_version || 1))) return no(409, 'stale_branch');   // stale before name_taken
+        if (name === br.name) return no(409, 'noop');
+        if (b.branches.some((y) => y !== br && y.lifecycle !== 'retired' && sameName(y.name, name))) return no(409, 'name_taken');
+        br.name = name;
+        if (isDraft) out = { ok: true, kind: 'branch', id: br.rid, draft_token: rotate(br) };   // no version; a draft is not in the projection
+        else { br.identity_version = (br.identity_version || 1) + 1; b.projection = st.publishNow ? { published: true, at: now() } : behind(b); out = { ok: true, kind: 'branch', id: br.rid, version: br.identity_version }; }
       }
-      const out = { status: 200, body: { outcome: st.publishNow ? 'committed' : 'committed_publication_deferred' } };
-      st.ops.set(body.op_id, { payload: body, out });
-      return out;
+      const res = { status: 200, body: { ...out, outcome: st.publishNow || out.draft_token !== undefined ? 'committed' : 'committed_publication_deferred' } };
+      st.ops.set(body.op_id, { payload: body, out: res });
+      return res;
     },
     adminDeleteDraftBrand(body) {
       const r = replay(body.op_id, body); if (r) return r;
@@ -143,15 +173,14 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
   }
   // test seams (state the cells set up; never reachable from the page)
   const seed = {
-    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false, founding = null }) {
-      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, founding, branches: branches.map((x) => ({ ...x })),
+    brand({ id, name, activation = 'off', ever_activated = false, branches = [], owners = 0, members = 0, managers = 0, invite = null, generation = 1, ready_summary, invalid = false, founding = null, projection = { published: false, at: null } }) {   // default: never projected (no false «Publicado»)
+      st.brands.set(id, { id, name, invalid, activation, ever_activated, generation, owners, members, managers, founding, projection: { ...projection }, branches: branches.map((x) => ({ ...x })),
         invite: invite ? { id: invite.id || 'inv_s', rev: invite.rev || 1, name: invite.name, email: invite.email, status: invite.status || 'sent', sent_at: invite.sent_at || null, accepted_at: invite.accepted_at || null } : null,
         ...(ready_summary !== undefined ? { ready_summary } : {}), last_change: null });
     },
     brandOf: (id) => st.brands.get(id),
     as(uid) { st.uid = uid; },
     publishNow(v) { st.publishNow = v; },
-    closing(brandId) { st.brands.get(brandId).closing = true; },
     config(rid, cfg) { const x = branchOf(rid); if (cfg && !cfg.whatsapp_copy) { x.cfg = null; x.cfgDrift = cfg.drift || 'unconfigured'; } else if (!cfg) x.cfg = null; else { const c = { rev: 1, drift: 'in_sync', ...cfg }; const pr = 'published_rev' in cfg ? cfg.published_rev : c.drift === 'in_sync' ? c.rev : null;
       delete c.published_rev; delete c.published_at; c.pub = pr ? { rev: pr, at: cfg.published_at || now() } : null; x.cfg = c; } },
     publish(brandId, { at = true } = {}) { const b = st.brands.get(brandId); b.projection = at ? { published: true, at: now() } : { published: true }; },

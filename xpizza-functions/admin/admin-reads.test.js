@@ -318,7 +318,8 @@ const quiet = async (fn) => { const lines = []; const o = console.error; console
     await manager(db, 'tb_gama', 'ownerAA', 'mgr001', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'mgr002', [centro]); await manager(db, 'tb_gama', 'ownerAA', 'ownerAA', [centro]);
     const r = await get(deps(db, fs), req('t_admin', { brand_id: 'tb_gama' }));
     assert.strictEqual(r.status, 200, `🔴 ${L}: ${JSON.stringify(r.body)}`);
-    assert.deepStrictEqual(r.body.brand, { brand_id: 'tb_gama', name: 'Gama', chip: 'active', activation_state: 'on', ever_activated: true, generation: db.get('brands/tb_gama/projection_gen') }, `🔴 ${L}: brand`);
+    assert.deepStrictEqual(r.body.brand, { brand_id: 'tb_gama', name: 'Gama', chip: 'active', activation_state: 'on', ever_activated: true, generation: db.get('brands/tb_gama/projection_gen'), projection: { published: false, at: null } }, `🔴 ${L}: brand`);
+    assert.strictEqual(db.get('public/brands/tb_gama'), null, 'premise — nothing in this world published the brand: «not published» is the truth (G6-b; REN-PROJECTION drives the real publishes)');
     assert.deepStrictEqual(r.body.team, { owners: 1, managers: 3, people: 3 }, `🔴 ${L}: team counts — the owner also manages a branch and is ONE person`);
     const rows = Object.fromEntries(r.body.branches.map((b) => [b.rid, b]));
     assert.deepStrictEqual(r.body.branches.map((b) => b.rid), [centro, norte, sur].sort(), `🔴 ${L}: sorted by rid`);

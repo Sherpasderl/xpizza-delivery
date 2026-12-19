@@ -18,9 +18,9 @@ const { adminEndpoint } = require('./admin/endpoint');
 const READS = require('./admin/brand-reads');
 const CONFIG = require('./admin/config-writes');   // G6 S2 (5f 13a55a2ed): the config writes and «Publicar ahora»
 const BRANCH = require('./admin/branch-writes');   // G6 S2: materialize / set-location
+const RENAME = require('./admin/rename-writes');   // G6 S3 (5f 925eb355f): adminRename — the Sherpa-admin rename of a branch / a brand
 const { draftTokenOf } = require('./test/_draft-token');
 const OWNER = require('./admin/owner-writes');   // G6 S4 (5f cc6926cbe): adminCreateBrand, adminMarkOwnerInviteSent, adminResendOwnerInvite
-const RENAME = require('./admin/rename-writes');   // G6 S3: adminRename
 const DELETE = require('./admin/delete-writes');   // B13 S5b (5f 2093a2fa0): adminDeleteDraftBrand
 const CLAIMS = require('./branches/id-claims');
 const INVITES = require('./access/invites');     // the ordinary preview + acceptance of the invite a create makes
@@ -28,6 +28,28 @@ const { projectionRef } = require('./platform-config/projection');
 // G7a A0 composed in (asm17, 2e): the world runs the owner's REAL id-claim seed (test/_seed-id-claims) before its first create, as
 // admin-reads.test.js / admin-writes.test.js do since A0 (never laxer: without it every real create answers claims_not_seeded)
 const { seedIdClaims } = require('./test/_seed-id-claims');
+const AUDIT = require('./admin/audit');   // Codex #851-2: the REAL audit sweep (admin/audit.js sweepAudit), as 5f's REN-DRAFT-RACES drives it
+// Codex #862-1: the ordered query is answered by the Firebase SDK's OWN query engine, offline (goOffline before any use: no
+// network, no project): the rows are written locally and the SDK orders, filters and limits them exactly as RTDB does
+// (null/missing < false < true < numbers < strings < objects, ties by key; endAt/limitToFirst in that order)
+const SDK = { app: require('@firebase/app'), db: require('@firebase/database') };
+let sdkDb = null; let sdkN = 0;
+function sdkOrdered(all, child, end, n) {
+  if (!sdkDb) {
+    const app = SDK.app.initializeApp({ databaseURL: 'https://s1-world-offline-default-rtdb.firebaseio.com', projectId: 's1-world-offline' }, 's1-world-offline');
+    sdkDb = SDK.db.getDatabase(app); SDK.db.goOffline(sdkDb);
+  }
+  const D = SDK.db; const at = D.ref(sdkDb, `q${++sdkN}`);
+  D.set(at, all).catch(() => {});   // offline: the local write is visible at once; its server ack never comes
+  let q = D.query(at, D.orderByChild(child));
+  if (end !== undefined) q = D.query(q, D.endAt(end));
+  if (n !== undefined) q = D.query(q, D.limitToFirst(n));
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('the offline SDK raised no event')), 2000);
+    D.onValue(q, (snap) => { const keys = []; snap.forEach((c) => { keys.push(c.key); }); clearTimeout(t); D.set(at, null).catch(() => {}); resolve(keys); }, { onlyOnce: true });   // the event is raised synchronously
+  });
+}
+export const _sdkOrdered = sdkOrdered;   // the [#862] cell compares the shim with a hand-stated RTDB order
 
 const NOW = 1_800_000_000_000;
 const DAY = { open: true, start: '11:00', end: '22:00' };
@@ -45,6 +67,19 @@ function withKeyQuery(db) {
   const ref = db.ref;
   db.ref = (p) => {
     const r = ref(p);
+    // the audit sweep's ordered query: orderByChild(c).endAt(x).limitToFirst(n), ordered and limited by the SDK's own engine
+    // (Codex #862-1, sdkOrdered above); equalTo keeps the fake's own implementation
+    const byChild = r.orderByChild.bind(r);
+    r.orderByChild = (child) => {
+      const q = { end: undefined, n: undefined };
+      const api = { ...byChild(child), endAt(x) { q.end = x; return api; }, limitToFirst(m) { q.n = m; return api; },
+        async once() {
+          const all = (await r.once('value')).val() || {};
+          const rows = (await sdkOrdered(all, child, q.end, q.n)).map((k) => [k, all[k]]);
+          return { forEach(fn) { for (const [key, v] of rows) fn({ key, val: () => JSON.parse(JSON.stringify(v)) }); }, val: () => Object.fromEntries(rows), exists: () => rows.length > 0 };
+        } };
+      return api;
+    };
     r.orderByKey = () => {
       const q = { after: null, n: Infinity };
       const api = { startAfter(k) { q.after = k; return api; }, limitToFirst(m) { q.n = m; return api; },
@@ -125,6 +160,9 @@ export function realWorld() {
     async tamperProjection(rid) { const p = (await projectionRef(db, rid).once('value')).val(); await projectionRef(db, rid).set({ ...p, fields: { ...p.fields, ready_time: { cold_start_min: 99, has_items_schema: true } } }); },
     async invalid(brandId) { await db.ref(`brands/${brandId}`).set({ name: 7 }); },   // a record the brand validator refuses
     // the portal's transport: (fn, body, token) → { status, body } from the REAL endpoint wrapper (POST, Bearer, strict body)
+    get callNow() { return CLOCK; }, set callNow(v) { CLOCK = v; },   // the endpoints' ONE clock (asm21 merge: G6-b's cells move it past the sweep's window; B13's pastLease moves the same clock)
+    sweep(at) { return AUDIT.sweepAudit({ db, fs, now: () => at }); },   // the REAL sweep (Codex #851-2)
+    SWEEP_AFTER_MS: AUDIT.SWEEP_AFTER_MS,
     async call(fn, body, token = 'TK-test') {
       const ep = eps[fn]; if (!ep) return null;
       const req = { method: 'POST', get: (h) => (String(h).toLowerCase() === 'authorization' ? `Bearer ${token}` : null), body };

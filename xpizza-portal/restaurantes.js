@@ -916,7 +916,6 @@ function renderRename(rn) {
   r.targets.forEach((x, i) => { const b = button(i === r.at ? 'rn-picked' : null, x.kind === 'brand' ? 'Restaurante' : x.name, () => pickTarget(i)); b.setAttribute('aria-pressed', String(i === r.at)); pick.append(b); });
   rn.append(pick);
   if (r.refusal === 'stale') rn.append(errbox('Alguien más cambió el nombre mientras revisabas.', `No se guardó nada. Ahora se llama «${t.name}».${r.staleNote ? ` Tu propuesta era «${r.staleNote}».` : ''} Si todavía querés cambiarlo, editá sobre ese nombre y volvé a revisar.`, 'Entendido', () => { r.refusal = null; r.staleNote = null; render(); }));
-  else if (r.refusal === 'brand_closing') { const [a, b] = L.refusalCopy('brand_closing'); rn.append(errbox(a, b, 'Volver a la lista', () => { S.rename = null; leaveDetail(); })); }
   else if (r.refusal) { const [a, b] = L.refusalCopy(r.refusal); rn.append(errbox(a, b)); }
   const grid = el('div', 'rn-grid2'); const c1 = el('div', 'rn-dcol'); const c2 = el('div', 'rn-dcol');
   const sec = el('div', 'rn-sec'); sec.append(el('h3', null, t.kind === 'brand' ? 'Nombre del restaurante' : 'Nombre de la sucursal'));
@@ -999,7 +998,6 @@ async function doRename() {
     if (k.kind === 'forbidden') { forbid(); return; }
     if (k.kind === 'refused') {
       if (k.code === 'name_taken') { r.taken = proposal; render(); return; }
-      if (k.code === 'brand_closing') { r.refusal = 'brand_closing'; render(); return; }   // the brand is being deleted: nothing to re-read
       r.refusal = k.code === 'stale_branch' ? 'stale' : k.code; r.staleNote = r.refusal === 'stale' ? proposal : null;
       r.opId = opId();   // a NEW attempt only after the re-read settles (r3 §7 b)
       await rereadTargets(g, r); return;
@@ -1031,7 +1029,7 @@ async function recoverRename(g, r, proposal) {
   if (ok && r.targets[r.at].name === proposal) { r.opId = opId(); r.value = proposal; savedToast(r); }
   render();
 }
-// frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (PROVISIONAL field)
+// frame 3c: committed but the projection republish is pending — re-read a few times; mint once the read says published (brand.projection, 5f G6-b FINAL 9b3301034)
 function watchPublication(r, t) {
   const g = snap(); let n = 0;
   const tick = async () => {

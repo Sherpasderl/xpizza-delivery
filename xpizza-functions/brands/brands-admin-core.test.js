@@ -27,6 +27,7 @@ const run = async (db, op, id, apply) => { const lines = []; const code = await 
   r = await run(db, 'publish', 'tb_brand', true);
   assert.strictEqual(r.code, 0, r.out); assert.strictEqual(writes(db), 2, 'publish --apply: exactly 1 more write');
   assert.strictEqual(db.data.public.brands.tb_brand.name, 'Third');
+  assert.strictEqual(db.data.public.brands.tb_brand.published_at, 1000, 'G6-b: the publish carries WHEN it was written (the run\'s own clock), in the same write');
   ok('with --apply: exactly one write each, read back');
 
   r = await run(db, 'seed-legacy', 'leg_a', true);

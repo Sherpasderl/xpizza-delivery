@@ -186,7 +186,7 @@ export function hoursSummary(hours) {
 // → { kind: 'committed', body } | { kind: 'deferred', body } (committed_publication_deferred) | { kind: 'refused', code, body }
 //   | { kind: 'retry' } (audit_voided: the SAME request again) | { kind: 'forbidden' } | { kind: 'unknown' }
 export const REFUSALS = Object.freeze(['stale', 'open_required', 'not_ready', 'brand_already_on', 'name_taken', 'bad_phone', 'bad_hours', 'bad_email',
-  'op_conflict', 'already_accepted', 'ever_activated', 'not_a_draft', 'not_found', 'brand_closing', 'stale_branch']);
+  'op_conflict', 'already_accepted', 'ever_activated', 'not_a_draft', 'not_found', 'stale_branch']);
 export function classify(res) {
   if (!res || !Number.isInteger(res.status)) return { kind: 'unknown' };
   const b = isObj(res.body) ? res.body : null;
@@ -222,13 +222,11 @@ export const REFUSAL_COPY = Object.freeze({
   not_a_draft: ['No se puede eliminar: ya no es un borrador.', 'Volvé a revisar: la página se actualizó con lo que hay ahora.'],
   already_accepted: ['La invitación ya fue aceptada.', 'Volvé a revisar: la página se actualizó con lo que hay ahora.'],
   not_found: ['Este restaurante ya no existe.', 'Volvé a la lista de restaurantes.'],
-  brand_closing: ['Este restaurante se está eliminando.', 'Volvé a la lista de restaurantes.'],
   family: ['No se pudo completar.', 'Volvé a revisar y probá de nuevo.'],
 });
 export const refusalCopy = (code) => (own(REFUSAL_COPY, code) ? REFUSAL_COPY[code] : REFUSAL_COPY.family);
-// a config SAVE refusal (codex #635-6): a code with its own truthful copy keeps it; anything else says plainly that nothing was saved
-const SAVE_OWN = Object.freeze(['brand_closing']);
-export const saveRefusalCopy = (code) => (SAVE_OWN.includes(code) ? REFUSAL_COPY[code] : ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo.']);
+// a config SAVE refusal (codex #635-6): says plainly that nothing was saved (brand_closing dropped 12-12: no server writer sends it)
+export const saveRefusalCopy = () => ['No se pudo guardar.', 'Volvé a revisar y probá de nuevo.'];
 // refusals that end in a re-read of the page (never a retry loop)
 export const REREADS = Object.freeze(['stale', 'not_ready', 'brand_already_on', 'not_a_draft', 'already_accepted', 'stale_branch', 'open_required', 'op_conflict']);
 
@@ -366,7 +364,7 @@ export function teamLine(team) {
 // «Eliminar borrador» shows only on a Borrador brand that was never activated (the server refuses anything else regardless)
 export const canDeleteDraft = (brand) => isObj(brand) && brand.chip === 'draft' && brand.ever_activated !== true;
 
-// ── rename (G6-b frames 3–3d; PLAN r1 §2.5 + r3 §7 b; mockup LymF3FtU) — PROVISIONAL wire until 5f's S2 ─────────────────────────
+// ── rename (G6-b frames 3–3d + crop K5HucVdX8FMVBhkzji2FMS, owner 12-12) — 5f S3 adminRename (925eb355f); draft rename + brand.projection: 5f slice pending ─────────────────────────
 // adminRename({ op_id, kind: 'brand'|'branch', id, name, expected }). ONE op_id per sheet opening; a lost answer re-sends the SAME
 // request (the replay answers the committed outcome, not `stale`); editing the name after an unknown outcome mints a NEW op_id only
 // after the re-read settles (r3 §7 b — never a blind resend of a different payload).

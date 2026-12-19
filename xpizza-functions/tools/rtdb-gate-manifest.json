@@ -81,10 +81,6 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "admin/activation-writes.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "admin/audit-proof.js|settlementOf|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -93,31 +89,11 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "admin/audit.js|lastRestaurantChange|once|{}/change": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "admin/branch-writes.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "admin/brand-reads.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "admin/delete-writes.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "admin/endpoint.js|read|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "admin/owner-writes.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "admin/push-writes.js|getCore|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -133,10 +109,6 @@
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
-  "branches/activation-readers.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "branches/branch-check.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -146,10 +118,6 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "branches/branch-store.js|liveOrders|once|orders": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "branches/branch-store.js|anyOrders|once|orders": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -166,10 +134,6 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "branches/id-claims.js|incOf|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "branches/pricing-admit.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -585,6 +549,10 @@
    "count": 3,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
+  "index.js|exports.sweepPendingOrders|once|orders": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "index.js|exports.sweepPendingOrders|once|orders/{}/status": {
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
@@ -617,31 +585,7 @@
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
   },
-  "ledger/anuncio-producer.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "ledger/anuncio-producer.js|runAnuncioProducer|once|{}": {
-   "count": 2,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "ledger/anuncio-publication.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "ledger/anuncio-publication.js|logBy|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "ledger/anuncio-publication.js|proposalFor|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "ledger/bundle-verify.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "ledger/chain-range.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -698,10 +642,6 @@
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
   "marketing/anuncio-core.js|val|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "marketing/anuncio-retention.js|val|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -818,10 +758,6 @@
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
   "merchant/merchant-scope.js|readVal|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "merit/config-admin.js|getMeritConfigCore|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
   },
@@ -1213,6 +1149,10 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
+  "seed_identity.js|main|once|restaurants/{}/identity": {
+   "count": 1,
+   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
+  },
   "sequencing/cancel-promotion.js|findSurvivor|once|orders/{}/status": {
    "count": 1,
    "disposition": "GATED-LISTEN"
@@ -1353,18 +1293,6 @@
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
-  "sweep-acquire.js|acquireFeed|once|orders": {
-   "count": 2,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "sweep-acquire.js|fullRead|once|orders": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "sweep-feed.js|readFeedMode|once|{}": {
-   "count": 1,
-   "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
   "tip-pref.js|recordLastTip|once|{}": {
    "count": 1,
    "disposition": "GATED-LISTEN"
@@ -1414,16 +1342,13 @@
    "access/team-core.js|teamInvitePreview > access/invites.js|invitePreview > access/invites.js|val",
    "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|createInvite > access/invites.js|isOwner > access/invites.js|val",
    "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|createInvite > access/invites.js|val",
-   "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|val",
-   "admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/invites.js|val",
-   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/invites.js|val",
-   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|val"
+   "access/team-core.js|teamReissueInvite > access/invites.js|reissueInvite > access/invites.js|val"
   ],
   "access/kitchen-roster-core.js|runKitchenRoster": [
    "access/kitchen-roster-core.js|runKitchenRoster"
   ],
   "access/legacy-readers.js|exists": [
-   "access/membership-admin-core.js|legacyCatalogGate > access/legacy-readers.js|authorizeCatalogEditLegacy > access/legacy-readers.js|exists"
+   "access/legacy-readers.js|authorizeCatalogEditLegacy > access/legacy-readers.js|exists"
   ],
   "access/legacy-readers.js|get": [
    "access/legacy-readers.js|get"
@@ -1462,9 +1387,6 @@
    "access/team-http-core.js|fn > catalog/publish-request.js|requestPublishCore > access/membership.js|resolveAccess > access/membership.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "access/team-http.js|map(cb) > access/team-http.js|endpoint > access/team-http-core.js|handle > access/team-http-core.js|canAtBrand > access/membership.js|resolveAccess > access/membership.js|val",
-   "admin/owner-writes.js|createCore > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
-   "admin/owner-writes.js|resendCore > access/invites.js|resendOwnerInvite > access/invites.js|createOwnerInvite > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
-   "admin/owner-writes.js|sentCore > access/roster.js|mutateRoster > access/roster.js|validateTarget > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "marketing/anuncio-core.js|anuncioCancelCore > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
@@ -1485,8 +1407,6 @@
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|authorizeBranches > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "marketing/offers-core.js|marketingOfferSetStateCore > marketing/offers-core.js|writeHead > marketing/offers-core.js|admit > portal/ops-core.js|accessFor > access/membership.js|resolveAccess > access/membership.js|val",
-   "merit/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
-   "merit/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|val",
    "payouts/pagos-core.js|admit > payouts/pagos-core.js|epochsOf > payouts/pagos-core.js|decide > payouts/pagos-core.js|holds > payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
    "payouts/pagos-core.js|admit > payouts/pagos-core.js|epochsOf > payouts/pagos-core.js|decide > payouts/pagos-core.js|holds > payouts/pagos-access.js|payoutsReadAt > access/membership.js|resolveAccess > access/membership.js|val",
    "photos/functions.js|exports.photoProcess > photos/functions.js|handle > photos/functions.js|authorize > catalog/catalog-edit-auth.js|authorizeCatalogEdit > access/membership.js|resolveAccess > access/membership.js|resolveLocation > access/membership.js|val",
@@ -1537,30 +1457,19 @@
    "ratings/merchant-reviews.js|getMerchantReviews > ratings/merchant-reviews.js|merchantReviewsCore > access/membership.js|resolveAccess > access/membership.js|val"
   ],
   "access/platform-admin.js|admit": [
-   "admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
-   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > access/platform-admin.js|admit",
    "delivery-pin-admin.js|getDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery-pin-admin.js|setDeliveryPinConfig > delivery-pin-admin.js|gate > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|getDeliveryPricingCore > access/platform-admin.js|admit",
    "delivery/pricing-admin-core.js|setDeliveryPricingCore > access/platform-admin.js|admit",
-   "merit/config-admin.js|getMeritConfigCore > access/platform-admin.js|admit",
-   "merit/config-admin.js|setMeritConfigCore > access/platform-admin.js|admit",
    "payments/sdk/functions.js|exports.sdkConfigReadiness > payments/sdk/endpoints.js|sdkConfigReadiness > payments/sdk/readiness.js|sdkConfigReadinessCore > access/platform-admin.js|admit",
    "payouts/dispute-core.js|(top) > payouts/dispute-core.js|admin > access/platform-admin.js|admit",
    "portal/branch-lifecycle-core.js|createBranchDraftCore > portal/branch-lifecycle-core.js|gateAndAdmin > access/platform-admin.js|admit",
@@ -1593,68 +1502,23 @@
    "index.js|exports.deleteAccount > account-delete.js|makeDeleteAccountHandler > account-delete.js|deletionStatus > account-delete.js|tombstoned",
    "index.js|exports.pruneInactiveAccounts > signup-endpoints.js|pruneResidual > account-delete.js|drainCleanupOwed > account-delete.js|tombstoned"
   ],
-  "admin/activation-writes.js|val": [
-   "admin/activation-writes.js|activateCore > admin/activation-writes.js|proofAt > admin/activation-writes.js|val",
-   "admin/activation-writes.js|deactivateCore > admin/activation-writes.js|proofAt > admin/activation-writes.js|val",
-   "admin/activation-writes.js|present > admin/activation-writes.js|val"
-  ],
   "admin/audit-proof.js|settlementOf": [
-   "branches/branch-store.js|activate_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
-   "branches/branch-store.js|deactivate_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
    "branches/branch-store.js|materialize > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
    "branches/branch-store.js|rename_branch > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
-   "branches/branch-store.js|rename_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
+   "branches/branch-store.js|rename_brand > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|boundOf > admin/audit-proof.js|settlementOf"
   ],
   "admin/audit.js|lastChange": [
    "admin/audit.js|lastChange"
-  ],
-  "admin/audit.js|lastRestaurantChange": [
-   "admin/brand-reads.js|getBrandCore > admin/audit.js|lastRestaurantChange"
   ],
   "admin/branch-writes.js|val": [
    "admin/branch-writes.js|materializeCore > admin/branch-writes.js|val",
    "admin/branch-writes.js|present > admin/branch-writes.js|val"
   ],
   "admin/brand-reads.js|val": [
-   "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|ownerInviteOf > admin/brand-reads.js|val",
    "admin/brand-reads.js|getBrandCore > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|materializedForChip > admin/brand-reads.js|val",
    "admin/brand-reads.js|listBrandsCore > admin/brand-reads.js|val"
-  ],
-  "admin/delete-writes.js|val": [
-   "admin/delete-writes.js|deleteCore > admin/delete-writes.js|val",
-   "admin/delete-writes.js|present > admin/delete-writes.js|val"
-  ],
-  "admin/endpoint.js|read": [
-   "admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read",
-   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > admin/endpoint.js|read"
-  ],
-  "admin/owner-writes.js|val": [
-   "admin/owner-writes.js|createCore > admin/owner-writes.js|done > admin/owner-writes.js|replyParts > admin/owner-writes.js|val",
-   "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > admin/owner-writes.js|val",
-   "admin/owner-writes.js|createCore > admin/owner-writes.js|val",
-   "admin/owner-writes.js|invitePresent > admin/owner-writes.js|val",
-   "admin/owner-writes.js|prepareCreate > admin/owner-writes.js|val",
-   "admin/owner-writes.js|sentCore > admin/owner-writes.js|val"
-  ],
-  "admin/push-writes.js|getCore": [
-   "admin/push-writes.js|getCore"
   ],
   "admin/rename-writes.js|val": [
    "admin/rename-writes.js|exists > admin/rename-writes.js|val",
@@ -1677,24 +1541,16 @@
    "index.js|exports.sweepPendingOrders > sequencing/writer.js|planForWriter > sequencing/plan-stack.js|planStack > assign-hub.js|hubForFresh > assign-hub.js|readHubFresh",
    "index.js|hubFor > assign-hub.js|hubForFresh > assign-hub.js|readHubFresh"
   ],
-  "branches/activation-readers.js|val": [
-   "branches/activation-readers.js|integrity > branches/activation-readers.js|integrityFacts > branches/activation-readers.js|val"
-  ],
   "branches/branch-check.js|val": [
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-check.js|checkBrand > branches/branch-check.js|val"
   ],
-  "branches/branch-store.js|anyOrders": [
-   "branches/branch-store.js|delete_brand > branches/branch-store.js|anyOrders"
-  ],
   "branches/branch-store.js|liveOrders": [
    "admin/branch-writes.js|setLocationCore > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
-   "branches/branch-store.js|activate_brand > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|liveOrders",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|setBranchLocation > branches/branch-store.js|liveOrders",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > branches/branch-store.js|setBranchActive > branches/branch-store.js|liveOrders"
   ],
   "branches/branch-store.js|val": [
-   "admin/activation-writes.js|prepare > branches/branch-store.js|activationTarget > branches/branch-store.js|val",
    "admin/branch-writes.js|materializeCore > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/branch-writes.js|materializeCore > branches/branch-store.js|materializeBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/branch-writes.js|setLocationCore > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
@@ -1704,37 +1560,23 @@
    "admin/config-writes.js|publishCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/config-writes.js|sectionCore > admin/config-writes.js|isBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/config-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminActivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminCreateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminDeactivateBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminDeleteDraftBrand > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminGetBrand > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminGetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminGetReadiness > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminInitConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminListBrands > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminMarkOwnerInviteSent > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminMaterialize > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminPreviewMessages > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminPublishConfig > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminRename > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminResendOwnerInvite > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminSetConfigSection > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminSetLocation > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "admin/functions.js|exports.adminSetPushPolicy > admin/functions.js|admin > admin/endpoint.js|adminEndpoint > admin/endpoint.js|brandClosing > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/preview-messages.js|core > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "admin/rename-writes.js|brandOf > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|present > admin/rename-writes.js|completed > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|run > branches/branch-store.js|renameBranch > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameBrand > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|run > branches/branch-store.js|renameBrand > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameDraft > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
+   "admin/rename-writes.js|run > branches/branch-store.js|renameDraft > branches/branch-store.js|completedRename > branches/branch-store.js|completedReceipt > branches/branch-store.js|val",
    "admin/rename-writes.js|target > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "branches/branch-store.js|activate > branches/branch-store.js|untouched > branches/branch-store.js|val",
+   "branches/branch-store.js|activate > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
    "branches/branch-store.js|activate > branches/branch-store.js|val",
-   "branches/branch-store.js|activate_brand > branches/branch-store.js|untouched > branches/branch-store.js|val",
-   "branches/branch-store.js|activate_brand > branches/branch-store.js|val",
+   "branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
+   "branches/branch-store.js|activate_brand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val",
    "branches/branch-store.js|create_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
    "branches/branch-store.js|create_draft > branches/branch-store.js|val",
    "branches/branch-store.js|deactivate_brand > branches/branch-store.js|val",
-   "branches/branch-store.js|delete_brand > branches/branch-store.js|val",
    "branches/branch-store.js|delete_draft > branches/branch-store.js|val",
    "branches/branch-store.js|edit_draft > branches/branch-store.js|val",
    "branches/branch-store.js|enrich_legacy > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
@@ -1746,6 +1588,12 @@
    "branches/branch-store.js|rename_branch > branches/branch-store.js|val",
    "branches/branch-store.js|rename_brand > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
    "branches/branch-store.js|rename_brand > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|branchNameTaken > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|refuse > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|renamed > branches/branch-store.js|val",
+   "branches/branch-store.js|rename_draft > branches/branch-store.js|val",
+   "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|readinessFacts > branches/branch-store.js|val",
+   "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|activateBrand > branches/branch-store.js|activationReadiness > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|enrichLegacyIdentity > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|materializeBranch > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|opBrandOf > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
@@ -1754,7 +1602,8 @@
    "branches/branches-admin-core.js|runBranchesAdmin > branches/branch-store.js|setBranchLocation > branches/branch-store.js|val",
    "portal/branch-lifecycle-core.js|setBranchActiveCore > branches/branch-store.js|setBranchActive > branches/branch-store.js|val",
    "portal/branch-lifecycle-core.js|updateBranchProfileCore > branches/branch-store.js|updateBranchProfile > branches/branch-store.js|brandOfRid > branches/branch-store.js|val",
-   "portal/branch-lifecycle-core.js|updateBranchProfileCore > branches/branch-store.js|updateBranchProfile > branches/branch-store.js|val"
+   "portal/branch-lifecycle-core.js|updateBranchProfileCore > branches/branch-store.js|updateBranchProfile > branches/branch-store.js|val",
+   "portal/ops-core.js|getMyBranchesCore > portal/branch-read-model.js|extendE1 > portal/branch-read-model.js|readinessOfRow > branches/branch-store.js|readinessFacts > branches/branch-store.js|val"
   ],
   "branches/drafts.js|val": [
    "admin/brand-reads.js|getBrandCore > branches/drafts.js|draftsOfBrand > branches/drafts.js|draftBinding > branches/drafts.js|val",
@@ -1767,28 +1616,16 @@
    "branches/branch-store.js|create_draft > branches/branch-store.js|claim > branches/id-claims.js|incOf"
   ],
   "branches/id-claims.js|ownsClaim": [
-   "admin/owner-writes.js|createCore > admin/owner-writes.js|ownBrandRid > branches/id-claims.js|ownsClaim",
    "branches/branch-store.js|create_draft > branches/id-claims.js|ownsClaim"
   ],
   "branches/id-claims.js|seeded": [
    "branches/branch-store.js|create_draft > branches/branch-store.js|claim > branches/id-claims.js|claimId > branches/id-claims.js|seeded",
    "branches/branch-store.js|create_draft > branches/id-claims.js|seeded"
   ],
-  "branches/pricing-admit.js|read": [
-   "branches/pricing-admit.js|read"
-  ],
   "branches/readiness-readers.js|val": [
    "branches/readiness-readers.js|teamCount > branches/readiness-readers.js|val"
   ],
   "brands/brand-store.js|readNode": [
-   "admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|activateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
-   "admin/activation-writes.js|deactivateCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readNode",
    "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|applyPublish > brands/brand-store.js|readNode",
    "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|observeProjectionStale > brands/brand-store.js|readNode",
    "admin/branch-writes.js|materializeCore > portal/projection-publish.js|publishAfterCommit > brands/brand-store.js|publishBrandProjection > brands/brand-store.js|readIdentities > brands/brand-store.js|readNode",
@@ -2098,29 +1935,6 @@
   "index.js|releaseAndAlert": [
    "index.js|exports.monitorAssignmentTimeout > index.js|releaseAndAlert"
   ],
-  "ledger/anuncio-producer.js|runAnuncioProducer": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer"
-  ],
-  "ledger/anuncio-producer.js|val": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advanceRefund > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|applyBind > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|val"
-  ],
-  "ledger/anuncio-publication.js|logBy": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|logBy"
-  ],
-  "ledger/anuncio-publication.js|proposalFor": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor"
-  ],
-  "ledger/anuncio-publication.js|val": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/anuncio-publication.js|val"
-  ],
   "ledger/bundle-verify.js|val": [
    "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
@@ -2137,23 +1951,6 @@
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|verifiedBundle > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val",
    "payouts/pay-core.js|planBatch > payouts/pay-core.js|verifiedWeek > ledger/bundle-verify.js|readVerified > ledger/bundle-verify.js|val"
-  ],
-  "ledger/chain-range.js|val": [
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "ledger/anuncio-function.js|exports.payoutAnuncioPost > ledger/anuncio-producer.js|runAnuncioProducer > ledger/anuncio-producer.js|decideWeek > ledger/anuncio-producer.js|advance > ledger/anuncio-publication.js|proposalFor > ledger/chain-range.js|rangeOf > ledger/chain-range.js|val",
-   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val",
-   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > ledger/chain-range.js|entryOf > ledger/chain-range.js|val"
   ],
   "ledger/evidence.js|settleHandoff": [
    "payouts/evidence-callables.js|recordCashHandoff > ledger/evidence.js|settleHandoff",
@@ -2221,32 +2018,11 @@
    "index.js|exports.sweepPendingOrders > lib/svc-handle.js|svcWriteOrFallback"
   ],
   "marketing/anuncio-core.js|val": [
-   "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "index.js|exports.publishRatingAggregates > ratings/aggregate-producer.js|runAggregates > ratings/aggregate-producer.js|aggregateRestaurant > marketing/anuncio-core.js|recordAnuncioDays > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|val",
-   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|pauseInputs > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|eligibilityOf > marketing/anuncio-core.js|val",
    "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|val"
-  ],
-  "marketing/anuncio-retention.js|val": [
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|sameAttempt > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|anuncioBookCore > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val",
-   "marketing/anuncio-core.js|getAnuncioWeeksCore > marketing/anuncio-core.js|discover > marketing/anuncio-core.js|completeFree > marketing/anuncio-core.js|writeRecord > marketing/anuncio-core.js|terminalOf > marketing/anuncio-retention.js|terminalIds > marketing/anuncio-retention.js|terminal > marketing/anuncio-retention.js|val"
   ],
   "marketing/audience-place.js|memberOf": [
    "index.js|exports.quoteOrder > marketing/audience-place.js|memberOf"
@@ -2422,9 +2198,6 @@
    "merchant/merchant-push-io.js|registerPush > merchant/merchant-push-io.js|authDevice > merchant/merchant-scope.js|authorizeHandheld > merchant/merchant-scope.js|readVal",
    "merchant/merchant-push-io.js|unregisterPush > merchant/merchant-push-io.js|asDevice > merchant/merchant-push-io.js|authDevice > merchant/merchant-scope.js|authorizeHandheld > merchant/merchant-scope.js|readVal",
    "merchant/merchant-wiring.js|(top) > merchant/merchant-wiring.js|orderAction > merchant/merchant-orders.js|runOrderAction > merchant/merchant-orders.js|runOrderActionDetailed > merchant/merchant-orders.js|gateAndAuth > merchant/merchant-scope.js|authorizeHandheld > merchant/merchant-scope.js|readVal"
-  ],
-  "merit/config-admin.js|getMeritConfigCore": [
-   "merit/config-admin.js|getMeritConfigCore"
   ],
   "my-orders.js|dnOf": [
    "my-orders.js|getMyOrders > my-orders.js|dnOf"
@@ -2624,29 +2397,46 @@
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|logBy"
   ],
   "payouts/pagos-core.js|val": [
+   "payouts/dispute-core.js|decideDisputeCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|disputePhotoStartCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeEvidenceCore > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|getDisputeMineCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputeMineCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|getDisputesCore > payouts/dispute-core.js|brandMemo > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/dispute-core.js|map(cb) > payouts/dispute-core.js|rowOf > payouts/dispute-core.js|namesOf > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/dispute-core.js|openDisputeCore > payouts/dispute-core.js|admittedCharge > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/dispute-functions.js|payoutDisputeWorker > payouts/dispute-core.js|runDisputeWorker > payouts/dispute-core.js|moneyOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getFiscalDocCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosCore > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getPagosOrderCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|adjRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|carriedRows > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paySnapshot > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|conciliacion > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|leafOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|getStatementOrdersCore > payouts/pagos-core.js|weekBundle > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|branchNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|chargeField > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|orderNo > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|map(cb) > payouts/pagos-core.js|paymentOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|brandNameOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|candidates > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|entryOf > payouts/pagos-core.js|val",
+   "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|listable > payouts/pagos-core.js|rangeOf > payouts/pagos-core.js|val",
    "payouts/pagos-core.js|pagosAccessCore > payouts/pagos-core.js|razonOf > payouts/pagos-core.js|val"
   ],
   "payouts/pay-core.js|chainAfter": [
@@ -2800,14 +2590,11 @@
    "index.js|exports.resolveManualReconciliation > resolve-manual.js|resolveManualReconciliationCore"
   ],
   "restaurant-config.js|getIdentity": [
-   "access/team-http.js|addProduct > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity",
    "index.js|chargeOnlineApp.all > restaurant-config.js|getIdentity",
    "index.js|createOrderApp.all > restaurant-config.js|getIdentity",
    "index.js|exports.getPublicMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity",
    "index.js|exports.getRestaurantDirectory > directory/directory-endpoint.js|makeDirectoryEndpoint > directory/directory-endpoint.js|depsOf > directory/directory-deps.js|makeDirectoryDeps > catalog/public-menu.js|activityWithSource > restaurant-config.js|getIdentity",
-   "index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity",
-   "portal/functions.js|exports.editCatalog > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity",
-   "portal/functions.js|exports.publishEdited > portal/functions.js|addProductIoForEdit > catalog/add-product-io.js|addProductIo > catalog/first-menu.js|servingReader > restaurant-config.js|getIdentity"
+   "index.js|readMenu > catalog/public-menu.js|defaultIsActive > restaurant-config.js|getIdentity"
   ],
   "retention-sweep.js|runTaskPass": [
    "index.js|exports.retentionSweepTasks > retention-sweep.js|runRetentionSweep > retention-sweep.js|runTaskPass"
@@ -2889,6 +2676,9 @@
   ],
   "rewards-reserve.js|sweepStaleReservations": [
    "index.js|exports.reconcilePayments > rewards-reserve.js|sweepStaleReservations"
+  ],
+  "seed_identity.js|main": [
+   "seed_identity.js|(top) > seed_identity.js|main"
   ],
   "sequencing/cancel-promotion.js|findSurvivor": [
    "index.js|bindCancelCore(cb) > cancel-order-core.js|cancelOrderCore > cancel-order-core.js|cleanupTasksAndDriver > sequencing/cancel-promotion.js|cleanupWithPromotion > sequencing/cancel-promotion.js|findSurvivor",
@@ -3028,15 +2818,6 @@
   ],
   "support/support-tickets.js|createSupportTicketCore": [
    "support/support-tickets.js|createSupportTicket > support/support-tickets.js|createSupportTicketCore"
-  ],
-  "sweep-acquire.js|acquireFeed": [
-   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-acquire.js|acquireFeed"
-  ],
-  "sweep-acquire.js|fullRead": [
-   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-acquire.js|fullRead"
-  ],
-  "sweep-feed.js|readFeedMode": [
-   "index.js|exports.sweepPendingOrders > sweep-acquire.js|readFeedOrders > sweep-feed.js|readFeedMode"
   ],
   "tip-pref.js|recordLastTip": [
    "index.js|chargeOnlineApp.all > tip-pref.js|recordLastTip",
