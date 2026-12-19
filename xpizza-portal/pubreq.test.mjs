@@ -266,8 +266,13 @@ async function realWorld() {
   };
   return { B, open };
 }
+// the approved rename's entry: with sections ON (B12b frames 4a / 5, which the REAL read now states) it lives in the header's «Más acciones»
+// menu; with sections off, the «Cambiar nombre» button beside the title. The page's own state picks the path (asm21: B12b × G7a)
 const rename = async (p, v) => {
-  p.d.querySelector('#detail .secren').click(); await settle();
+  if (p.mods.app.state.sections === true) {
+    p.d.querySelector('#detail .dhead button.mk-hmore').click(); await settle(5);
+    [...p.d.querySelectorAll('.mk-pop[role="menu"] .mk-popi')].find((b) => b.textContent === 'Cambiar nombre').click(); await settle();
+  } else { p.d.querySelector('#detail .secren').click(); await settle(); }
   const input = p.d.querySelector('#detail .secin');
   input.value = v; input.dispatchEvent(new p.w.Event('input'));
   [...p.d.querySelectorAll('#detail button')].find((b) => b.textContent.trim() === 'Guardar').click(); await settle();
