@@ -63662,7 +63662,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes-contract-fake.mjs#brand#status#0",
-   "line": 178,
+   "line": 181,
    "kind": "member",
    "facts": [
     "STATUS",
@@ -64077,7 +64077,7 @@
   },
   {
    "id": "xpizza-portal/restaurantes.js#renderConfig#items#0",
-   "line": 1130,
+   "line": 1132,
    "kind": "member",
    "facts": [
     "ITEMS"
