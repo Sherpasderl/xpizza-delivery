@@ -380,11 +380,11 @@ let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
       for (const l of ls) found.push({ f, ...l }); }
     const bad = found.filter((l) => l.faults.length).map((l) => `${l.f}:${l.line}: ${l.faults.join('; ')}`);
     assert.deepStrictEqual(bad, [], '🔴 a Chrome launch can collide with a second heavy slot (or land in an emulator band):\n' + bad.join('\n'));
-    const LAUNCHES = 26;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + the capp SBS two-tab harness, twotab.mjs)
+    const LAUNCHES = 28;   // pinned (Codex #443): +1 / −1 is a deliberate edit to this number (asm15: + the capp SBS two-tab harness, twotab.mjs; asm21: + the 2f slide #883 fa4400 --dump-dom launches «fa4400-tfchrome-» and «fa4400-clrchrome-», each with its own per-run mkdtemp profile — advisor 12-19)
     assert.strictEqual(found.length, LAUNCHES, `🔴 the Chrome launch inventory changed: ${found.length} launches, pinned ${LAUNCHES} — check the new/removed one and update the pin\n${found.map((l) => `${l.f}:${l.line}`).join('\n')}`);
     for (const must of ['xpizza-driver/fa4400-render.browser.test.js', 'xpizza-dispatch/dispatch-cashbar-layout.test.js', 'xpizza-dispatch/dispatch-driver-admin-panel.test.js'])
       assert.ok(found.some((l) => l.f === must), `premise — the scan reaches ${must}`);
-    assert.strictEqual(found.filter((l) => l.f === 'xpizza-driver/fa4400-render.browser.test.js').length, 2, 'premise — both fa4400 launches (--dump-dom + CDP) are seen');
+    assert.strictEqual(found.filter((l) => l.f === 'xpizza-driver/fa4400-render.browser.test.js').length, 4, 'premise — all four fa4400 launches (--dump-dom + CDP, and asm21\'s two slide #883 --dump-dom cells) are seen');
     // negative controls (Codex #443): each is ONE launch with exactly its fault
     const NEG = [
       ["const port = 9300 + Math.floor(Math.random() * 400); spawn(c, ['--headless', `--remote-debugging-port=${port}`, 'about:blank']);", ['debug port «${…}» (must be =0); no --user-data-dir (the default profile is shared)']],
