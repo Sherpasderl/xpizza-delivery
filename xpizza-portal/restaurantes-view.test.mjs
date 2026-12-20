@@ -638,8 +638,8 @@ test('#635-5 → S2 is_founding: the founding branch comes from the server, neve
   assert.deepEqual(last ? last.body.open : null, [z], 'the readiness check carries the founding branch');
 });
 
-test('#635-6: a config refusal keeps its code — an unknown code shows the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
-  for (const [code, title] of [['something_new', 'No se pudo guardar.']]) {
+test('#635-6: a config refusal keeps its code — brand_closing shows its own copy, an unknown code the family «No se pudo guardar», never «Alguien más guardó antes»', async () => {
+  for (const [code, title] of [['brand_closing', 'Este restaurante se está eliminando.'], ['something_new', 'No se pudo guardar.']]) {
     const srv = server(seedCfg);
     const P = await page({ srv });
     await P.signIn(); await P.open(); await openConfigOf(P);
@@ -921,6 +921,24 @@ test('[PROVISIONAL] the brand variant counts to 80, a branch to 60 (5f S3); 61 i
   assert.equal(P.host().querySelector('.rn .rn-cnt').textContent, '61 / 60');
   assert.ok(P.text().includes('Usá hasta 60 caracteres.'));
   assert.equal(barBtn(P, 'Revisar cambio').disabled, true);
+});
+
+test('[PROVISIONAL] brand_closing: the family copy, no re-read loop; «Volver a la lista» leaves the rename and the detail', async () => {
+  const srv = server(seedThree);
+  const P = await page({ srv });
+  await P.signIn(); await P.open(); await openRenameOf(P);
+  pickBtns(P)[1].click(); await settle(5);
+  typeName(P, 'Centro Plaza'); await settle(2);
+  barBtn(P, 'Revisar cambio').click(); await settle(5);
+  srv.f.seed.closing('pdv');
+  const reads = P.n('adminGetBrand').length;
+  saveName(P); await settle(60);
+  assert.equal(P.n('adminRename').length, 1, 'a refusal is never resent');
+  assert.equal(P.n('adminGetBrand').length, reads, 'nothing to re-read: the brand is going away');
+  assert.ok(P.text().includes('Este restaurante se está eliminando.'));
+  [...P.host().querySelectorAll('.rn .rn-errbox button')].find((b) => b.textContent.trim() === 'Volver a la lista').click(); await settle(60);
+  assert.equal(P.host().querySelector('.rn'), null);
+  assert.equal(P.host().querySelectorAll('.rs-q').length > 0, true, 'back on the list');
 });
 
 // ── «Configuración de plataforma» (G6-c frames 1, 3, 4 + G6-e E5) — PROVISIONAL on 5f's firm S1 read + S2 bodies/refusals ────────
@@ -1811,6 +1829,27 @@ test('[S5b REAL] brand_closing: while a delete of the restaurant is half-way, «
   assert.deepEqual(P.n('adminResendOwnerInvite').length, 1);
   assert.ok(P.text().includes('Este restaurante se está eliminando.'), P.text().slice(-400));
   assert.equal(globalThis.__mail.length, 0, 'no link is mailed for a restaurant that is going');
+});
+test('[S5b REAL] (Codex #980-1) a rename while a delete of the restaurant is half-way: the REAL server refuses brand_closing; the refusal shows at once (no adminGetBrand re-read) and «Volver a la lista» leaves', async () => {
+  const { w, P } = await invited();
+  [...P.host().querySelectorAll('.rs-entry')].find((b) => b.textContent.includes('Nombre')).click(); await settle(10);
+  pickBtns(P)[0].click(); await settle(5);
+  typeName(P, 'Pizzería Nueva SPS'); await settle(2);
+  barBtn(P, 'Revisar cambio').click(); await settle(5);
+  w.dieInDelete('pizzeria_nueva', 1);
+  const dead = await w.call('adminDeleteDraftBrand', { brand_id: 'pizzeria_nueva', op_id: 'op_other_delete', expected_generation: await w.gen('pizzeria_nueva') });
+  assert.deepEqual([dead.status, dead.body.error], [503, 'unavailable'], 'premise: another admin\'s delete died half-way');
+  const reads = P.n('adminGetBrand').length;
+  saveName(P); await settle(80);
+  assert.equal(P.n('adminRename').length, 1, 'ONE write, never resent');
+  assert.equal(P.n('adminGetBrand').length, reads, 'nothing re-read: the brand is going away');
+  assert.equal(P.state().rename.refusal, 'brand_closing');
+  assert.equal(P.host().querySelector('.rn .modal'), null, 'the saving dialog is gone');
+  assert.ok(P.text().includes('Este restaurante se está eliminando.'), P.text().slice(-400));
+  assert.equal((await w.db.ref('brands/pizzeria_nueva/name').once('value')).val(), PN, 'nothing stored');
+  [...P.host().querySelectorAll('.rn .rn-errbox button')].find((b) => b.textContent.trim() === 'Volver a la lista').click(); await settle(60);
+  assert.equal(P.host().querySelector('.rn'), null);
+  assert.ok(P.host().querySelectorAll('.rs-q').length > 0, 'back on the list');
 });
 test('[S5b REAL] id_retired: a create left half-way whose restaurant was then deleted never loops — that request is spent; the next «Crear» is a NEW one and creates it', async () => {
   const { w, P } = await s4((x) => x.failCatalog(3));

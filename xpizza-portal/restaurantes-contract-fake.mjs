@@ -125,6 +125,9 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
       if (typeof body.op_id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(body.op_id)) return bad('op_id');
       // a completed request answers from its receipt whatever happened since (#823 P2); otherwise a missing target is 404 BEFORE op_conflict
       const prev = st.ops.get(body.op_id); if (prev && JSON.stringify(prev.payload) === JSON.stringify(body)) return prev.out;
+      // B13 S5b (admin/endpoint.js: every admin write whose brand is being deleted is 409 brand_closing, nothing attempted) — restored at asm21 (Codex #980-1)
+      const closingOwner = body.kind === 'brand' ? st.brands.get(body.id) : [...st.brands.values()].find((x) => x.branches.some((y) => y.rid === body.id));
+      if (closingOwner && closingOwner.closing) return no(409, 'brand_closing');
       const behind = (b) => ({ published: false, at: b.projection && Number.isSafeInteger(b.projection.at) ? b.projection.at : null });   // #823 P3: the stored time stays
       let out;
       if (body.kind === 'brand') {
@@ -183,6 +186,7 @@ export function makeContractFake({ admins = ['uAdmin'], now = () => Date.UTC(202
     publishNow(v) { st.publishNow = v; },
     config(rid, cfg) { const x = branchOf(rid); if (cfg && !cfg.whatsapp_copy) { x.cfg = null; x.cfgDrift = cfg.drift || 'unconfigured'; } else if (!cfg) x.cfg = null; else { const c = { rev: 1, drift: 'in_sync', ...cfg }; const pr = 'published_rev' in cfg ? cfg.published_rev : c.drift === 'in_sync' ? c.rev : null;
       delete c.published_rev; delete c.published_at; c.pub = pr ? { rev: pr, at: cfg.published_at || now() } : null; x.cfg = c; } },
+    closing(brandId) { st.brands.get(brandId).closing = true; },   // B13 S5b: a delete of this brand is half-way (restored at asm21, Codex #980-1)
     publish(brandId, { at = true } = {}) { const b = st.brands.get(brandId); b.projection = at ? { published: true, at: now() } : { published: true }; },
   };
   return { call, seed, state: st };
