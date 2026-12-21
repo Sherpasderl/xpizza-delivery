@@ -67,9 +67,11 @@ ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hun
 
 // COVERAGE — from the registry: every tools/*inverse*.js / *layers*.js that owns a hunk in a B5 file
 {
-  // the hook's own innermost peel (B5 18c: peelB5's FIRST statement hands the read to it) is part of the hook, never a pin tool — parsed, never listed
-  const INNER_HOOK = new Set([...(/^function peelB5\(file, src\) \{\n\s*src = require\('\.\/([\w-]+)'\)\.\w+\(file, src\);/m.exec(fs.readFileSync(path.join(__dirname, 'b5-module-inverse.js'), 'utf8')) || []).slice(1).map((x) => `${x}.js`)]);
-  assert.deepStrictEqual([...INNER_HOOK], ['b5r-module-inverse.js'], 'premise: the hook\'s inner peel is parsed from peelB5 itself');
+  // the hook's own inner peels (B5 18c, G7a when it lands: peelB5's LEADING statements hand the read to them, newest first) are part of the
+  // hook, never pin tools — parsed from peelB5 itself (every leading `src = require('./X').fn(file, src);`), never listed
+  const PB = /^function peelB5\(file, src\) \{\n((?:\s*src = require\('\.\/[\w-]+'\)\.\w+\(file, src\);[^\n]*\n)+)/m.exec(fs.readFileSync(path.join(__dirname, 'b5-module-inverse.js'), 'utf8'));
+  const INNER_HOOK = new Set(PB ? [...PB[1].matchAll(/require\('\.\/([\w-]+)'\)/g)].map((x) => `${x[1]}.js`) : []);
+  assert.ok(INNER_HOOK.has('b5r-module-inverse.js'), `premise: the hook's inner peels are parsed from peelB5 itself (${[...INNER_HOOK].join(', ')})`);
   const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js' && !INNER_HOOK.has(f));
   assert.ok(tools.length >= 120, `premise: the registry is read (${tools.length} tools)`);
   const CALL = /^\s*src = require\('\.\/b5-module-inverse'\)\.peelB5\((file|'index\.js'), src\);/;

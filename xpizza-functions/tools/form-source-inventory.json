@@ -4270,15 +4270,7 @@
    "lifts": []
   },
   "catalog/catalog-edit.js": {
-   "pins": [
-    {
-     "file": "xpizza-functions/tools/b5r-module-inverse.js",
-     "inverses": [
-      "tools/b5r-module-inverse.js",
-      "tools/rdclaim-module-inverse.js"
-     ]
-    }
-   ],
+   "pins": [],
    "lifts": [
     "xpizza-functions/rdclaim-wiring.guard.test.js"
    ]

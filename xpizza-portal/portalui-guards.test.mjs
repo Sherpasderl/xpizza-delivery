@@ -28,6 +28,7 @@ import { RGB_BASE, RGB_FOLD } from './rgb-fold.mjs';
 import { RGUI_BASE, RGUI_FOLD } from './rgui-fold.mjs';
 import { STR34_BASE, STR34_FOLD } from './str34-fold.mjs';
 import { RL_BASE, RL_FOLD } from './rl-fold.mjs';
+import { B5R_BASE, B5R_FOLD } from './b5r-fold.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const BASE = '613f7e08';
@@ -44,7 +45,18 @@ const BASE = '613f7e08';
 // REND test pins ventas.js back at REND_BASE.
 // THE REVIEW LINE MODEL (rl-fold.mjs, PLAN-portal-review-lines-r0, advisor 11-23) is the NEWEST layer of all, above STR34: folded out of the
 // raw bytes at the very lowest read, so STR34, RGB, REND and every older pin judge exactly what they judged before; the RL test pins it on disk.
-const diskBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+// B5 18c REVIEW-PRICING (b5r-fold.mjs, advisor 12-21) is the NEWEST layer of all, above RL: folded out of the raw bytes here, so RL and every
+// older pin judge exactly what they judged before; the B5R test pins it on disk.
+const rawBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+function withoutB5R(f, src) {
+  let out = src;
+  for (const [now, was] of B5R_FOLD[f] || []) {
+    assert.equal(out.split(now).length - 1, 1, `B5R hunk occurs exactly once in ${f}: ${now.trim().slice(0, 80)}`);
+    out = out.replace(now, () => was);
+  }
+  return out;
+}
+const diskBytes = (f) => withoutB5R(f, rawBytes(f));
 function withoutRL(f, src) {
   let out = src;
   for (const [now, was] of RL_FOLD[f] || []) {
@@ -263,6 +275,15 @@ function withoutSw(src) {
 }
 // train asm3 (2e): the shell-wait layer (newest) is folded out of app.js before every older fold below
 const readSw = (f) => (f === 'app.js' ? withoutSw(read(f)) : read(f));
+test('B5 18c review-pricing layer: review.js gains exactly the named hunk — folding it out gives B5R_BASE byte-for-byte', () => {
+  assert.deepEqual(Object.keys(B5R_FOLD), ['review.js'], 'the layer touches review.js only');
+  const was = execFileSync('git', ['show', `${B5R_BASE}:xpizza-portal/review.js`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.notEqual(withoutB5R('review.js', rawBytes('review.js')), rawBytes('review.js'), 'non-vacuity: the fold changes something');
+  assert.equal(withoutB5R('review.js', rawBytes('review.js')), was, `review.js minus the layer ≠ ${B5R_BASE}`);
+  assert.notEqual(withoutB5R('review.js', rawBytes('review.js') + '\n// stray\n'), was, 'non-vacuity: a stray edit survives the fold (and fails the pin)');
+  assert.throws(() => withoutB5R('review.js', rawBytes('review.js').replace('else if (r.parts.length) v.append', 'else if (r.parts.length > 0) v.append')), 'an edit INSIDE the hunk breaks the fold');
+});
+
 test('the review line model layer: app.js / review.js / photo-logic.js / render.js / item-edit-logic.js gain exactly the named hunks — folding them out gives RL_BASE byte-for-byte', () => {
   assert.deepEqual(Object.keys(RL_FOLD), ['app.js', 'review.js', 'photo-logic.js', 'render.js', 'item-edit-logic.js'], 'the layer touches these five files only');
   for (const f of Object.keys(RL_FOLD)) {
