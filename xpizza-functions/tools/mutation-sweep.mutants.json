@@ -61356,5 +61356,202 @@
    "node",
    "driver-build-gate.test.js"
   ]
+ },
+ {
+  "id": "b5r-01",
+  "slice": "b5-review-pricing",
+  "label": "reviewDiff never adds the pricing entry",
+  "file": "catalog/review-diff.js",
+  "from": "  const pricing = pricingEntry(args);\n",
+  "to": "  const pricing = null;\n",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ENTRY"
+  ]
+ },
+ {
+  "id": "b5r-02",
+  "slice": "b5-review-pricing",
+  "label": "the pricing entry is added even when the data are equal",
+  "file": "catalog/review-diff.js",
+  "from": "  return same(old, now) ? null : { old, new: now };\n",
+  "to": "  return { old, new: now };\n",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-EQUAL"
+  ]
+ },
+ {
+  "id": "b5r-03",
+  "slice": "b5-review-pricing",
+  "label": "the live pair is read from the draft instead of the live record",
+  "file": "catalog/review-diff.js",
+  "from": "  const old = pricingOf(args.live, args.livePricing);",
+  "to": "  const old = pricingOf(args.live, args.draftBuilt);",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ENTRY"
+  ]
+ },
+ {
+  "id": "b5r-04",
+  "slice": "b5-review-pricing",
+  "label": "the weekend policy is left out of the compare",
+  "file": "catalog/review-diff.js",
+  "from": "  weekend_policy: built && built.structure && built.structure.weekend_policy != null ? built.structure.weekend_policy : null });",
+  "to": "  weekend_policy: null });",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ENTRY"
+  ]
+ },
+ {
+  "id": "b5r-05",
+  "slice": "b5-review-pricing",
+  "label": "nothing_to_publish ignores the pricing entry",
+  "file": "catalog/publish-request.js",
+  "from": " && sameStructure && !diff.pricing) {",
+  "to": " && sameStructure) {",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ONE-RULE"
+  ]
+ },
+ {
+  "id": "b5r-06",
+  "slice": "b5-review-pricing",
+  "label": "the request's live reader drops the record's pair",
+  "file": "catalog/publish-request.js",
+  "from": "    livePricing: { key_mode: (preview.record || {}).key_mode, extras_model: (preview.record || {}).extras_model } };   // B5 18c: as portal/functions.js readActiveBuiltForEdit\n",
+  "to": "  };\n",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ENTRY"
+  ]
+ },
+ {
+  "id": "b5r-07",
+  "slice": "b5-review-pricing",
+  "label": "the save no longer hands the live pair to the review",
+  "file": "catalog/edit-catalog-handler.js",
+  "from": "reviewDiff({ rid, live, livePricing: liveRes.livePricing, liveExtraRecords",
+  "to": "reviewDiff({ rid, live, liveExtraRecords",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-ENTRY"
+  ]
+ },
+ {
+  "id": "b5r-08",
+  "slice": "b5-review-pricing",
+  "label": "the owner publish no longer hands the live pair to the review (token mismatch)",
+  "file": "catalog/publish-edited-handler.js",
+  "from": "reviewDiff({ rid, live, livePricing, liveExtraRecords",
+  "to": "reviewDiff({ rid, live, liveExtraRecords",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-PUBLISH"
+  ]
+ },
+ {
+  "id": "b5r-09",
+  "slice": "b5-review-pricing",
+  "label": "a pricing-only publication is never waived",
+  "file": "catalog/catalog-edit.js",
+  "from": "  if (pricingOnlyWaived({ live, draftBuilt, diff, liveExtraRecords, draftExtraRecords, activePhotos, draftPhotos })) return true;\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-WAIVED"
+  ]
+ },
+ {
+  "id": "b5r-10",
+  "slice": "b5-review-pricing",
+  "label": "the pricing waiver ignores the rest of the draft (a price change waived)",
+  "file": "catalog/catalog-edit.js",
+  "from": "  return JSON.stringify(canonicalize(want)) === JSON.stringify(canonicalize(got));\n}\n// Q-12 + A-3",
+  "to": "  return true;\n}\n// Q-12 + A-3",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-MIXED"
+  ]
+ },
+ {
+  "id": "b5r-11",
+  "slice": "b5-review-pricing",
+  "label": "the waiver compares the structure including weekend_policy",
+  "file": "catalog/catalog-edit.js",
+  "from": "delete c.weekend_policy; return c; };",
+  "to": "return c; };",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-WAIVED"
+  ]
+ },
+ {
+  "id": "b5r-12",
+  "slice": "b5-review-pricing",
+  "label": "the portal draws no row for the pricing entry",
+  "file": "../xpizza-portal/review-lines.js",
+  "from": "  if (d.pricing && typeof d.pricing === 'object') row(",
+  "to": "  if (false) row(",
+  "command": [
+   "node",
+   "--test",
+   "../xpizza-portal/review.test.mjs"
+  ],
+  "kills_with": [
+   "the pricing entry counts as one line"
+  ]
+ },
+ {
+  "id": "b5r-13",
+  "slice": "b5-review-pricing",
+  "label": "the portal draws an empty value span again",
+  "file": "../xpizza-portal/review.js",
+  "from": "      else if (r.parts.length) v.append(el('span', 'now plain', r.parts.join(' ')));",
+  "to": "      else v.append(el('span', 'now plain', r.parts.join(' ')));",
+  "command": [
+   "node",
+   "--test",
+   "../xpizza-portal/review.test.mjs"
+  ],
+  "kills_with": [
+   "the value cell holds exactly one child"
+  ]
  }
 ]

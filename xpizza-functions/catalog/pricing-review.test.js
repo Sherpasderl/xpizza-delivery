@@ -60,7 +60,7 @@ async function world(rid) {
   const request = async (s) => quiet(() => PR.requestPublishCore({ fs, db: rtdb, now: () => 5000, readActiveBuilt: reader, readDraft: (r) => PR.readDraftFrom(fs, r) }, { uid: 'mgrOn01', token: {} }, { restaurantId: rid, token: s.body.token }));
   const populate = async () => { const r = await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true }); assert.strictEqual(r.ok, true, `premise ${rid}: populate (${JSON.stringify(r)})`); };
   const active = () => CF.getActiveVersionId(fs, rid);
-  return { fs, save, publish, request, populate, active, noPricingReader, draft: async () => (await PR.readDraftFrom(fs, rid)).source };
+  return { fs, save, publish, request, populate, active, noPricingReader, rid, draft: async () => (await PR.readDraftFrom(fs, rid)).source };
 }
 
 (async () => {
@@ -107,6 +107,22 @@ async function world(rid) {
       assert.deepStrictEqual(portalOf(after, rid).total, 0, `🔴 PR-AFTER ${rid}: nothing to publish`);
       if (fiscal) { const q2 = await w.request(after); assert.deepStrictEqual([q2.status, q2.body.error], [409, 'nothing_to_publish'], `🔴 PR-AFTER ${rid}: one rule — the request says nothing_to_publish`); }
     }
+    // ── R4 (one rule, b5r-05): ONLY the record's pair differs (the live version already states the weekend policy, so the structures are
+    //    equal) ⇒ the pricing entry alone makes it a change: the manager's request is NOT nothing_to_publish ──
+    if (fiscal) {
+      const w = await world(rid);
+      await w.populate();
+      const populated = await w.draft();
+      const v0 = await w.active();
+      await quiet(() => publishVersion(w.fs, rid, inputOf(rid, populated, 'r4'), { expected: { activeVersionId: v0 } }));   // the real publisher: the populated structure, no extras_model on the record
+      const s = await w.save();
+      assert.strictEqual(s.status, 200, `premise ${rid}: ${show(s)}`);
+      assert.deepStrictEqual([s.body.diff.pricing && s.body.diff.pricing.old.extras_model, s.body.diff.pricing && s.body.diff.pricing.new.extras_model,
+        s.body.diff.pricing && JSON.stringify(s.body.diff.pricing.old.weekend_policy) === JSON.stringify(s.body.diff.pricing.new.weekend_policy)], [null, MODEL[rid], true],
+        `premise ${rid}: only the record's extras_model differs (${JSON.stringify(s.body.diff.pricing)})`);
+      const q = await w.request(s);
+      assert.deepStrictEqual([q.status, q.body.ok], [200, true], `🔴 PR-ONE-RULE ${rid}: the pricing entry alone is a change for the manager's request (${show(q)})`);
+    }
     // ── R3: pricing + a real price change ⇒ the seal stays (fiscal); the price line is there as today ──
     {
       const w = await world(rid);
@@ -126,7 +142,8 @@ async function world(rid) {
   }
   ok('equal pricing data: the diff is byte-identical (no key), the waiver answer and «nothing to publish» are today\'s');
   ok('pricing-only: one entry naming both pairs, no other line, fiscalAckRequired false, one «Cambio» row (approved copy), «Publicar» enables with no seal, the request agrees, the publication goes and leaves draft = live');
+  ok('one rule: only the record\'s pair differs (structures equal) ⇒ the manager\'s request is a change, not nothing_to_publish');
   ok('pricing + a price change: the seal stays on the fiscal brand (refused without it, published with it); non-fiscal unchanged');
   FINISHED = true;
-  console.log('\npricing-review: OK (3)');
+  console.log('\npricing-review: OK (4)');
 })().catch((e) => { console.error('pricing-review: FAILED —', e && (e.stack || e.message)); process.exit(1); });
