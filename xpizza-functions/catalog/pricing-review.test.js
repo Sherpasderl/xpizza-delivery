@@ -79,7 +79,7 @@ async function world(rid) {
       assert.strictEqual('fiscalAckRequired' in a.body, 'fiscalAckRequired' in b.body, `🔴 PR-EQUAL ${rid}: the waiver answer is unchanged`);
       const p = portalOf(a, rid);
       assert.deepStrictEqual([p.total, p.hasNothing, p.canPublish], [0, true, false], `🔴 PR-EQUAL ${rid}: an unchanged draft is still «nothing to publish» in the portal`);
-      if (fiscal) assert.deepStrictEqual([(await w.request(a)).status, (await w.request(a)).body.error], [409, 'nothing_to_publish'], `🔴 PR-EQUAL ${rid}: and for the manager's request`);
+      if (fiscal) { const q = await w.request(b); assert.deepStrictEqual([q.status, q.body.error], [409, 'nothing_to_publish'], `🔴 PR-EQUAL ${rid}: and for the manager's request (the latest save's token)`); }
     }
     // ── R2: pricing-only (the owner's 18c state) ⇒ one entry, one line, «Publicar» enables, no seal, the request agrees, the publish goes ──
     {
@@ -105,7 +105,7 @@ async function world(rid) {
       const after = await w.save();
       assert.ok(!('pricing' in after.body.diff), `🔴 PR-AFTER ${rid}: after the publication the pricing data is equal again`);
       assert.deepStrictEqual(portalOf(after, rid).total, 0, `🔴 PR-AFTER ${rid}: nothing to publish`);
-      if (fiscal) assert.deepStrictEqual([(await w.request(after)).status, (await w.request(after)).body.error], [409, 'nothing_to_publish'], `🔴 PR-AFTER ${rid}: one rule — the request says nothing_to_publish`);
+      if (fiscal) { const q2 = await w.request(after); assert.deepStrictEqual([q2.status, q2.body.error], [409, 'nothing_to_publish'], `🔴 PR-AFTER ${rid}: one rule — the request says nothing_to_publish`); }
     }
     // ── R3: pricing + a real price change ⇒ the seal stays (fiscal); the price line is there as today ──
     {
