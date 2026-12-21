@@ -113,12 +113,25 @@ function removalOnlyDiff(diff, opts) {
   return none(diff.added) && none(diff.renamed) && none(diff.changed) && none(diff.largeChangeSet) && none(diff.consequences)
     && Array.isArray(diff.removed) && diff.removed.length > 0 && diff.removed.every((r) => r && r.surface === 'item' && declared.has(r.key));
 }
+// B5 18c (advisor 12-21): a PRICING-ONLY publication — the review's one line is the server-owned pricing data (review-diff pricingEntry) and
+// the whole draft equals the ACTIVE version everywhere else (items, extras prices + records, the structure apart from its weekend-policy
+// statement, the photo map), compared canonically — changes no price a factura could carry, so it needs no seal. Part of THE one answer below.
+function pricingOnlyWaived({ live, draftBuilt, diff, liveExtraRecords, draftExtraRecords, activePhotos, draftPhotos }) {
+  if (!diff || !diff.pricing || !draftBuilt || !live) return false;
+  const st = (s) => { const c = JSON.parse(JSON.stringify(s || {})); delete c.weekend_policy; return c; };
+  const both = liveExtraRecords != null && draftExtraRecords != null;
+  const photosOf = (m) => (m && Object.keys(m).length ? m : null);
+  const want = { items: live.items || [], extras: live.extras || null, structure: st(live.structure), ...(both ? { records: liveExtraRecords } : {}), photos: photosOf(PS.resetMapFromActive(activePhotos)) };
+  const got = { items: draftBuilt.items || [], extras: draftBuilt.extras || null, structure: st(draftBuilt.structure), ...(both ? { records: draftExtraRecords } : {}), photos: photosOf(draftPhotos) };
+  return JSON.stringify(canonicalize(want)) === JSON.stringify(canonicalize(got));
+}
 // Q-12 + A-3 (advisor RULED): THE one answer to «does this publish waive the fiscal acknowledgement?» — the switch ON (removalDiffOptions is
 // null when OFF), a removal-only diff, AND the whole draft document equals the ACTIVE one minus ONLY the declared removals and their
 // permitted cleanup (their item_overrides / extras_by_item / reward entries, item_order positions and photo) — compared canonically over
 // the items, the extras (prices + records), the whole structure and the photo map. Anything else (a deny_extras, a badge order…) ⇒ not
 // waived. The owner publish's gate and the save's `fiscalAckRequired: false` both read it.
 function fiscalAckWaived({ live, draftBuilt, draft, diff, liveExtraRecords = null, draftExtraRecords = null, activePhotos = null, draftPhotos = null }) {
+  if (pricingOnlyWaived({ live, draftBuilt, diff, liveExtraRecords, draftExtraRecords, activePhotos, draftPhotos })) return true;
   const opts = removalDiffOptions(live, draft);
   if (!opts || !removalOnlyDiff(diff, opts) || !draftBuilt || !live) return false;
   const d = opts.declared;

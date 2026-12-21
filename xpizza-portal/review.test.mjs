@@ -1391,3 +1391,27 @@ test('mint_unavailable — the designed RETRY panel on a save and on a publish, 
     assert.equal(o.action.label, 'Reintentar', op);
   }
 });
+
+// B5 18c (advisor 12-21, Option A; crop EXvMsz4U8wrfWQ8DGXBjHY) — the server's token-bound `pricing` entry, pricing-only: ONE «Estructura»
+// row (owner-approved copy) whose value cell holds exactly the «Cambio» chip (no empty text span), the review counts 1, «Publicar» is open with nothing to
+// acknowledge, and the fiscal brand's seal is waived by the save's fiscalAckRequired:false (the server's ONE fiscalAckWaived).
+test('B5 18c: a pricing-only diff is one «Cambio» row, total 1, Publicar open, no seal', () => {
+  const diff = { added: [], removed: [], renamed: [], changed: [], largeChangeSet: [],
+    pricing: { old: { key_mode: 'name', extras_model: null, weekend_policy: null }, new: { key_mode: 'name', extras_model: 'count_once', weekend_policy: { days: [5, 6] } } } };
+  const m = reviewModel(diff);
+  assert.strictEqual(m.total, 1, 'the pricing entry counts as one line');
+  const root = fakeDom();
+  renderReview(root, m);
+  const rows = byClass(root, 'mk-srow');
+  assert.strictEqual(rows.length, 1, 'one «Estructura» row');
+  const [pval] = byClass(rows[0], 'pval');
+  assert.strictEqual(pval.children.length, 1, 'the value cell holds exactly one child');
+  const chip = pval.children[0];
+  assert.deepStrictEqual([String(chip._class), chip.textContent], ['bchip chg', 'Cambio'], 'the «Cambio» chip');
+  assert.deepStrictEqual([byClass(rows[0], 'pname')[0].textContent, byClass(rows[0], 'psub')[0].textContent], ['⟦b5.pricingTitle⟧', '⟦b5.pricingSub⟧'], 'copy pending the owner shows its placeholders');
+  const a = attestationModel(diff, { usesPlatformFactura: true, fiscalAckRequired: false });
+  assert.strictEqual(a.needsSeal, false, 'no seal on the fiscal brand');
+  assert.strictEqual(canPublish(a, false), true, '«Publicar» is open with nothing acknowledged');
+  const sealed = attestationModel(diff, { usesPlatformFactura: true });
+  assert.strictEqual(sealed.needsSeal, true, 'premise: without the save\'s waiver the fiscal seal would be asked');
+});
