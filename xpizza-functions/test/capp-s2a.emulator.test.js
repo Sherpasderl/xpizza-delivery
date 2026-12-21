@@ -263,6 +263,32 @@ const placeOf = (pg) => JSON.parse(pg.storage.getItem(`capp:${pg.rid}:pending_pl
     ok('N identity: an expired / not-yet-valid / foreign-project / key-less / claim-less / non-customer / malformed token is a guest — cash refused, nothing stored (the strict fixture verifier, as production)');
   }
 
+  // ── K (5f 12-21, live bug fix/5f-deleted-uids-gate): two SIMULTANEOUS cash orders by the SAME member in one instance are both the
+  //    member's. createOrder's attribution read of deleted_uids/{uid} was a plain get() (unmarked in lib/rtdb-gate), so the other request's
+  //    gated tombstone listener on that path (member-auth isMemberTombstoned, via cappMemberUid) was admitted while it was in flight ⇒ SDK
+  //    #10653 «listen() called twice» ⇒ cappMemberUid's catch ⇒ null ⇒ «guest_cash_not_allowed» for a signed-in member. K-WARM then
+  //    measures the warm instance: a later, SEQUENTIAL order by the same member after the concurrent pair. ──
+  {
+    const sent = LOG.filter((x) => x.ep === 'createOrder' && x.status === 200 && x.body && x.body.payment_method === 'cash').at(-1);
+    assert.ok(sent, 'premise: an app cash createOrder body to re-send');
+    const post = (oid, ph) => fetch(`${BASE}/createOrder`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, 'x-firebase-id-token': S2A_MEMBER.idToken },
+      body: JSON.stringify({ ...sent.body, order_id: oid, customer_phone: `+504 9966-${ph}` }) }).then(async (r) => ({ oid, status: r.status, text: await r.text() }));
+    for (let round = 1; round <= 3; round += 1) {
+      await clean();
+      const rs = await Promise.all([post(`TS-K-${round}a`, `${round}101`), post(`TS-K-${round}b`, `${round}202`)]);
+      for (const r of rs) {
+        assert.strictEqual(r.status, 200, `🔴 K round ${round}: a signed-in member's simultaneous cash order is placed, never refused as a guest (${r.oid}: ${r.status} ${r.text.slice(0, 160)})`);
+        assert.strictEqual((await order(r.oid)).customer_uid, 'u_s2a', `🔴 K round ${round}: ${r.oid} is attributed to the member, never to a guest`);
+      }
+    }
+    await clean();
+    const later = await post('TS-K-warm', '3303');
+    console.log(`K-WARM ${JSON.stringify({ status: later.status, error: (() => { try { return JSON.parse(later.text).error || null; } catch (_) { return null; } })() })}`);   // the measurement, reported either way
+    assert.strictEqual(later.status, 200, `🔴 K-WARM: a later sequential order by the same member in the same warm instance is placed (${later.text.slice(0, 160)})`);
+    assert.strictEqual((await order('TS-K-warm')).customer_uid, 'u_s2a', '🔴 K-WARM: and is the member\'s');
+    ok('K concurrency: 3 rounds of two simultaneous cash orders by the same member are both placed and both the member\'s; a later sequential order in the warm instance too');
+  }
+
   // ── I (r3 rule i): a reload / a second page while the charge is in flight never re-sends — one gateway call ──
   {
     await clean(); CHARGED.length = 0;

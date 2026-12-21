@@ -287,6 +287,14 @@ async function oldBody(rid, build) {
     const qr = await post(app.quoteRedemption, { restaurant_id: rid, items: s.items, redeem: REWARD[rid], mode: 'delivery', pin: { ...PIN, confirmed: true }, ...(APP_SHAPE ? { entry_mode: 'app' } : {}) }, auth);   // the reward quote is the app's (APP_SHAPE is ON here: the fee is on)
     assert.ok(qr.json && qr.json.ok && typeof qr.json.quote_token === 'string' && qr.json.quote_token, `${rid}: quoteRedemption issues a SIGNED quote — ${qr.text.slice(0, 220)}`);
     assert.deepStrictEqual([qr.json.total_cents, qr.json.net_total_cents, qr.json.total_cost], [paid, net, cost], `🔴 ${rid}: the reward quote: food == the PAID subtotal (free item excluded), net == food + envío, cost == the config`);
+    // 5f 12-21 (fix/5f-deleted-uids-gate): two SIMULTANEOUS reward quotes by the same member are both the member's — quoteRedemption's
+    // deleted_uids read was a plain get() beside cappMemberUid's gated listener on the same path (SDK #10653) ⇒ the other one 401 login_required
+    for (let round = 1; round <= 3; round += 1) {
+      await clean();
+      const qb = { restaurant_id: rid, items: s.items, redeem: REWARD[rid], mode: 'delivery', pin: { ...PIN, confirmed: true }, ...(APP_SHAPE ? { entry_mode: 'app' } : {}) };
+      const pair = await Promise.all([post(app.quoteRedemption, qb, auth), post(app.quoteRedemption, qb, auth)]);
+      for (const q of pair) assert.ok(q.json && q.json.ok === true && q.json.total_cost === cost, `🔴 ${rid} round ${round}: a member's simultaneous reward quote is the member's, never login_required (${q.status} ${q.text.slice(0, 160)})`);
+    }
     // cash: exact total; the reservation RESERVED for exactly the cost; balance untouched
     await clean();
     const cb = bodyOf(rid, 'cash', cart, { redeem: REWARD[rid], quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents });
