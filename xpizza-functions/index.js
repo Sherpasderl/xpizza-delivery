@@ -868,7 +868,7 @@ createOrderApp.all('*', async (req, res) => {
     try {
       const dec = await getAuth().verifyIdToken(idTok);
       if (dec && dec.customer === true && dec.uid) {
-        const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues
+        const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)
         customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
       }
     } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }
@@ -7493,7 +7493,7 @@ exports.quoteRedemption = onRequest(
         try {
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
-            const tomb = await db.ref('deleted_uids/' + dec.uid).get();
+            const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid));   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)
             customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
         } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest

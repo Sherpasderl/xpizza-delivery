@@ -423,7 +423,7 @@
   },
   "index.js|createOrderApp.all|get|deleted_uids/{}": {
    "count": 1,
-   "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
+   "disposition": "GATED-GET"
   },
   "index.js|createOrderApp.all|once|orders/{}": {
    "count": 2,
@@ -611,7 +611,7 @@
   },
   "index.js|exports.quoteRedemption|get|deleted_uids/{}": {
    "count": 1,
-   "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
+   "disposition": "GATED-GET"
   },
   "index.js|exports.pruneInactiveAccounts|get|user_profiles": {
    "count": 1,
