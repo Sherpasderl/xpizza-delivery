@@ -65,8 +65,8 @@ const pricingOf = (built, rec) => ({ key_mode: rec && rec.key_mode != null ? rec
   weekend_policy: built && built.structure && built.structure.weekend_policy != null ? built.structure.weekend_policy : null });
 function pricingEntry(args) {
   if (!has(args, 'livePricing') || !args.livePricing || typeof args.livePricing !== 'object') return null;
-  const old = pricingOf(args.live, args.livePricing); const now = pricingOf(args.draftBuilt, args.draftBuilt);
-  return same(old, now) ? null : { old, new: now };
+  const old = pricingOf(args.live, args.livePricing); const next = pricingOf(args.draftBuilt, args.draftBuilt);
+  return same(old, next) ? null : { old, new: next };
 }
 
 const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);

@@ -180,6 +180,7 @@
     "xpizza-functions/catalog/pricing-pair-publish.test.js",
     "xpizza-functions/catalog/pricing-pair-source.test.js",
     "xpizza-functions/catalog/pricing-pair-third.test.js",
+    "xpizza-functions/catalog/pricing-review.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -763,6 +764,7 @@
     "xpizza-functions/catalog/pricing-pair-publish.test.js",
     "xpizza-functions/catalog/pricing-pair-source.test.js",
     "xpizza-functions/catalog/pricing-pair-third.test.js",
+    "xpizza-functions/catalog/pricing-review.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
     "xpizza-functions/catalog/publish-edited.test.js",
@@ -1361,6 +1363,7 @@
     "xpizza-functions/catalog/pricing-pair-publish.test.js",
     "xpizza-functions/catalog/pricing-pair-source.test.js",
     "xpizza-functions/catalog/pricing-pair-third.test.js",
+    "xpizza-functions/catalog/pricing-review.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -1937,6 +1940,7 @@
     "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
     "xpizza-functions/catalog/pricing-pair-publish.test.js",
     "xpizza-functions/catalog/pricing-pair-source.test.js",
+    "xpizza-functions/catalog/pricing-review.test.js",
     "xpizza-functions/catalog/public-menu-dish-stats.test.js",
     "xpizza-functions/catalog/public-menu.test.js",
     "xpizza-functions/catalog/public-photos.test.js",
@@ -4266,7 +4270,15 @@
    "lifts": []
   },
   "catalog/catalog-edit.js": {
-   "pins": [],
+   "pins": [
+    {
+     "file": "xpizza-functions/tools/b5r-module-inverse.js",
+     "inverses": [
+      "tools/b5r-module-inverse.js",
+      "tools/rdclaim-module-inverse.js"
+     ]
+    }
+   ],
    "lifts": [
     "xpizza-functions/rdclaim-wiring.guard.test.js"
    ]
@@ -10287,6 +10299,7 @@
    "pins": [],
    "lifts": [
     "xpizza-functions/catalog/pricing-pair-lifecycle.test.js",
+    "xpizza-functions/catalog/pricing-review.test.js",
     "xpizza-functions/catalog/publish-request-consequences.test.js",
     "xpizza-functions/catalog/rollback-refs.test.js",
     "xpizza-functions/catalog/s2b-lifecycle-real.test.js",

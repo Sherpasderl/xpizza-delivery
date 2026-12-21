@@ -18096,8 +18096,8 @@
   "slice": "membership",
   "label": "T-a G3: a request may be sent when the draft equals the active version (nothing to publish)",
   "file": "catalog/publish-request.js",
-  "from": "  if (!diff.added.length && !diff.removed.length && !diff.renamed.length && !diff.changed.length && sameStructure) {",
-  "to": "  if (false && sameStructure) {",
+  "from": "  if (!diff.added.length && !diff.removed.length && !diff.renamed.length && !diff.changed.length && sameStructure && !diff.pricing) {",
+  "to": "  if (false && sameStructure && !diff.pricing) {",
   "kills_with": [
    "nothing_to_publish"
   ],
@@ -61377,8 +61377,8 @@
   "slice": "b5-review-pricing",
   "label": "the pricing entry is added even when the data are equal",
   "file": "catalog/review-diff.js",
-  "from": "  return same(old, now) ? null : { old, new: now };\n",
-  "to": "  return { old, new: now };\n",
+  "from": "  return same(old, next) ? null : { old, new: next };\n",
+  "to": "  return { old, new: next };\n",
   "command": [
    "node",
    "catalog/pricing-review.test.js"
