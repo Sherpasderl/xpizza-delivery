@@ -1408,7 +1408,7 @@ test('B5 18c: a pricing-only diff is one «Cambio» row, total 1, Publicar open,
   assert.strictEqual(pval.children.length, 1, 'the value cell holds exactly one child');
   const chip = pval.children[0];
   assert.deepStrictEqual([String(chip._class), chip.textContent], ['bchip chg', 'Cambio'], 'the «Cambio» chip');
-  assert.deepStrictEqual([byClass(rows[0], 'pname')[0].textContent, byClass(rows[0], 'psub')[0].textContent], ['⟦b5.pricingTitle⟧', '⟦b5.pricingSub⟧'], 'copy pending the owner shows its placeholders');
+  assert.deepStrictEqual([byClass(rows[0], 'pname')[0].textContent, byClass(rows[0], 'psub')[0].textContent], ['Cómo se calculan los precios', 'Sherpa actualizó el cálculo de precios de este menú. Tus clientes ven los mismos precios.'], 'the owner-approved copy (12-21)');
   const a = attestationModel(diff, { usesPlatformFactura: true, fiscalAckRequired: false });
   assert.strictEqual(a.needsSeal, false, 'no seal on the fiscal brand');
   assert.strictEqual(canPublish(a, false), true, '«Publicar» is open with nothing acknowledged');

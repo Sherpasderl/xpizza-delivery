@@ -134,8 +134,8 @@ function productsOf(lines, optionParent, optionIndex, extraName) {
 // `structure.extra_categories` (the one group order) and `reach` («en N productos», P-3). Never a client operation log.
 const S2_CHIP = { Nuevo: 'add', Quitado: 'rem', Cambio: 'chg', Orden: 'chg' };
 // B5 18c (advisor 12-21, Option A) — the server's token-bound `pricing` entry (review-diff pricingEntry: the version's server-owned pricing
-// data would change) is ONE «Estructura» row, «Cambio». Its lines are PROPOSED and show «⟦b5.key⟧» until the owner approves the crop.
-const B5_COPY = Object.freeze({ pricingTitle: null, pricingSub: null });
+// data would change) is ONE «Estructura» row, «Cambio». Copy APPROVED by the owner 12-21 (crop EXvMsz4U8wrfWQ8DGXBjHY).
+const B5_COPY = Object.freeze({ pricingTitle: "Cómo se calculan los precios", pricingSub: "Sherpa actualizó el cálculo de precios de este menú. Tus clientes ven los mismos precios." });
 const b5Copy = (k) => (typeof B5_COPY[k] === 'string' ? B5_COPY[k] : `⟦b5.${k}⟧`);
 const enN = (n) => (Number.isInteger(n) ? `Extras \u00b7 en ${n} ${n === 1 ? 'producto' : 'productos'}` : 'Extras');
 // the groups that MOVED: those outside the longest run kept in their old relative order (one move ⇒ one row, not every shifted group)

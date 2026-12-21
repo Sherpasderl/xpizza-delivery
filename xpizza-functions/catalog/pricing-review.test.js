@@ -94,7 +94,7 @@ async function world(rid) {
       assert.strictEqual(s.body.fiscalAckRequired, false, `🔴 PR-WAIVED ${rid}: a pricing-only save needs no fiscal acknowledgement (the ONE fiscalAckWaived)`);
       const p = portalOf(s, rid);
       assert.deepStrictEqual([p.total, p.hasNothing, p.canPublish, p.needsSeal], [1, false, true, false], `🔴 PR-PORTAL ${rid}: one line, «Publicar» enables, no seal (${JSON.stringify(p)})`);
-      assert.deepStrictEqual(p.structure.map((r) => [r.name, r.sub, r.chip]), [['⟦b5.pricingTitle⟧', '⟦b5.pricingSub⟧', 'chg']], `🔴 PR-ROW ${rid}: one «Cambio» row, copy pending the owner`);
+      assert.deepStrictEqual(p.structure.map((r) => [r.name, r.sub, r.chip]), [['Cómo se calculan los precios', 'Sherpa actualizó el cálculo de precios de este menú. Tus clientes ven los mismos precios.', 'chg']], `🔴 PR-ROW ${rid}: one «Cambio» row, the owner-approved copy`);
       const q = await w.request(s);
       if (fiscal) assert.deepStrictEqual([q.status, q.body.ok], [200, true], `🔴 PR-REQUEST ${rid}: the manager's request agrees — a real change (${show(q)})`);
       else assert.deepStrictEqual([q.status, q.body.error], [409, 'not_applicable'], `premise ${rid}: the request does not apply here`);
