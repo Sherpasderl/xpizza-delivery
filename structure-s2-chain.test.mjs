@@ -226,6 +226,8 @@ function realStore(rid, live, draftDoc = live) {
       publishVersion: async () => ({ versionId: 'v-new-2', item_count: 0, extra_count: 0 }) },
     { restaurantId: rid, token, acknowledgedChanges: ackSetFrom(diff), ...(usesPlatformFactura(rid) ? { fiscalAck: true } : {}) }, rq),
     stored: async () => clone((await meta('source').get()).data()),
+    active: async () => clone((await meta('active_version').get()).data()),
+    slot: async () => { const x = await PR.requestRefOf(fs, rid).get(); return x.exists ? clone(x.data()) : null; },
   };
 }
 const ctxOf = (src) => {
@@ -265,8 +267,14 @@ for (const [rid, dish] of [['la_musa', 'dimsum_01'], ['x_pizza', 'Carnivora']]) 
   assert.strictEqual(B, A, `${rid}: the four review paths render the same Estructura — the manager’s save`);
   // the manager's REAL request: the handler re-derives the stored draft's diff and verifies the token bound to the one rendered above
   const reqd = await S2.request('manager', manager.body.token);
-  if (usesPlatformFactura(rid)) assert.strictEqual(reqd.status, 200, `${rid}: the four review paths render the same Estructura — the REAL request handler accepts the manager's rendered diff (${reqd.status} ${JSON.stringify(reqd.body).slice(0, 160)})`);
-  else assert.deepStrictEqual([reqd.status, reqd.body.error], [409, 'not_applicable'], `${rid}: the REAL request handler: this brand's manager publishes without the owner`);
+  // ONE rule for every restaurant (G7a A1, 6c0871d2f; catalog-rule.test.js): the owner publishes, the permitted manager sends to the
+  // owner. (Until asm21 this cell expected a non-factura brand's request to be refused as «publishes without the owner» — that
+  // factura-coupled branch is gone; advisor 12-22, closes the 12-17 backlog item.)
+  assert.strictEqual(reqd.status, 200, `${rid}: the REAL request handler accepts the manager's «Enviar al dueño» — the same rule for every restaurant (${reqd.status} ${JSON.stringify(reqd.body).slice(0, 160)})`);
+  // the security property, pinned HERE: the manager's 200 only QUEUES the request; the live version is untouched until the owner publishes
+  assert.deepStrictEqual(await S2.active(), { version: ACTIVE, generation: 1 }, `${rid}: the manager's request publishes NOTHING — the live version is unchanged until the owner publishes`);
+  const queued = await S2.slot();
+  assert.ok(queued && queued.by === UID.manager && queued.base_active_version === ACTIVE, `${rid}: the manager's request is QUEUED for the owner, bound to the live version (${JSON.stringify(queued).slice(0, 160)})`);
   // the owner's publish re-read: publishEditedCore re-derives the diff and refuses the token unless it IS the one rendered above
   const pub = await S1.publish(owner.body.token, owner.body.diff);
   assert.strictEqual(pub.status, 200, `${rid}: the four review paths render the same Estructura — the publish re-read accepts the rendered diff (${pub.status} ${JSON.stringify(pub.body).slice(0, 160)})`);
