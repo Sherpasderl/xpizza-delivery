@@ -314,6 +314,30 @@ async function mintTicket(b) {
   await rtdb.ref('platform_config/sdk_pay/restaurants/x_pizza').set(true);
   ok('the card flag gates a NEW attempt before any write');
 
+  // 10. SDK-TOMB-AFTER-B1 (5f deleted_uids r3, Codex #1046 P2): placeSdkOrder mounts the hosted handler, so its identity step is the APP's —
+  // B1 forces entry_mode 'app' and hands the verified token downstream, where member-auth.identityDeadline('app') waits 8 s and an UNKNOWN
+  // tombstone is 503 retryable, never a guest (owner 12-22: app members never fall to guest). B1 passes (its own deleted_uids read answers),
+  // THEN the handler's read fails / lands past 8 s ⇒ the handler's own 503 { error: 'unavailable', retryable: true } (B1 answers
+  // auth_invalid / auth_unavailable instead, so this body proves B1 passed), no authorization, no order.
+  { const getProto = (() => { let p = Object.getPrototypeOf(rtdb.ref('x')); while (p && !Object.prototype.hasOwnProperty.call(p, 'get')) p = Object.getPrototypeOf(p); return p; })();
+    const realGet = getProto.get;
+    for (const tag of ['failing', 'timeout']) {
+      let reads = 0, late = 0;
+      getProto.get = function (...a) {
+        if (!String(this.toString()).endsWith('/deleted_uids/uid_member')) return realGet.apply(this, a);
+        reads += 1; if (reads === 1) return realGet.apply(this, a);   // B1's read answers
+        if (tag === 'failing') return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+        return new Promise((res, rej) => setTimeout(() => { late += 1; realGet.apply(this, a).then(res, rej); }, 9000));
+      };
+      const tb = sdkBody('x_pizza'); const calls = FAKE.callCount('authorize'); let r;
+      try { r = await SDK(tb); if (tag === 'timeout') await new Promise((res) => setTimeout(res, 1500)); } finally { getProto.get = realGet; }
+      assert.ok(reads >= 2, `SDK-TOMB-AFTER-B1 ${tag}: premise, B1 read the tombstone and the handler read it again (${reads})`);
+      assert.deepStrictEqual([r.status, r.json], [503, { error: 'unavailable', retryable: true }], `🔴 SDK-TOMB-AFTER-B1 ${tag}: B1 passed, then the handler's tombstone read ${tag === 'timeout' ? 'ran past the app\'s 8 s' : 'failed'} ⇒ 503 unavailable retryable, never a guest (${r.status} ${r.text.slice(0, 120)})`);
+      assert.ok(FAKE.callCount('authorize') === calls && (await val(`orders/${tb.order_id}`)) === null, `🔴 SDK-TOMB-AFTER-B1 ${tag}: no authorization, no order`);
+      if (tag === 'timeout') assert.ok(late >= 1, `SDK-TOMB-AFTER-B1 timeout: premise, the late read did land (${late})`);
+    }
+    ok('placeSdkOrder: B1 passes, then the handler\'s tombstone read fails or runs past 8 s ⇒ 503 unavailable retryable, never a guest; no authorization, no order'); }
+
   FINISHED = true;
   console.log(`\nsdk-intake (emulator): OK (${n})`);
   process.exit(0);
