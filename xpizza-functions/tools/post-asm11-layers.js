@@ -377,7 +377,7 @@ const INNER = Object.freeze([
   "layer": "duid-gate",
   "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 1633 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
   "file": "index.js",
-  "now": "\n    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'chargeOnlineOrder'); customer_uid = null; }   // any other error → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest — refused retryable before any write, hold or charge\n",
+  "now": "\n    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'chargeOnline'); customer_uid = null; }   // any other error → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest — refused retryable before any write, hold or charge\n",
   "was": "\n    } catch (_) { customer_uid = null; }   // any error → guest\n"
  },
  {

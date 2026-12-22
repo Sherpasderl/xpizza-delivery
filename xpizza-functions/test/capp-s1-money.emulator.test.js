@@ -365,7 +365,7 @@ async function oldBody(rid, build) {
       await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 }); await clean();
       const cb3 = bodyOf(rid, 'cash', cart, { redeem: REWARD[rid], quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents });
       const c3 = await fault({ get: 2 }, () => post(app.createOrder, cb3, auth));
-      assert.deepStrictEqual([c3.status, c3.json, TOMB_HITS], [409, { error: 'redemption_reserve_failed', reason: 'error' }, ['get']], `🔴 ${rid} TOMB-FAULT reserve (createOrder, injected): today's exact 409 redemption_reserve_failed / error (${c3.text.slice(0, 160)})`);
+      assert.deepStrictEqual([c3.status, c3.json, TOMB_HITS], [409, { error: 'redemption_reserve_failed', reason: 'error', order_id: cb3.order_id }, ['get']], `🔴 ${rid} TOMB-FAULT reserve (createOrder, injected): today's exact 409 redemption_reserve_failed / error (${c3.text.slice(0, 160)})`);
       assert.deepStrictEqual([await order(cb3.order_id), await resv(rid, cb3.order_id), (await wallet(rid)).reserved], [null, null, 0], `🔴 ${rid} TOMB-FAULT reserve (createOrder): no order, no reservation, nothing held`);
       await clean(); CHARGED.length = 0;
       const qk3 = await post(app.quoteRedemption, qrb, auth);

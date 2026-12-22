@@ -22,7 +22,9 @@ function memDb(initial) {
   return {
     store,
     ref: (path) => ({
-      get: async () => ({ val: () => { const v = at(path); return v === undefined ? null : v; } }),
+      get: async () => ({ exists: () => at(path) != null, val: () => { const v = at(path); return v === undefined ? null : v; } }),
+      // like a real Reference: a path (lib/rtdb-gate's pathOf reads it; rewards-reserve's tomb read is gated, 5f 12-22) and an exists() snapshot
+      toString: () => `https://fake.test/${path}`, root: { toString: () => 'https://fake.test' },
       transaction: async (fn) => {
         const cur = at(path);
         const next = fn(cur === undefined ? null : cur);

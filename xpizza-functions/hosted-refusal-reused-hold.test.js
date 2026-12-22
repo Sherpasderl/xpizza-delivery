@@ -22,7 +22,9 @@ const mk = (order) => {
   const at = (path) => path.split('/').reduce((o, k) => (o == null ? undefined : o[k]), store);
   const commit = (nx) => { store.user_rewards.U1.x_pizza = nx; return { committed: true, snapshot: { val: () => nx } }; };
   return { store, ref: (path) => ({
-    get: async () => ({ val: () => { const v = at(path); return v === undefined ? null : v; } }),
+    get: async () => ({ exists: () => at(path) != null, val: () => { const v = at(path); return v === undefined ? null : v; } }),
+    // like a real Reference: a path (lib/rtdb-gate's pathOf reads it; rewards-reserve's tomb read is gated, 5f 12-22) and an exists() snapshot
+    toString: () => `https://fake.test/${path}`, root: { toString: () => 'https://fake.test' },
     once: async () => ({ val: () => { const v = at(path); return v === undefined ? null : v; } }),
     transaction: async (fn) => { const cur = at(path); const nx = fn(cur === undefined ? null : cur);
       if (nx === undefined) return { committed: false };

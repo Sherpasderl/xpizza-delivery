@@ -171,13 +171,16 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
       const before = await snapshotWrites();
       const c = capp('x_pizza', `s3_t_${tag}`, { pay: 'online' });
       const r = await charge(c.body, { ...APP_H, ...MEM(U) });
-      assert.deepStrictEqual([r.status, r.json], [400, { error: 'guest_ticket_invalid' }], `🔴 E-CAPP-TIMING ${tag}: a member whose tombstone reads miss the race is a GUEST (no ticket ⇒ refused): ${r.text.slice(0, 200)}`);
+      // delayed past the 1.5 s race ⇒ a guest (unchanged); a FAILING read ⇒ TOMB_UNKNOWN ⇒ 503 unavailable retryable, never a guest
+      // (5f deleted_uids r2, Codex #1045 P2, advisor B 12-22: was 400 guest_ticket_invalid)
+      const want = tag === 'failing' ? [503, { error: 'unavailable', retryable: true }] : [400, { error: 'guest_ticket_invalid' }];
+      assert.deepStrictEqual([r.status, r.json], want, `🔴 E-CAPP-TIMING ${tag}: ${tag === 'failing' ? 'a failing tombstone read is UNKNOWN (retry), never a guest' : 'a member whose tombstone reads miss the race is a GUEST (no ticket ⇒ refused)'}: ${r.text.slice(0, 200)}`);
       if (tag === 'delayed') await new Promise((res) => setTimeout(res, 3000));   // let the late reads land: they must change nothing
       assert.strictEqual(await snapshotWrites(), before, `🔴 E-CAPP-TIMING ${tag}: zero order / payment-attempt writes, also after the late result`);
       if (tag === 'delayed') assert.ok(TIMING.late.length >= 1, `E-CAPP-TIMING: premise, the late read did land (${TIMING.late})`);
       TIMING.match = null;
     }
-    ok('E-CAPP-TIMING: hosted capp member with tombstone reads delayed past the race / failing → refused as a guest; zero writes, the late result changes nothing');
+    ok('E-CAPP-TIMING: hosted capp member with tombstone reads delayed past the race → refused as a guest; failing → 503 unavailable retryable; zero writes, the late result changes nothing');
   }
   // ═══ E-HOSTED-UNRESOLVED / E-STUCK-RESOLVED: Q4 on REAL orders (createOrder; the REAL cancel park writer) ═══
   {

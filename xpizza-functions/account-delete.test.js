@@ -13,7 +13,8 @@
 //   S3-REPEAT         the obligation is create-once (a repeat keeps it byte-identical); a failed cleanup is drained by pruneResidual,
 //                     and a phone already reassigned is kept
 //   S3-RESIDUE        a late history / rewards / favorites commit after the deletion is removed / re-fenced by the residue pass
-//   S3-CAPP-UID       cappMemberUid: capp + requested → null; capp + live → uid; capp + failed read → null; forms → uid with ZERO reads
+//   S3-CAPP-UID       cappMemberUid: capp + requested → null; capp + live → uid; capp + failed read → throws TOMB_UNKNOWN (5f 12-22, Codex #1045 P2:
+//                     was null ⇒ a live member refused as a guest); forms → uid with ZERO reads
 //   S3-INDEX          the rules index orders/.indexOn customer_uid backs every discovery query
 //   S3-LOGS           no deleteAccount / sweep log line carries a uid
 // Run: node account-delete.test.js
@@ -165,12 +166,12 @@ const writes = (db) => JSON.stringify(db.dump ? db.dump() : null);
     await quiet(() => require('./signup-endpoints').pruneResidual(DB, NOW));
     assert.deepStrictEqual([await read(`user_orders/${UID}`), await read(`user_rewards/${UID}`), await read(`user_favorites/${UID}`)], [null, null, { _deleted: at }], `🔴 ${L}`);
   });
-  await cell('S3-CAPP-UID: app mode + requested → null; app + live → uid; app + failed read → null; direct (forms) and a bare header object → uid with zero reads', async (L) => {
+  await cell('S3-CAPP-UID: app mode + requested → null; app + live → uid; app + failed read → TOMB_UNKNOWN (never a guest); direct (forms) and a bare header object → uid with zero reads', async (L) => {
     const capp = 'app';   // the RESOLVED entry mode (entry-mode.js): the member check no longer trusts a client header
     const reads = []; const mk = (prof, fail) => makeHonestDb(world({}, prof), { beforeRead: async (p) => { reads.push(p); if (fail) throw new Error('unavailable'); } });
     assert.strictEqual(await MA.cappMemberUid(mk(profile({ deletion_requested: { at: 1 }, deleting_at: 1 })), capp, UID), null, `🔴 ${L}: requested`);
     assert.strictEqual(await MA.cappMemberUid(mk(profile()), capp, UID), UID, `🔴 ${L}: live`);
-    assert.strictEqual(await MA.cappMemberUid(mk(profile(), true), capp, UID), null, `🔴 ${L}: failed read fails closed`);
+    { let e = null; try { await MA.cappMemberUid(mk(profile(), true), capp, UID); } catch (x) { e = x; } assert.ok(MA.isTombUnknown(e), `🔴 ${L}: a failed read throws TOMB_UNKNOWN (the caller's retryable answer), never null / a guest`); }   // 5f 12-22 (Codex #1045 P2, advisor B)
     reads.length = 0;
     for (const hdr of [null, undefined, 'direct', {}, { deployment: 'orders-app' }]) assert.strictEqual(await MA.cappMemberUid(mk(profile({ deleting_at: 1 })), hdr, UID), UID, `🔴 ${L}: forms unchanged`);
     assert.deepStrictEqual(reads, [], `🔴 ${L}: zero reads off capp`);

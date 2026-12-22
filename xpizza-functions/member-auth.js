@@ -38,12 +38,12 @@ async function memberUidOf(db, idToken, verifyIdToken) {
 }
 
 // 5f 12-22 (Codex #1045 P2, rule 6b; advisor ruling B): an UNKNOWN tombstone read is never a guest. A failed read THROWS an error whose
-// code is TOMB_UNKNOWN; every order-identity caller (createOrder, quoteRedemption, quoteDeliveryFor, chargeUidOf, chargeOnlineOrder via
+// code is TOMB_UNKNOWN; every order-identity caller (createOrder, quoteRedemption, quoteDeliveryFor, chargeUidOf, the card charge via
 // cappEligibleUid) maps it to its own retryable answer before any write, hold or charge. A bad / foreign / non-customer token stays a guest.
 const TOMB_UNKNOWN = 'TOMB_UNKNOWN';
 const tombUnknown = () => Object.assign(new Error('tombstone read failed'), { code: TOMB_UNKNOWN });
 const isTombUnknown = (e) => !!e && e.code === TOMB_UNKNOWN;
-// THE retryable answer of an HTTP identity caller (createOrder, chargeOnlineOrder, quoteRedemption): 503 unavailable + retryable +
+// THE retryable answer of an HTTP identity caller (createOrder, the card charge, quoteRedemption): 503 unavailable + retryable +
 // Retry-After 2, before any write, hold or charge — the generic retryable code the capp and the forms already treat as «try again»
 // (capp-api definitive() ⇒ the same id, never guest_cash_not_allowed). `shape`: the endpoint's own envelope ({ ok: false } on the quote).
 // The log line names the endpoint only (rule 20: never a uid).

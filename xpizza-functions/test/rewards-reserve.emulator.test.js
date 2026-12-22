@@ -74,7 +74,7 @@ const NOW = 1_700_000_000_000;
     //     points not stranded. db.ref shim: deleted_uids read null on #1 (pre), tombstoned on #2 (post).
     await seed('uRace', 100);
     let reads = 0;
-    const raceDb = { ref: (path) => (path === 'deleted_uids/uRace') ? { get: async () => { reads += 1; return { val: () => (reads >= 2 ? NOW : null) }; } } : db.ref(path) };
+    const raceDb = { ref: (path) => (path === 'deleted_uids/uRace') ? { toString: () => db.ref(path).toString(), root: db.ref(path).root, get: async () => { reads += 1; const v = reads >= 2 ? NOW : null; return { exists: () => v != null, val: () => v }; } }   /* the real ref's path + an exists() snapshot: the tomb read is gated (5f 12-22) */ : db.ref(path) };
     const rRace = await R.reserveRedemption(raceDb, { uid: 'uRace', rid: 'x_pizza', orderId: 'O1', cost: 8, canonical: canon(), orderFingerprint: 'FP1', configVersion: 2, now: NOW });
     assert.deepStrictEqual(rRace, { ok: false, reason: 'deleted' });
     assert.strictEqual(await node('uRace'), null); assert.strictEqual(reads, 2); ok('reserve post-commit TOCTOU: racing deletion → node purged, hold not stranded (both reads ran)');
