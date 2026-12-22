@@ -22,6 +22,11 @@ const HUNKS = Object.freeze([
   "was": "  // DISH PHOTOS A2 step 9: the reviewed diff carries the photo lines (active meta/photos vs the stored draft map) when wired\n  const diff = require('./review-diff').reviewDiff({ rid, live, liveExtraRecords: liveRes.extraRecords, draftBuilt, draftExtraRecords, photos: photos ? { active: activePhotos, draft: photoMap } : null, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, removal: require('./catalog-edit').removalDiffOptions(live, next) });   // S2-core §1.6: THE one canonical review diff (consequences ungated; the publish and the manager request compute the same)\n  /* 🔴 THE TOKEN MUST HASH WHAT PUBLISH WILL HASH, AND THAT IS THE STORED DRAFT — NOT THE BODY.\n"
  },
  {
+  "file": "catalog/pending-answer.js",
+  "now": "// lines). A field NOT here makes the answer null (unknown) — a new diff facet is a decision (PS-CLASSIFY pins it against real diffs).\nconst KNOWN_FIELDS = Object.freeze(['added', 'removed', 'renamed', 'changed', 'largeChangeSet', 'consequences', 'extras', 'structure', 'attachments', 'choices', 'sections', 'fiscal', 'reach', 'pricing']);   // pricing: B5 18c (Codex #1037) — the review diff's one server-owned pricing entry, counted by review-lines\n\n",
+  "was": "// lines). A field NOT here makes the answer null (unknown) — a new diff facet is a decision (PS-CLASSIFY pins it against real diffs).\nconst KNOWN_FIELDS = Object.freeze(['added', 'removed', 'renamed', 'changed', 'largeChangeSet', 'consequences', 'extras', 'structure', 'attachments', 'choices', 'sections', 'fiscal', 'reach']);\n\n"
+ },
+ {
   "file": "catalog/publish-edited-handler.js",
   "now": "  // the caller reports — that is the whole mechanism.\n  let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords, livePricing;\n  try {\n    const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)]);\n    ({ built: live, versionId: baseActiveVersionId, extraRecords: liveExtraRecords, livePricing } = activeRes);\n    ({ source: draft, updateTime: sourceUpdateTime } = draftRes);\n",
   "was": "  // the caller reports — that is the whole mechanism.\n  let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords;\n  try {\n    const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)]);\n    ({ built: live, versionId: baseActiveVersionId, extraRecords: liveExtraRecords } = activeRes);\n    ({ source: draft, updateTime: sourceUpdateTime } = draftRes);\n"
@@ -62,12 +67,22 @@ const HUNKS = Object.freeze([
   "was": "\nmodule.exports = { reviewDiff, s2OpPresent, s4OpPresent, choiceAppOnlyOf };\n"
  },
  {
+  "file": "catalog/review-lines.js",
+  "now": "const S2_CHIP = { Nuevo: 'add', Quitado: 'rem', Cambio: 'chg', Orden: 'chg' };\n// B5 18c (advisor 12-21, Option A) — the server's token-bound `pricing` entry (review-diff pricingEntry: the version's server-owned pricing\n// data would change) is ONE «Estructura» row, «Cambio». Copy APPROVED by the owner 12-21 (crop EXvMsz4U8wrfWQ8DGXBjHY).\nconst B5_COPY = Object.freeze({ pricingTitle: \"Cómo se calculan los precios\", pricingSub: \"Sherpa actualizó el cálculo de precios de este menú. Tus clientes ven los mismos precios.\" });\nconst b5Copy = (k) => (typeof B5_COPY[k] === 'string' ? B5_COPY[k] : `⟦b5.${k}⟧`);\nconst enN = (n) => (Number.isInteger(n) ? `Extras \\u00b7 en ${n} ${n === 1 ? 'producto' : 'productos'}` : 'Extras');\n",
+  "was": "const S2_CHIP = { Nuevo: 'add', Quitado: 'rem', Cambio: 'chg', Orden: 'chg' };\nconst enN = (n) => (Number.isInteger(n) ? `Extras \\u00b7 en ${n} ${n === 1 ? 'producto' : 'productos'}` : 'Extras');\n"
+ },
+ {
+  "file": "catalog/review-lines.js",
+  "now": "  }\n  if (d.pricing && typeof d.pricing === 'object') row(b5Copy('pricingTitle'), b5Copy('pricingSub'), 'Cambio', [], { pricing: true });   // B5 18c: one row, no data shown\n  return rows;\n",
+  "was": "  }\n  return rows;\n"
+ },
+ {
   "file": "portal/functions.js",
   "now": "  const { extras } = buildTablesForEdit(docs.itemDocs, docs.extraDocs);\n  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras,   // 1D add-product A: + the extras' records\n    livePricing: { key_mode: (preview.record || {}).key_mode, extras_model: (preview.record || {}).extras_model } };   // B5 18c: the live record's pricing pair, for the review (never folded into `built`)\n}\n",
   "was": "  const { extras } = buildTablesForEdit(docs.itemDocs, docs.extraDocs);\n  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras };   // 1D add-product A: + the extras' records\n}\n"
  }
 ].map((h) => Object.freeze(h)));
-const FILES = Object.freeze(["catalog/catalog-edit.js","catalog/edit-catalog-handler.js","catalog/publish-edited-handler.js","catalog/publish-request.js","catalog/review-diff.js","portal/functions.js"]);
+const FILES = Object.freeze(["catalog/catalog-edit.js","catalog/edit-catalog-handler.js","catalog/pending-answer.js","catalog/publish-edited-handler.js","catalog/publish-request.js","catalog/review-diff.js","catalog/review-lines.js","portal/functions.js"]);
 function peelB5Review(file, src) {
   const mine = HUNKS.filter((h) => h.file === file);
   if (!mine.length) return src;
