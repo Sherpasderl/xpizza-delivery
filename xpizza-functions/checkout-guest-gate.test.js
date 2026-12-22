@@ -334,6 +334,9 @@ const wire = (b) => JSON.parse(JSON.stringify(b));   // as the wire delivers it
     assert.strictEqual(await GATE.chargeUidOf(req('t'), slowTomb), undefined, '🔴 a slow tombstone read ⇒ unresolved');
     const errTomb = { ...mk(async () => ({ uid: 'u_a', customer: true })), getDatabase: () => ({ ref: () => ({ get: async () => { throw new Error('UNAVAILABLE'); } }) }) };
     assert.strictEqual(await GATE.chargeUidOf(req('t'), errTomb), undefined, '🔴 a tombstone read ERROR ⇒ unresolved');
+    // 5f 12-22 (Codex #1045 P2): cappMemberUid's own tombstone reads failing in app mode now THROW TOMB_UNKNOWN (was null = a guest) ⇒ unresolved
+    const privDown = { ...mk(async () => ({ uid: 'u_a', customer: true })), getDatabase: () => ({ ref: (p) => (withPath({ get: async () => ({ exists: () => false }), once: async () => { if (p.startsWith('user_private/')) throw new Error('UNAVAILABLE (test)'); return { exists: () => false }; } }, p)) }) };
+    assert.strictEqual(await GATE.chargeUidOf(req('t'), privDown), undefined, '🔴 TOMB-UNKNOWN chargeUidOf: cappMemberUid\'s user_private read failing (injected) ⇒ unresolved, never a guest (null)');
     assert.strictEqual(await GATE.chargeUidOf(req('t'), { ...mk(() => new Promise(() => {})), deadlineMs: 20 }), undefined, '🔴 FAIL-CLOSED: a hung verify is UNDECIDED (a timed-out member must get the generic 400, never the guest path)');
     assert.strictEqual(await GATE.chargeUidOf(req('t'), { ...mk(async () => { await new Promise((r) => setTimeout(r, 60)); return { uid: 'u_a', customer: true }; }), deadlineMs: 20 }), undefined, 'a slow member ⇒ undecided');
   }

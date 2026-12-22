@@ -3,7 +3,7 @@ const { withPath } = require('./test/_ref-path');   // the SDK's path API on fak
 // PLAN-3a-capp-member-reads r4 §R2.1 — member-auth.memberUidOf: the ONE member predicate of the capp's member reads. Its callers'
 // handler suites (my-orders.test.js M1, …) prove the wiring; this file pins the predicate itself, cell by cell. Run: node member-auth.test.js
 const assert = require('assert');
-const { memberUidOf, verifiedMemberUid, isMemberTombstoned } = require('./member-auth');
+const { memberUidOf, verifiedMemberUid, isMemberTombstoned, readTomb, cappMemberUid, cappEligibleUid, isTombUnknown, TOMB_UNKNOWN } = require('./member-auth');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -68,6 +68,32 @@ const UNAUTH = { status: 401, reason: 'unauthenticated' };
     assert.deepStrictEqual(writes, [], `🔴 ${failing} unreadable ⇒ nothing written`);
   }
   ok('an outage on EACH tombstone read alone ⇒ refused (the predicate rejects; never a uid, never «live»); nothing written');
+
+  // 6. 5f 12-22 (Codex #1045 P2, rule 6b; advisor ruling B): an UNKNOWN tombstone read is never a guest — readTomb (THE gated deleted_uids
+  //    read of the order identity paths), cappMemberUid (app mode) and cappEligibleUid THROW TOMB_UNKNOWN on a failed read; their callers
+  //    answer retryable. A live / deleted account and non-app modes are unchanged.
+  const getting = (db) => ({ reads: db.reads, ref: (p) => { const r = db.ref(p); return withPath({ once: r.once, get: r.once }, p); } });   // the SDK's get on the fake (gatedGet)
+  const live = getting(fakeDb({ user_profiles: { [U]: { name: 'Ana' } } }));
+  const gone = getting(fakeDb({ deleted_uids: { [U]: 1 } }));
+  assert.deepStrictEqual([(await readTomb(live, U)).exists(), (await readTomb(gone, U)).exists()], [false, true], 'TOMB-READ: live ⇒ not deleted, tombstoned ⇒ deleted');
+  assert.deepStrictEqual([await cappMemberUid(live, 'app', U), await cappMemberUid(gone, 'app', U)], [U, null], 'TOMB-CAPP: a live member stays, a deleted one is no member');
+  assert.deepStrictEqual([await cappEligibleUid(live, 'app', TOK.good), await cappEligibleUid(gone, 'app', TOK.good), await cappEligibleUid(live, 'app', TOK.staff)], [U, null, null], 'TOMB-ELIGIBLE: live ⇒ uid, deleted ⇒ null, a non-customer ⇒ null');
+  for (const failing of [`deleted_uids/${U}`, `user_private/${U}/deleted_at`, `user_profiles/${U}/deleting_at`]) {
+    const base = fakeDb({ user_profiles: { [U]: { name: 'Ana' } } });
+    const down = { reads: base.reads, ref: (p) => { const r = base.ref(p); const f = async () => { if (p === failing) throw new Error('rtdb unavailable (test)'); return r.once(); }; return withPath({ once: f, get: f }, p); } };
+    const caught = async (fn) => { try { return { v: await fn() }; } catch (e) { return { e }; } };
+    const c = await caught(() => cappMemberUid(down, 'app', U));
+    assert.ok(c.e && isTombUnknown(c.e) && c.e.code === TOMB_UNKNOWN, `🔴 TOMB-UNKNOWN cappMemberUid: ${failing} unreadable (injected) ⇒ throws TOMB_UNKNOWN, never null / a guest (${JSON.stringify(c.v)})`);
+    const el = await caught(() => cappEligibleUid(down, 'app', TOK.good));
+    assert.ok(el.e && isTombUnknown(el.e), `🔴 TOMB-UNKNOWN cappEligibleUid: ${failing} unreadable (injected) ⇒ throws TOMB_UNKNOWN (${JSON.stringify(el.v)})`);
+    if (failing.startsWith('deleted_uids/')) {
+      const rt = await caught(() => readTomb(down, U));
+      assert.ok(rt.e && isTombUnknown(rt.e), `🔴 TOMB-UNKNOWN readTomb: deleted_uids unreadable (injected) ⇒ throws TOMB_UNKNOWN (${JSON.stringify(rt.v)})`);
+    }
+    assert.strictEqual(await cappMemberUid(down, 'direct', U), U, `TOMB-UNKNOWN: outside app mode cappMemberUid does no read (forms byte-identical)`);
+  }
+  assert.ok(!isTombUnknown(new Error('bad token')) && !isTombUnknown(null), 'TOMB-UNKNOWN: any other error is not an unknown tombstone (a bad token stays a guest)');
+  ok('an unknown tombstone read is never a guest: readTomb / cappMemberUid (app) / cappEligibleUid throw TOMB_UNKNOWN on each failing read; live, deleted and non-app unchanged');
 
   FINISHED = true;
   console.log(`\nmember-auth: OK (${n})`);

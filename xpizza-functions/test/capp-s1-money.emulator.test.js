@@ -36,6 +36,16 @@ const { PLATFORM: PLATFORM_M, PLATFORM_CONTEXT: PCTX } = require('../platform-ma
 const APP_RETURN_DEFAULT = PLATFORM_M.sites.deployments.find((d) => d.app === 'orders' && d.context === PCTX).pay_return.default;
 stub('../pixelpay-hosted', (r) => ({ ...r, createHostedCharge: async (q) => { CHARGED.push(Number(q.amountLempiras)); RETURNS.push(q.completeUrl); return { ok: true, url: `https://pay.test/${q.pixelpayOrderId}` }; } }));
 stub('firebase-admin/auth', (r) => ({ ...r, getAuth: () => ({ verifyIdToken: async (t) => ({ uid: String(t), customer: true }) }) }));
+// 5f 12-22 (Codex #1045): INJECTED tombstone faults, labelled at each use — the REAL lib/rtdb-gate otherwise (pass-through):
+//   { get: n }       the n-th gated get of deleted_uids/* from now rejects (1 = the identity's read; 2 = the redemption reserve's own read)
+//   { listen: true } every gated deleted_uids listener rejects (member-auth isMemberTombstoned ⇒ cappMemberUid)
+let TOMB_FAULT = null; const TOMB_HITS = [];
+stub('../lib/rtdb-gate', (real) => {
+  const isTomb = (r) => /^\/?deleted_uids\//.test(String(real.pathOf(r)));
+  return { ...real,
+    gatedGet: (ref) => { if (TOMB_FAULT && TOMB_FAULT.get && isTomb(ref) && --TOMB_FAULT.get === 0) { TOMB_HITS.push('get'); return Promise.reject(new Error('rtdb outage (test)')); } return real.gatedGet(ref); },
+    afterGets: (r, register) => { if (TOMB_FAULT && TOMB_FAULT.listen && isTomb(r)) { TOMB_HITS.push('listen'); return Promise.reject(new Error('rtdb outage (test)')); } return real.afterGets(r, register); } };
+});
 
 const app = require('../index.js');
 const admin = require('firebase-admin');
@@ -69,7 +79,7 @@ function post(handler, body, hdr = {}) {
       try {
         const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAKE_SECRET}`, ...require('./_app-request').forBody(body, hdr) }, body: JSON.stringify(body) });
         const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
-        s.close(() => resolve({ status: r.status, json: j, text: t }));
+        s.close(() => resolve({ status: r.status, json: j, text: t, retryAfter: r.headers.get('retry-after') }));
       } catch (e) { s.close(() => reject(e)); }
     });
   });
@@ -305,6 +315,67 @@ async function oldBody(rid, build) {
     assert.strictEqual(co.total_cents, net, `🔴 ${rid}: the stored cash total == the quoted net EXACTLY (free item uncharged, no undercharge)`);
     let r = await resv(rid, cb.order_id); let wl = await wallet(rid);
     assert.deepStrictEqual([r && r.state, r && r.cost, wl.balance, wl.reserved], ['reserved', cost, BALANCE[rid], cost], `🔴 ${rid} cash: reservation reserved for exactly the cost; balance untouched`);
+    // ── 5f 12-22 (Codex #1045 P1): a cash-REDEMPTION order and a plain cash order by the same member, SIMULTANEOUSLY — the reserve's own
+    //    deleted_uids read (rewards-reserve isDeleted) was a plain get() beside cappMemberUid's gated listener (SDK #10653): it left an
+    //    orphaned listener and the next identity resolution answered null for a live member. 3 rounds, then a sequential order; all the member's.
+    const pq = await quote(rid, s.items, auth); assert.ok(pq.json && pq.json.ok && pq.json.quote_token, `${rid} OVERLAP premise: a plain signed quote (${pq.text.slice(0, 160)})`);
+    const plain = () => bodyOf(rid, 'cash', cart, { quote_token: pq.json.quote_token, expected_net_cents: pq.json.net_total_cents });
+    for (let round = 1; round <= 3; round += 1) {
+      await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 }); await clean();
+      const rb = bodyOf(rid, 'cash', cart, { redeem: REWARD[rid], quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents });
+      const pb = plain();
+      const pair = await Promise.all([post(app.createOrder, rb, auth), post(app.createOrder, pb, auth)]);
+      for (const [i, x] of pair.entries()) {
+        const id = [rb, pb][i].order_id;
+        assert.strictEqual(x.status, 200, `🔴 ${rid} OVERLAP round ${round}: the member's simultaneous ${i ? 'plain' : 'reward'} cash order is placed, never refused as a guest (${x.status} ${x.text.slice(0, 160)})`);
+        assert.strictEqual((await order(id)).customer_uid, UID, `🔴 ${rid} OVERLAP round ${round}: the ${i ? 'plain' : 'reward'} order is the member's`);
+      }
+      await clean();
+      const later = plain(); const lx = await post(app.createOrder, later, auth);
+      assert.ok(lx.status === 200 && (await order(later.order_id)).customer_uid === UID, `🔴 ${rid} OVERLAP round ${round}: the next sequential order in the warm instance is the member's (${lx.status} ${lx.text.slice(0, 160)})`);
+    }
+    ok(`${rid}: OVERLAP — 3 rounds of a simultaneous reward cash order + plain cash order by one member, then a sequential one: every order placed and the member's (Codex #1045 P1)`);
+    // ── 5f 12-22 (Codex #1045 P2, advisor B): an UNKNOWN tombstone read is never a guest — INJECTED faults, one per caller and per source
+    //    (the identity's gated get; cappMemberUid's gated listener): 503 unavailable + retryable (+ Retry-After 2 on the order paths),
+    //    before any write, hold or charge. Then the redemption reserve's own read failing keeps TODAY's exact outcome (rule 27 / 17). ──
+    {
+      const tree = async () => JSON.stringify([(await rtdb.ref('orders').get()).val(), (await rtdb.ref('rate_limits').get()).val(), await wallet(rid), (await rtdb.ref('pending_orders').get()).val()]);
+      const fault = async (spec, fn) => { TOMB_FAULT = { ...spec }; TOMB_HITS.length = 0; try { return await fn(); } finally { TOMB_FAULT = null; } };
+      const UNAV = { error: 'unavailable', retryable: true }; const UNAV_OK = { ok: false, error: 'unavailable', retryable: true };
+      const qrb = { restaurant_id: rid, items: s.items, redeem: REWARD[rid], mode: 'delivery', pin: { ...PIN, confirmed: true }, ...(APP_SHAPE ? { entry_mode: 'app' } : {}) };
+      for (const [src, spec] of [['the identity\'s deleted_uids get', { get: 1 }], ['cappMemberUid\'s listener', { listen: true }]]) {
+        await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 }); await clean(); CHARGED.length = 0;
+        const t0 = await tree();
+        const cb2 = bodyOf(rid, 'cash', cart, { redeem: REWARD[rid], quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents });
+        const c2 = await fault(spec, () => post(app.createOrder, cb2, auth));
+        assert.deepStrictEqual([c2.status, c2.json, c2.retryAfter], [503, UNAV, '2'], `🔴 ${rid} TOMB-FAULT createOrder (${src}, injected): 503 unavailable retryable, never guest_cash_not_allowed (${c2.text.slice(0, 160)}; hits ${TOMB_HITS})`);
+        const k2 = await fault(spec, () => post(app.chargeOnlineOrder, bodyOf(rid, 'online', cart), auth));
+        assert.deepStrictEqual([k2.status, k2.json, k2.retryAfter, CHARGED.length], [503, UNAV, '2', 0], `🔴 ${rid} TOMB-FAULT chargeOnlineOrder (${src}, injected): 503 unavailable retryable, nothing charged (${k2.text.slice(0, 160)})`);
+        assert.strictEqual(await tree(), t0, `🔴 ${rid} TOMB-FAULT (${src}): createOrder + chargeOnlineOrder wrote nothing (no order, no rate token, no hold, no pending record)`);
+        const q2 = await fault(spec, () => post(app.quoteRedemption, qrb, auth));
+        assert.deepStrictEqual([q2.status, q2.json, q2.retryAfter], [503, UNAV_OK, '2'], `🔴 ${rid} TOMB-FAULT quoteRedemption (${src}, injected): 503 unavailable retryable, never login_required (${q2.text.slice(0, 160)})`);
+        if (APP_SHAPE) {
+          const o2 = await fault(spec, () => quote(rid, s.items, auth));
+          assert.deepStrictEqual([o2.status, o2.json], [503, UNAV_OK], `🔴 ${rid} TOMB-FAULT quoteOrder / quoteDeliveryFor (${src}, injected): 503 unavailable retryable, never priced as a guest (${o2.text.slice(0, 160)})`);
+        }
+        const cg = await fault(spec, () => post(app.chargeOnlineOrder, bodyOf(rid, 'cash', cart), auth));
+        assert.ok(cg.json && cg.json.error !== 'guest_cash_not_allowed', `🔴 ${rid} TOMB-FAULT chargeUidOf (${src}, injected): a cash body at the card endpoint takes the generic answer, never guest_cash_not_allowed (${cg.text.slice(0, 160)})`);
+      }
+      // the reserve's own read (the SECOND gated deleted_uids get of the request, after the identity's): today's exact outcome, no hold
+      await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 }); await clean();
+      const cb3 = bodyOf(rid, 'cash', cart, { redeem: REWARD[rid], quote_token: qr.json.quote_token, expected_net_cents: qr.json.net_total_cents });
+      const c3 = await fault({ get: 2 }, () => post(app.createOrder, cb3, auth));
+      assert.deepStrictEqual([c3.status, c3.json, TOMB_HITS], [409, { error: 'redemption_reserve_failed', reason: 'error' }, ['get']], `🔴 ${rid} TOMB-FAULT reserve (createOrder, injected): today's exact 409 redemption_reserve_failed / error (${c3.text.slice(0, 160)})`);
+      assert.deepStrictEqual([await order(cb3.order_id), await resv(rid, cb3.order_id), (await wallet(rid)).reserved], [null, null, 0], `🔴 ${rid} TOMB-FAULT reserve (createOrder): no order, no reservation, nothing held`);
+      await clean(); CHARGED.length = 0;
+      const qk3 = await post(app.quoteRedemption, qrb, auth);
+      const kb3 = bodyOf(rid, 'online', cart, { redeem: REWARD[rid], quote_token: qk3.json.quote_token, expected_net_cents: qk3.json.net_total_cents });
+      const k3 = await fault({ get: 2 }, () => post(app.chargeOnlineOrder, kb3, auth));
+      assert.deepStrictEqual([k3.status, k3.json, TOMB_HITS, CHARGED.length], [409, { error: 'redemption_reserve_failed', reason: 'error', order_id: kb3.order_id }, ['get'], 0], `🔴 ${rid} TOMB-FAULT reserve (chargeOnlineOrder, injected): today's exact 409 redemption_reserve_failed / error, nothing charged (${k3.text.slice(0, 160)})`);
+      assert.deepStrictEqual([await resv(rid, kb3.order_id), (await wallet(rid)).reserved], [null, 0], `🔴 ${rid} TOMB-FAULT reserve (chargeOnlineOrder): no reservation, nothing held`);
+      await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 }); await clean(); CHARGED.length = 0;
+    }
+    ok(`${rid}: TOMB-FAULT — an unknown tombstone read (the identity's get, cappMemberUid's listener; injected) is 503 unavailable + retryable at createOrder / chargeOnlineOrder / quoteRedemption / quoteOrder, never a guest, nothing written; the reserve's own read failing keeps today's 409 (Codex #1045 P2)`);
     // card: bound; exact captured amount; the ISSUED body resumes the SAME checkout (same reservation, no second hold); confirm
     // consumes exactly the cost; then a second reward checkout, cancelled → released exactly
     await rtdb.ref(`user_rewards/${UID}/${rid}`).set({ balance: BALANCE[rid], reserved: 0 });
