@@ -22,6 +22,7 @@
   "auth-errors.test.mjs",
   "auth.js",
   "availability.js",
+  "b5r-fold.mjs",
   "boot.js",
   "branch-1b-logic.js",
   "branch-1b-logic.test.mjs",
