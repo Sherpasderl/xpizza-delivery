@@ -61553,5 +61553,35 @@
   "kills_with": [
    "the value cell holds exactly one child"
   ]
+ },
+ {
+  "id": "b5r-14",
+  "slice": "b5-review-pricing",
+  "label": "the pending-menu classifier forgets the pricing entry again (a pricing save deletes Inicio's answer)",
+  "file": "catalog/pending-answer.js",
+  "from": "'fiscal', 'reach', 'pricing']);",
+  "to": "'fiscal', 'reach']);",
+  "command": [
+   "node",
+   "catalog/pricing-review.test.js"
+  ],
+  "kills_with": [
+   "PR-SUMMARY"
+  ]
+ },
+ {
+  "id": "b5r-15",
+  "slice": "b5-review-pricing",
+  "label": "the server copy of the review model loses the pricing row (counts 0 where the portal counts 1)",
+  "file": "catalog/review-lines.js",
+  "from": "  if (d.pricing && typeof d.pricing === 'object') row(b5Copy('pricingTitle'), b5Copy('pricingSub'), 'Cambio', [], { pricing: true });   // B5 18c: one row, no data shown\n",
+  "to": "",
+  "command": [
+   "node",
+   "catalog/review-lines-sync.guard.test.js"
+  ],
+  "kills_with": [
+   "RL-BYTES"
+  ]
  }
 ]

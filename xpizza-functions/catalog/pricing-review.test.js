@@ -60,7 +60,9 @@ async function world(rid) {
   const request = async (s) => quiet(() => PR.requestPublishCore({ fs, db: rtdb, now: () => 5000, readActiveBuilt: reader, readDraft: (r) => PR.readDraftFrom(fs, r) }, { uid: 'mgrOn01', token: {} }, { restaurantId: rid, token: s.body.token }));
   const populate = async () => { const r = await POP.run({ fs, rid, extrasModel: MODEL[rid], apply: true }); assert.strictEqual(r.ok, true, `premise ${rid}: populate (${JSON.stringify(r)})`); };
   const active = () => CF.getActiveVersionId(fs, rid);
-  return { fs, save, publish, request, populate, active, noPricingReader, rid, draft: async () => (await PR.readDraftFrom(fs, rid)).source };
+  // Codex #1037 P2-1: the STORED Inicio answer the save's writer leaves (restaurants/{rid}/meta/pending_summary), read back from the store
+  const summary = async () => { const sn = await fs.collection('restaurants').doc(rid).collection('meta').doc('pending_summary').get(); return sn.exists ? sn.data().has_pending : 'deleted'; };
+  return { fs, save, publish, request, populate, active, noPricingReader, rid, summary, draft: async () => (await PR.readDraftFrom(fs, rid)).source };
 }
 
 (async () => {
@@ -79,6 +81,7 @@ async function world(rid) {
       assert.strictEqual('fiscalAckRequired' in a.body, 'fiscalAckRequired' in b.body, `🔴 PR-EQUAL ${rid}: the waiver answer is unchanged`);
       const p = portalOf(a, rid);
       assert.deepStrictEqual([p.total, p.hasNothing, p.canPublish], [0, true, false], `🔴 PR-EQUAL ${rid}: an unchanged draft is still «nothing to publish» in the portal`);
+      assert.strictEqual(await w.summary(), false, `🔴 PR-SUMMARY ${rid}: an unchanged draft stores has_pending false (Inicio «Todo en orden»)`);
       if (fiscal) { const q = await w.request(b); assert.deepStrictEqual([q.status, q.body.error], [409, 'nothing_to_publish'], `🔴 PR-EQUAL ${rid}: and for the manager's request (the latest save's token)`); }
     }
     // ── R2: pricing-only (the owner's 18c state) ⇒ one entry, one line, «Publicar» enables, no seal, the request agrees, the publish goes ──
@@ -94,6 +97,7 @@ async function world(rid) {
       assert.strictEqual(s.body.fiscalAckRequired, false, `🔴 PR-WAIVED ${rid}: a pricing-only save needs no fiscal acknowledgement (the ONE fiscalAckWaived)`);
       const p = portalOf(s, rid);
       assert.deepStrictEqual([p.total, p.hasNothing, p.canPublish, p.needsSeal], [1, false, true, false], `🔴 PR-PORTAL ${rid}: one line, «Publicar» enables, no seal (${JSON.stringify(p)})`);
+      assert.strictEqual(await w.summary(), true, `🔴 PR-SUMMARY ${rid}: the pricing-only save stores has_pending true — Inicio keeps «Tenés cambios sin publicar» (Codex #1037)`);
       assert.deepStrictEqual(p.structure.map((r) => [r.name, r.sub, r.chip]), [['Cómo se calculan los precios', 'Sherpa actualizó el cálculo de precios de este menú. Tus clientes ven los mismos precios.', 'chg']], `🔴 PR-ROW ${rid}: one «Cambio» row, the owner-approved copy`);
       const q = await w.request(s);
       if (fiscal) assert.deepStrictEqual([q.status, q.body.ok], [200, true], `🔴 PR-REQUEST ${rid}: the manager's request agrees — a real change (${show(q)})`);
@@ -102,6 +106,7 @@ async function world(rid) {
       const pub = await w.publish(s);   // NO fiscalAck
       assert.strictEqual(pub.status, 200, `🔴 PR-PUBLISH ${rid}: the pricing-only publication goes through without a seal (${show(pub)})`);
       assert.notStrictEqual(await w.active(), v0, `🔴 PR-PUBLISH ${rid}: a new version is active`);
+      assert.strictEqual(await w.summary(), false, `🔴 PR-SUMMARY ${rid}: the publish's writer stores has_pending false (draft = what it just published)`);
       const after = await w.save();
       assert.ok(!('pricing' in after.body.diff), `🔴 PR-AFTER ${rid}: after the publication the pricing data is equal again`);
       assert.deepStrictEqual(portalOf(after, rid).total, 0, `🔴 PR-AFTER ${rid}: nothing to publish`);
@@ -131,6 +136,7 @@ async function world(rid) {
       assert.strictEqual(s.status, 200, `premise ${rid}: ${show(s)}`);
       assert.ok(s.body.diff.pricing && (s.body.diff.changed || []).some((c) => c.field === 'price'), `🔴 PR-MIXED ${rid}: both the pricing entry and the price line`);
       assert.notStrictEqual(s.body.fiscalAckRequired, false, `🔴 PR-MIXED ${rid}: a price change is never waived`);
+      assert.strictEqual(await w.summary(), true, `🔴 PR-SUMMARY ${rid}: pricing + a price edit stores has_pending true (Codex #1037)`);
       const p = portalOf(s, rid);
       assert.strictEqual(p.needsSeal, fiscal, `🔴 PR-MIXED ${rid}: the seal is required exactly on the fiscal brand`);
       if (fiscal) {
@@ -143,7 +149,8 @@ async function world(rid) {
   ok('equal pricing data: the diff is byte-identical (no key), the waiver answer and «nothing to publish» are today\'s');
   ok('pricing-only: one entry naming both pairs, no other line, fiscalAckRequired false, one «Cambio» row (approved copy), «Publicar» enables with no seal, the request agrees, the publication goes and leaves draft = live');
   ok('one rule: only the record\'s pair differs (structures equal) ⇒ the manager\'s request is a change, not nothing_to_publish');
+  ok('the stored Inicio answer (pending_summary): false when unchanged and after the publication, true for pricing-only and pricing + a price edit');
   ok('pricing + a price change: the seal stays on the fiscal brand (refused without it, published with it); non-fiscal unchanged');
   FINISHED = true;
-  console.log('\npricing-review: OK (4)');
+  console.log('\npricing-review: OK (5)');
 })().catch((e) => { console.error('pricing-review: FAILED —', e && (e.stack || e.message)); process.exit(1); });
