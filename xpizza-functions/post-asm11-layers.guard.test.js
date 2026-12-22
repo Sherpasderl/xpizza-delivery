@@ -14,6 +14,11 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const L = require('./tools/post-asm11-layers');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
+// duid-gate (advisor ruling (A), 12-22): INNER entries whose disk lines are ADJACENT (n, n+1) form ONE -U0 hunk, so they are compared, in
+// file order, as their concatenation; every other entry stays 1:1. Ownership stays per layer (no entry is relabelled).
+const mergeAdjacent = (hs, disk) => hs.reduce((acc, h) => { const p = acc[acc.length - 1];
+  if (p && disk.indexOf(p.end) + p.end.length - 1 === disk.indexOf(h.now)) acc[acc.length - 1] = { now: p.now + h.now.slice(1), was: p.was + h.was.slice(1), end: h.now };
+  else acc.push({ now: h.now, was: h.was, end: h.now }); return acc; }, []).map(({ now, was }) => ({ now, was }));
 const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
 
 // r1 (Codex #172 P1-b): the hook owns index.js AND pixelpay-hosted-charge.js — each owned file is pinned the same way
@@ -86,7 +91,17 @@ for (const f of L.INNER_FILES) {
   }
   assert.ok(raw.every((h) => h.now.length && h.was.length), `🔴 POST-ASM11 INNER: ${f} has a pure insertion / deletion hunk (an INNER swap needs both sides)`);
   const got = raw.map((h) => ({ now: `\n${h.now.join('\n')}\n`, was: `\n${h.was.join('\n')}\n` }));
-  assert.deepStrictEqual(L.INNER.filter((h) => h.file === f).map((h) => ({ now: h.now, was: h.was })), got, `🔴 POST-ASM11 INNER: ${f}'s swaps are exactly the diff of disk vs (disk − INNER), one line each, in diff order`);
+  assert.deepStrictEqual(mergeAdjacent(L.INNER.filter((h) => h.file === f), disk), got, `🔴 POST-ASM11 INNER: ${f}'s swaps are exactly the diff of disk vs (disk − INNER), one line each, in diff order`);
+}
+{ // the adjacency rule's own cells (advisor 12-22): disk lines a/b adjacent, c two lines below
+  const disk = '\nx\nA2\nB2\ny\nC2\nz\n', a = { now: '\nA2\n', was: '\nA1\n' }, b = { now: '\nB2\n', was: '\nB1\n' }, c = { now: '\nC2\n', was: '\nC1\n' };
+  const hunk = { now: '\nA2\nB2\n', was: '\nA1\nB1\n' };
+  assert.deepStrictEqual(mergeAdjacent([a, b, c], disk), [hunk, { now: c.now, was: c.was }], '🔴 POST-ASM11 ADJ: two adjacent entries (two layers) pass as one hunk');
+  assert.notDeepStrictEqual(mergeAdjacent([b, a, c], disk), [hunk, { now: c.now, was: c.was }], '🔴 POST-ASM11 ADJ: misordered adjacent entries are refused');
+  assert.notDeepStrictEqual(mergeAdjacent([a, c], disk), [hunk, { now: c.now, was: c.was }], '🔴 POST-ASM11 ADJ: a hunk line with no entry (missing) is refused');
+  assert.notDeepStrictEqual(mergeAdjacent([a, b, c], disk), [{ now: '\nA2\n', was: '\nA1\n' }, { now: '\nB2\n', was: '\nB1\n' }, { now: c.now, was: c.was }], '🔴 POST-ASM11 ADJ: an entry beyond the hunk (extra) is refused');
+  assert.deepStrictEqual(mergeAdjacent([b, c], disk), [{ now: b.now, was: b.was }, { now: c.now, was: c.was }], '🔴 POST-ASM11 ADJ: non-adjacent entries stay 1:1');
+  ok('INNER adjacency (duid-gate, advisor 12-22): adjacent entries of two layers compare as ONE hunk in file order; misordered, missing or extra lines refused; non-adjacent stay 1:1');
 }
 const innerLayers = [...new Set(L.INNER.map((h) => h.layer))];
 assert.ok(innerLayers.every((x) => L.ORDER.includes(x) && !L.HUNKS.some((h) => h.layer === x)) && [...L.ORDER.slice(-innerLayers.length)].sort().join() === [...innerLayers].sort().join(), '🔴 POST-ASM11 INNER: its layer is declared LAST in ORDER (newest) and owns no HUNKS');

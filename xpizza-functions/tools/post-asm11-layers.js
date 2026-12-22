@@ -14,7 +14,7 @@ const BASE = '31f05c8a40c35fe0c442be8839593954c3afc8b1';
 // the LANDING order of the layers (oldest → newest): a new lane APPENDS its name here and its hunks at the end of HUNKS
 // (payouts-s3, payouts-s5 and payouts-s11 are declared before the INNER layers they landed after: each ONE hunk is a pure insertion, so it is a HUNK — and every HUNK layer
 // precedes the INNER tail; its line sits after every older index.js hunk and before v6-pin's, so the per-file diff order still holds)
-const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'merit', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now', 'gcp-cost-p1a', 'min-version']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps (Codex #827 P1-2: orders acquired IN PARALLEL in the batch), flag default OFF ⇒ byte-equivalent. min-version (INNER, newest; asm20 step 5): the driver min-version gate's index.js swaps
+const ORDER = Object.freeze(['order-owner', 'uid-path', 'payouts-s3', 'payouts-s5', 'payouts-s11', 'account-delete-s3-signup', 'merit', 'v6-pin', 'rtdb-gate', 'entry-mode', 'account-delete-s3', 'v6-pin-inner', 's1-admission', 'staff-push-s2', 'staff-push-b3', 'pin-rollout', 'payouts-s8b-l', 'g6-s1', 'payouts-oneclock', 'd9-server-now', 'gcp-cost-p1a', 'min-version', 'duid-gate']);   // asm18 §2a: payouts-s10's only entry (its admit move) is superseded by g6-s1, so the layer is dropped. gcp-cost-p1a (INNER, newest): the sweepPendingOrders P1a bounded-read cutover — 3 both-sided swaps (Codex #827 P1-2: orders acquired IN PARALLEL in the batch), flag default OFF ⇒ byte-equivalent. min-version (INNER, newest; asm20 step 5): the driver min-version gate's index.js swaps
 const HUNKS = Object.freeze([
  {
   "layer": "order-owner",
@@ -288,6 +288,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (createOrder), before the tip check and the guest gates\n",
   "was": "\n  if (!ridDefaulted) console.log(`createOrder: restaurant_id=${restaurantId}`);\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate (advisor 12-21): createOrder's attribution read of deleted_uids through lib/rtdb-gate gatedGet (cappMemberUid's gated listener on this path — SDK #10653)",
+  "file": "index.js",
+  "now": "\n        const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)\n",
+  "was": "\n        const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues\n"
  },
  {
   "layer": "account-delete-s3",
@@ -575,6 +582,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError }); const entryMode = require('./entry-mode').applyEntryMode(body, { rid: restaurantId, clientHdr }); if (entryMode.refuse) return res.status(400).json({ ok: false, error: entryMode.refuse });   // entry-mode r1: «app order» from VERIFIED facts (the manifest), resolved ONCE here (quoteRedemption), before the tip check and the guest gates\n",
   "was": "\n      if (ridError) return res.status(400).json({ ok: false, error: 'bad_request', detail: ridError });\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate (advisor 12-21): quoteRedemption's deleted_uids read through lib/rtdb-gate gatedGet (cappMemberUid's gated listener on this path — SDK #10653)",
+  "file": "index.js",
+  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid));   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)\n",
+  "was": "\n            const tomb = await db.ref('deleted_uids/' + dec.uid).get();\n"
  },
  {
   "layer": "account-delete-s3",
