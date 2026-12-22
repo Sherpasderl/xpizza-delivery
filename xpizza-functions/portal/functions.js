@@ -40,7 +40,8 @@ async function readActiveBuiltForEdit(rid) {
   if (versionId == null) throw new Error(`no_active_version: ${rid}`);   // fail-closed: nothing to diff against
   const [preview, docs] = await Promise.all([previewVersionForEdit(fs, rid, versionId), readVersionDocsForEdit(fs, rid, versionId)]);
   const { extras } = buildTablesForEdit(docs.itemDocs, docs.extraDocs);
-  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras };   // 1D add-product A: + the extras' records
+  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras,   // 1D add-product A: + the extras' records
+    livePricing: { key_mode: (preview.record || {}).key_mode, extras_model: (preview.record || {}).extras_model } };   // B5 18c: the live record's pricing pair, for the review (never folded into `built`)
 }
 
 exports.editCatalog = onRequest(

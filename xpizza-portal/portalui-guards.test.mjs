@@ -30,6 +30,7 @@ import { STR34_BASE, STR34_FOLD } from './str34-fold.mjs';
 import { RL_BASE, RL_FOLD } from './rl-fold.mjs';
 import { B12B_BASE, B12B_FOLD } from './b12b-fold.mjs';
 import { G7C_BASE, G7C_FOLD } from './g7c-fold.mjs';
+import { B5R_BASE, B5R_FOLD } from './b5r-fold.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const BASE = '613f7e08';
@@ -49,7 +50,19 @@ const BASE = '613f7e08';
 // TWO NEWEST layers, siblings above RL (asm21 merge): B12b CATEGORY AUTHORING (b12b-fold.mjs, PLAN-portal-B12b-category-authoring-r0)
 // and G7a A1 COPY (g7c-fold.mjs, owner-approved 2026-12-13). Both are folded out of the raw bytes at the very lowest read, so RL, STR34,
 // RGB, REND and every older pin judge exactly what they judged before; the B12B and G7C tests pin each on disk.
-const rawBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+const fileBytes = (f) => readFileSync(join(DIR, f), 'utf8');
+// B5 18c REVIEW-PRICING (b5r-fold.mjs, asm20.1, advisor 12-21) is MAIN's newest layer (older than asm21's two): folded out of the file bytes
+// at the very lowest read, so the asm21 layers below and RL and every older pin judge exactly what they judged before. Its hunk (review.js)
+// is disjoint from B12B's and G7C's, so the order is immaterial; the B5R test pins it on disk.
+function withoutB5R(f, src) {
+  let out = src;
+  for (const [now, was] of B5R_FOLD[f] || []) {
+    assert.equal(out.split(now).length - 1, 1, `B5R hunk occurs exactly once in ${f}: ${now.trim().slice(0, 80)}`);
+    out = out.replace(now, () => was);
+  }
+  return out;
+}
+const rawBytes = (f) => withoutB5R(f, fileBytes(f));
 function withoutB12B(f, src) {
   let out = src;
   for (const [now, was] of B12B_FOLD[f] || []) {
@@ -296,6 +309,16 @@ test('B12b category authoring: app.js / editor.js / extras-logic.js / render.js 
   }
   assert.throws(() => withoutB12B('render.js', rawBytes('render.js').replace('Tu menú está vacío', 'Tu menú está vacíoX')), 'an edit INSIDE a render.js hunk breaks the fold');
   assert.throws(() => withoutB12B('review.js', rawBytes('review.js').replace('Volver a editar', 'Volver a editarX')), 'an edit INSIDE a review.js hunk breaks the fold');
+});
+
+test('B5 18c review-pricing layer: review.js gains exactly the named hunk — folding it out gives B5R_BASE byte-for-byte', () => {
+  assert.deepEqual(Object.keys(B5R_FOLD), ['review.js'], 'the layer touches review.js only');
+  const was = execFileSync('git', ['show', `${B5R_BASE}:xpizza-portal/review.js`], { cwd: DIR, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const own = (f) => withoutG7C(f, withoutB12B(f, fileBytes(f)));   // asm21 merge: the NEWER asm21 layers are peeled first, so this pin judges only B5R's own hunk
+  assert.notEqual(withoutB5R('review.js', own('review.js')), own('review.js'), 'non-vacuity: the fold changes something');
+  assert.equal(withoutB5R('review.js', own('review.js')), was, `review.js minus the layer ≠ ${B5R_BASE}`);
+  assert.notEqual(withoutB5R('review.js', own('review.js') + '\n// stray\n'), was, 'non-vacuity: a stray edit survives the fold (and fails the pin)');
+  assert.throws(() => withoutB5R('review.js', own('review.js').replace('else if (r.parts.length) v.append', 'else if (r.parts.length > 0) v.append')), 'an edit INSIDE the hunk breaks the fold');
 });
 
 test('the review line model layer: app.js / review.js / photo-logic.js / render.js / item-edit-logic.js gain exactly the named hunks — folding them out gives RL_BASE byte-for-byte', () => {

@@ -60,7 +60,12 @@ ok(`${A.FILES.length} files, ${A.HUNKS.length} hunks: each file minus the asm21 
 
 // COVERAGE — from the registry: every tools/*inverse*.js / *layers*.js that owns a hunk in an asm21 file reaches peelB5 first
 {
-  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'asm21-module-inverse.js' && f !== 'b5-module-inverse.js');
+  // the hook's own inner peels (peelB5's LEADING `src = require('./X').fn(file, src);` statements: this layer, then main's B5 18c layer) are
+  // part of the hook, never pin tools — parsed from peelB5 itself, as b5-inverse.guard does (asm21 merge of main cda3c748a)
+  const PB = /^function peelB5\(file, src\) \{\n((?:\s*src = require\('\.\/[\w-]+'\)\.\w+\(file, src\);[^\n]*\n)+)/m.exec(fs.readFileSync(path.join(__dirname, 'b5-module-inverse.js'), 'utf8'));
+  const INNER_HOOK = new Set(PB ? [...PB[1].matchAll(/require\('\.\/([\w-]+)'\)/g)].map((x) => `${x[1]}.js`) : []);
+  assert.ok(INNER_HOOK.has('asm21-module-inverse.js') && INNER_HOOK.has('b5r-module-inverse.js'), `premise: the hook's inner peels are parsed from peelB5 itself (${[...INNER_HOOK].join(', ')})`);
+  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'asm21-module-inverse.js' && f !== 'b5-module-inverse.js' && !INNER_HOOK.has(f));
   assert.ok(tools.length >= 120, `premise: the registry is read (${tools.length} tools)`);
   const CALL = /^\s*src = require\('\.\/b5-module-inverse'\)\.peelB5\((file|'index\.js'), src\);/;
   const G = fs.readFileSync(path.join(T, 'b5-inverse.guard.test.js'), 'utf8');

@@ -3,7 +3,7 @@
 // OUT of catalog/pending-summary.js so getMyBranches' static closure never carries the model (portal/ops-split pins that closure).
 // Every top-level field a review diff carries today. The model draws from all but `fiscal` / `reach` (facts the screen never lists as
 // lines). A field NOT here makes the answer null (unknown) — a new diff facet is a decision (PS-CLASSIFY pins it against real diffs).
-const KNOWN_FIELDS = Object.freeze(['added', 'removed', 'renamed', 'changed', 'largeChangeSet', 'consequences', 'extras', 'structure', 'attachments', 'choices', 'sections', 'fiscal', 'reach']);
+const KNOWN_FIELDS = Object.freeze(['added', 'removed', 'renamed', 'changed', 'largeChangeSet', 'consequences', 'extras', 'structure', 'attachments', 'choices', 'sections', 'fiscal', 'reach', 'pricing']);   // pricing: B5 18c (Codex #1037) — the review diff's one server-owned pricing entry, counted by review-lines
 
 /* pendingOf(diff, ctx) → true | false | null — the review model's own answer; null for anything it cannot classify */
 function pendingOf(diff, ctx) {

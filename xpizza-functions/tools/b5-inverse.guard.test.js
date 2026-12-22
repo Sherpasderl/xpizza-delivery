@@ -39,11 +39,40 @@ for (const f of B.FILES) {
   }
 }
 assert.strictEqual(B.peelB5('tb-unowned.js', 'x\n'), 'x\n', 'an unowned file passes through');
+// B5 18c review-pricing (asm20.1): tools/b5r-module-inverse.js, peeled by peelB5 FIRST — each file it owns minus its hunks IS its base
+{
+  const R = require('./b5r-module-inverse');
+  const rbase = (f) => cp.execFileSync('git', ['show', `${R.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
+  assert.ok(R.FILES.length >= 5 && R.HUNKS.length >= 10, `non-vacuity: the 18c layer owns files and hunks (${R.FILES.length} / ${R.HUNKS.length})`);
+  for (const f of R.FILES) {
+    const d = require('./asm21-module-inverse').peelAsm21(f, disk(f)); const b = rbase(f); const p = R.peelB5Review(f, d);   // asm21 merge: the NEWER asm21 layer is peeled first (as peelB5 does), so this judges only the 18c hunks
+    assert.notStrictEqual(d, b, `non-vacuity: ${f} carries 18c edits`);
+    assert.strictEqual(p, b, `🔴 B5R-INV-BASE: ${f} minus the 18c hunks is not ${R.BASE}:${f} (regenerate: D4c-grill/b5-build/gen-b5r-inverse.js)`);
+    assert.strictEqual(R.peelB5Review(f, p), p, `🔴 B5R-INV-AGAIN: ${f}: a second call on a peeled read changes nothing`);
+    for (const h of R.HUNKS.filter((x) => x.file === f)) {
+      assert.throws(() => R.peelB5Review(f, d + h.now), /occurs \d+ times/, `🔴 B5R-INV-DUPLICATE: ${f}: a duplicated hunk is refused`);
+      const k = Math.floor(h.now.length / 2); const t = d.replace(h.now, h.now.slice(0, k) + '\u0001' + h.now.slice(k + 1));
+      let bad; try { bad = R.peelB5Review(f, t) !== b; } catch (_) { bad = true; }
+      assert.ok(bad, `🔴 B5R-INV-TAMPER: ${f}: a byte inside a hunk never reads as the base`);
+    }
+  }
+  const pf = R.HUNKS.filter((h) => h.file === 'portal/functions.js');
+  assert.ok(pf.length >= 1, 'premise: the 18c layer owns a portal/functions.js hunk (it rides the index.js fold)');
+  const fold = require('./portal-split').foldPortalSplit();
+  for (const h of pf) { assert.strictEqual(disk('portal/functions.js').split(h.now).length - 1, 1, 'premise: the portal hunk is on disk once'); assert.strictEqual(fold.split(h.now).length - 1, 0, '🔴 B5R-INV-FOLD: the index.js fold reads portal/functions.js through the hook, so it carries none of the 18c text'); }
+  assert.strictEqual(B.peelB5('catalog/publish-request.js', disk('catalog/publish-request.js')), rbase('catalog/publish-request.js'), '🔴 B5R-INV-HOOK: peelB5 peels the 18c layer first, even for a file B5 does not own');
+  ok(`18c layer: ${R.FILES.length} files, ${R.HUNKS.length} hunks, each file minus them is ${R.BASE.slice(0, 9)} byte-for-byte; peelB5 peels it first; the index.js fold carries none of its text`);
+}
 ok(`${B.FILES.length} files, ${B.HUNKS.length} hunks: each file minus the B5 hunks is ${B.BASE} byte-for-byte; a second call is a no-op; a duplicate or a half-peeled file is refused`);
 
 // COVERAGE — from the registry: every tools/*inverse*.js / *layers*.js that owns a hunk in a B5 file
 {
-  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js');
+  // the hook's own inner peels (B5 18c, G7a when it lands: peelB5's LEADING statements hand the read to them, newest first) are part of the
+  // hook, never pin tools — parsed from peelB5 itself (every leading `src = require('./X').fn(file, src);`), never listed
+  const PB = /^function peelB5\(file, src\) \{\n((?:\s*src = require\('\.\/[\w-]+'\)\.\w+\(file, src\);[^\n]*\n)+)/m.exec(fs.readFileSync(path.join(__dirname, 'b5-module-inverse.js'), 'utf8'));
+  const INNER_HOOK = new Set(PB ? [...PB[1].matchAll(/require\('\.\/([\w-]+)'\)/g)].map((x) => `${x[1]}.js`) : []);
+  assert.ok(INNER_HOOK.has('b5r-module-inverse.js'), `premise: the hook's inner peels are parsed from peelB5 itself (${[...INNER_HOOK].join(', ')})`);
+  const T = __dirname; const tools = fs.readdirSync(T).filter((f) => /(inverse|layers)\.js$/.test(f) && f !== 'b5-module-inverse.js' && !INNER_HOOK.has(f));
   assert.ok(tools.length >= 120, `premise: the registry is read (${tools.length} tools)`);
   const CALL = /^\s*src = require\('\.\/b5-module-inverse'\)\.peelB5\((file|'index\.js'), src\);/;
   // asm20 step 4 (2e, advisor-approved): the ONLY exemption is a tool `newer` (above) itself requires — parsed from its source, never

@@ -10,7 +10,7 @@ const { BASE, HUNKS, FILES, unapplyRdclaimModule } = require('./tools/rdclaim-mo
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 assert.deepStrictEqual([...FILES].sort(), ['catalog/catalog-edit.js'], 'the owned file (removalDiffOptions reads the claim through catalog/deletion-claim.js)');
 for (const f of FILES) {
-  const disk = fs.readFileSync(path.join(__dirname, f), 'utf8'); const src = disk;   // BASE 3be4da83 already carries every older layer's lines
+  const disk = fs.readFileSync(path.join(__dirname, f), 'utf8'); const src = require('./tools/b5-module-inverse').peelB5(f, disk);   // BASE 3be4da83 already carries every older layer's lines; the NEWER B5 18c layer (inside peelB5) is peeled at the raw read
   const b = execFileSync('git', ['show', `${BASE}:xpizza-functions/${f}`], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 27 });
   assert.notStrictEqual(src, b, `non-vacuity: ${f} differs from ${BASE}`);
   assert.strictEqual(unapplyRdclaimModule(f, src), b, `🔴 ${f} minus the rdclaim hunks is not ${BASE}:${f}`);

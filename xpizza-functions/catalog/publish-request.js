@@ -53,10 +53,10 @@ async function requestPublishCore(deps, ctx, body) {
   let rid; try { rid = catalogOf(a, loc).id; } catch (_) { return reply(503, { error: 'unavailable' }); }
 
   // the SAME freshness check publishEditedCore runs (token bound to base active version + draft revision + hash + diff)
-  let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords;
+  let live, baseActiveVersionId, draft, sourceUpdateTime, liveExtraRecords, livePricing;
   try {
     const [activeRes, draftRes] = await Promise.all([readActiveBuilt(rid), readDraft(rid)]);
-    ({ built: live, versionId: baseActiveVersionId, extraRecords: liveExtraRecords } = activeRes);
+    ({ built: live, versionId: baseActiveVersionId, extraRecords: liveExtraRecords, livePricing } = activeRes);
     ({ source: draft, updateTime: sourceUpdateTime } = draftRes);
   } catch (_) { return reply(503, { error: 'store_unavailable', retryable: true }); }
   if (!draft || typeof draft !== 'object') return reply(409, { error: 'source_missing' });
@@ -73,7 +73,7 @@ async function requestPublishCore(deps, ctx, body) {
     const { inputs, built } = buildSourceCandidate(rid, draft);
     const draftBuilt = { ...built, extras: inputs.extras };   // as the save builds it (edit-catalog-handler.js)
     // S2-core §1.6: THE one canonical review diff — the same function the save and the owner publish bind their token to
-    diff = require('./review-diff').reviewDiff({ rid, live, liveExtraRecords, draftBuilt, draftExtraRecords: built.extras, photos: photos ? { active: activePhotos, draft: draftPhotos } : null, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, removal: require('./catalog-edit').removalDiffOptions(live, draft) });
+    diff = require('./review-diff').reviewDiff({ rid, live, livePricing, liveExtraRecords, draftBuilt, draftExtraRecords: built.extras, photos: photos ? { active: activePhotos, draft: draftPhotos } : null, extrasCatalog: require('./platform-structure').structureCapabilities().extrasCatalog, removal: require('./catalog-edit').removalDiffOptions(live, draft) });
     sameStructure = JSON.stringify(canonicalize(built.structure || null)) === JSON.stringify(canonicalize((live && live.structure) || null));
   } catch (_) { return reply(500, { error: 'draft_build_failed' }); }
   const sourceHash = sha256(draft);
@@ -95,7 +95,7 @@ async function requestPublishCore(deps, ctx, body) {
   // NOTHING TO PUBLISH (codex plan r2 P1-1): a request exists only while draft ≠ active. Getting back to equality then
   // needs a source change (a new updateTime) or an activation (a new generation), and either retires the request, so a
   // no-op reset (Firestore keeps the updateTime of an unchanged document) can never resurrect one.
-  if (!diff.added.length && !diff.removed.length && !diff.renamed.length && !diff.changed.length && sameStructure) {
+  if (!diff.added.length && !diff.removed.length && !diff.renamed.length && !diff.changed.length && sameStructure && !diff.pricing) {   // B5 18c: the review's pricing line is a change (the same reviewDiff entry the token binds)
     return reply(409, { error: 'nothing_to_publish' });
   }
 
@@ -166,7 +166,8 @@ async function readActiveBuiltFrom(fs, rid) {
   if (versionId == null) throw new Error(`no_active_version: ${rid}`);
   const [preview, docs] = await Promise.all([previewVersion(fs, rid, versionId), readVersionDocs(fs, rid, versionId)]);
   const { extras } = buildTablesFromDocs(docs.itemDocs, docs.extraDocs);
-  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras };
+  return { built: { items: preview.items, structure: preview.structure, extras }, versionId, extraRecords: preview.extras,
+    livePricing: { key_mode: (preview.record || {}).key_mode, extras_model: (preview.record || {}).extras_model } };   // B5 18c: as portal/functions.js readActiveBuiltForEdit
 }
 async function readDraftFrom(fs, rid) {
   const snap = await sourceRefOf(fs, rid).get();

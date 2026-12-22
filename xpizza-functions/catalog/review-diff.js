@@ -51,8 +51,22 @@ function s2OpPresent({ live, liveExtraRecords, draftBuilt, draftExtraRecords }) 
 function reviewDiff(args) {
   const out = withChoiceAppOnly(reviewDiffS2S3(args), args.rid);
   const sections = has(args, 'sections') ? args.sections : require('./platform-structure').structureCapabilities().sections;
-  if (!sections || !s4OpPresent(args.live, args.draftBuilt)) return out;
-  return { ...out, sections: sectionLines(args.live, args.draftBuilt, appOnlyOf(args.rid)) };
+  const base = (!sections || !s4OpPresent(args.live, args.draftBuilt)) ? out : { ...out, sections: sectionLines(args.live, args.draftBuilt, appOnlyOf(args.rid)) };
+  const pricing = pricingEntry(args);
+  return pricing ? { ...base, pricing } : base;   // equal pricing data ⇒ no key: the diff (and every token bound to it) is today's, byte for byte
+}
+
+// B5 18c (advisor 12-21, Option A) — the version's SERVER-OWNED PRICING DATA: key_mode and extras_model (the version RECORD; the caller
+// hands the live record's two fields in as `livePricing`, read beside the live build) and the weekend-policy statement (the built
+// structure, the same form on both sides). A publication that would change any of them is a real change the review shows as ONE line;
+// equal ⇒ nothing added. No `livePricing` (a caller that reads no record) ⇒ nothing added either. Never a price: the prices are compared
+// by the lines above. ⇒ { old: { key_mode, extras_model, weekend_policy }, new: { … } } | null
+const pricingOf = (built, rec) => ({ key_mode: rec && rec.key_mode != null ? rec.key_mode : null, extras_model: rec && rec.extras_model != null ? rec.extras_model : null,
+  weekend_policy: built && built.structure && built.structure.weekend_policy != null ? built.structure.weekend_policy : null });
+function pricingEntry(args) {
+  if (!has(args, 'livePricing') || !args.livePricing || typeof args.livePricing !== 'object') return null;
+  const old = pricingOf(args.live, args.livePricing); const next = pricingOf(args.draftBuilt, args.draftBuilt);
+  return same(old, next) ? null : { old, new: next };
 }
 
 const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -229,4 +243,4 @@ function fiscalOf(diff, draftBuilt, dx) {
   return { added, repriced };
 }
 
-module.exports = { reviewDiff, s2OpPresent, s4OpPresent, choiceAppOnlyOf, availabilityRows };
+module.exports = { reviewDiff, s2OpPresent, s4OpPresent, choiceAppOnlyOf, availabilityRows, pricingEntry };
