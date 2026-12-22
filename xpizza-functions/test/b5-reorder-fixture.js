@@ -20,6 +20,7 @@ const { makeDb } = require('../catalog/firestore-fake');
 const { publishVersion } = require('../catalog/catalog-publish');
 const { buildSourceCandidate } = require('../catalog/candidate-validate');
 const { buildSourceFromCode } = require('../tools/seed-source-store');
+const { withCategoryNames } = require('./_formless-names');   // B12: the third restaurant has no shipped form, so it names every category
 const { buildPublicMenu } = require('../catalog/public-menu');
 const { createCatalogReader } = require('../catalog/catalog');
 const { createPricingResolver } = require('../catalog/pricing-tables');
@@ -39,7 +40,7 @@ const blob = (rel) => cp.execFileSync('git', ['hash-object', path.join(FN, rel)]
 
 // the third restaurant, published: `renameExtraId` ⇒ that extra's display name changed and RECORDED by the real recorder
 async function publish(from, model, renameExtraId) {
-  const db = makeDb(); const src = clone(buildSourceFromCode(from));
+  const db = makeDb(); const src = withCategoryNames(clone(buildSourceFromCode(from)));
   src.restaurant_id = RID; src.extras_model = model;
   delete src.structure.badges; delete src.structure.badge_priority;   // founder-only badge fields the validator ties to a shipped form
   for (const it of src.items) { delete it.tags; if (it.display) { delete it.display.badge; delete it.display.badges; delete it.display.tags; } }
