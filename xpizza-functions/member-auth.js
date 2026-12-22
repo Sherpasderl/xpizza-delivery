@@ -51,7 +51,7 @@ const isTombUnknown = (e) => !!e && e.code === TOMB_UNKNOWN;
 // app — the identity read waits up to APP_IDENTITY_DEADLINE_MS (a cold instance's first RTDB connection + the Google cert fetch fit; a
 //       warm read is tens of ms; the function's 30 s budget keeps the rest of the charge), and only a true timeout is UNKNOWN ⇒ the
 //       503 retryable answer — never a guest (a member with no ticket was refused guest_ticket_invalid ⇒ a forced re-sign-in);
-// forms (direct) — 1.5 s then a guest, EXACTLY as before (owner 12-22: unchanged; the earn is recoverable via claimOrder).
+// forms (direct) — 1.5 s then a guest, EXACTLY as before (owner 12-22: unchanged; the earn stays recoverable through the profile-claim retro-credit).
 const APP_IDENTITY_DEADLINE_MS = 8000;
 const FORMS_IDENTITY_DEADLINE_MS = 1500;
 function identityDeadline(mode, { setTimer = null } = {}) {   // setTimer: tests only; production calls setTimeout itself (census timerReview)
