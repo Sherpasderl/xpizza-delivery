@@ -253,10 +253,6 @@
    "count": 1,
    "disposition": "GATED-LISTEN"
   },
-  "checkout-guest-gate.js|chargeUidOf|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "GATED-GET"
-  },
   "checkout-otp.js|sweep|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
@@ -420,10 +416,6 @@
   "index.js|read|once|{}": {
    "count": 1,
    "disposition": "ANCESTOR: an ancestor listener is clean (RG-ANC)"
-  },
-  "index.js|createOrderApp.all|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "GATED-GET"
   },
   "index.js|createOrderApp.all|once|orders/{}": {
    "count": 2,
@@ -609,10 +601,6 @@
    "count": 1,
    "disposition": "GATED-GET"
   },
-  "index.js|exports.quoteRedemption|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "GATED-GET"
-  },
   "index.js|exports.pruneInactiveAccounts|get|user_profiles": {
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
@@ -777,7 +765,7 @@
    "count": 1,
    "disposition": "SAFE: no shared deployed function with a gated get on its path or an ancestor (r9/listener-classification.md)"
   },
-  "member-auth.js|cappEligibleUid|get|deleted_uids/{}": {
+  "member-auth.js|readTomb|get|deleted_uids/{}": {
    "count": 1,
    "disposition": "GATED-GET"
   },
@@ -1192,10 +1180,6 @@
   "rewards-redeem-intake.js|quoteRedemptionCore|get|user_rewards/{}/{}": {
    "count": 1,
    "disposition": "ANCESTOR-GET: reviewed (r3 audit RETAIN / class P)"
-  },
-  "rewards-reserve.js|isDeleted|get|deleted_uids/{}": {
-   "count": 1,
-   "disposition": "RETAIN-GET: r3 audit RETAIN / dropped row (no listener overlap in its functions)"
   },
   "rewards-reserve.js|alertIfUndercollateralized|get|user_rewards/{}/{}/reservations/{}": {
    "count": 1,
@@ -1877,9 +1861,6 @@
   "checkout-guest-gate.js|chargeGate": [
    "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeGate"
   ],
-  "checkout-guest-gate.js|chargeUidOf": [
-   "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf"
-  ],
   "checkout-guest-gate.js|grantFor": [
    "index.js|chargeOnlineApp.all > checkout-guest-gate.js|grantFor"
   ],
@@ -2069,9 +2050,6 @@
   ],
   "index.js|exports.pruneInactiveAccounts": [
    "index.js|exports.pruneInactiveAccounts"
-  ],
-  "index.js|exports.quoteRedemption": [
-   "index.js|exports.quoteRedemption"
   ],
   "index.js|exports.reconcilePayments": [
    "index.js|exports.reconcilePayments"
@@ -2351,10 +2329,6 @@
    "index.js|runConfirm > pixelpay-confirm.js|confirmOnlinePayment > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling",
    "index.js|setSdkGoLive(cb) > pixelpay-confirm.js|confirmAndMaterialize > materialize-guard.js|holdIfDuplicateSibling > materialize-guard.js|newPathSibling"
   ],
-  "member-auth.js|cappEligibleUid": [
-   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid",
-   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid"
-  ],
   "member-auth.js|isMemberTombstoned": [
    "index.js|(top) > customer-push.js|makeCustomerPush > customer-push.js|admit > member-auth.js|isMemberTombstoned",
    "index.js|(top) > customer-push.js|makeCustomerPush > member-auth.js|isMemberTombstoned",
@@ -2378,6 +2352,15 @@
    "ratings/rate-order.js|rateOrder > ratings/rate-order.js|rateOrderCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "signup-platform.js|getMyProfile > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned",
    "support/support-tickets.js|createSupportTicket > support/support-tickets.js|createSupportTicketCore > ratings/rate-order.js|customerUidOf > member-auth.js|memberUidOf > member-auth.js|isMemberTombstoned"
+  ],
+  "member-auth.js|readTomb": [
+   "index.js|chargeOnlineApp.all > checkout-guest-gate.js|chargeUidOf > member-auth.js|readTomb",
+   "index.js|chargeOnlineApp.all > member-auth.js|cappEligibleUid > member-auth.js|readTomb",
+   "index.js|chargeOnlineApp.all > rewards-reserve.js|reserveRedemption > rewards-reserve.js|isDeleted > member-auth.js|readTomb",
+   "index.js|createOrderApp.all > member-auth.js|readTomb",
+   "index.js|createOrderApp.all > rewards-redeem-intake.js|resolveRedemptionForOrder > rewards-reserve.js|reserveRedemption > rewards-reserve.js|isDeleted > member-auth.js|readTomb",
+   "index.js|exports.quoteRedemption > member-auth.js|readTomb",
+   "payments/sdk/functions.js|exports.sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatus > payments/sdk/endpoints.js|sdkPayStatusHttp > payments/sdk/endpoints.js|statusIdentity > member-auth.js|cappEligibleUid > member-auth.js|readTomb"
   ],
   "merchant/merchant-brand.js|makeResolveBrand": [
    "merchant/merchant-brand.js|(top) > merchant/merchant-brand.js|makeResolveBrand"
@@ -2896,10 +2879,6 @@
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/sweeper.js|visitDueOrder > payments/sdk/coordinator.js|expirePending > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized",
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/sweeper.js|visitDueOrder > payments/sdk/coordinator.js|expirePending > payments/sdk/coordinator.js|cancelSdkOrder > payments/sdk/release.js|releaseSdkOrder > rewards-reserve.js|reverseRedemptionForOrder > rewards-reserve.js|reverseRedemptionForRefund > rewards-reserve.js|alertIfUndercollateralized",
    "payments/sdk/functions.js|exports.sweepSdkPayments > payments/sdk/sweeper.js|sweepSdkPayments > payments/sdk/sweeper.js|visitDueOrder > payments/sdk/coordinator.js|settleTerminal > payments/sdk/coordinator.js|consumeFulfilledRedemption > rewards-reserve.js|settleRedemptionAtConfirm > rewards-reserve.js|consumeRedemption > rewards-reserve.js|alertIfUndercollateralized"
-  ],
-  "rewards-reserve.js|isDeleted": [
-   "index.js|chargeOnlineApp.all > rewards-reserve.js|reserveRedemption > rewards-reserve.js|isDeleted",
-   "index.js|createOrderApp.all > rewards-redeem-intake.js|resolveRedemptionForOrder > rewards-reserve.js|reserveRedemption > rewards-reserve.js|isDeleted"
   ],
   "rewards-reserve.js|sweepConsumeRecovery": [
    "index.js|exports.reconcilePayments > rewards-reserve.js|sweepConsumeRecovery"

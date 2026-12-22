@@ -868,10 +868,10 @@ createOrderApp.all('*', async (req, res) => {
     try {
       const dec = await getAuth().verifyIdToken(idTok);
       if (dec && dec.customer === true && dec.uid) {
-        const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)
+        const tomb = await require('./member-auth').readTomb(getDatabase(), dec.uid);   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653); 12-22: an unknown read throws TOMB_UNKNOWN
         customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
       }
-    } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }
+    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'createOrder'); /* malformed/expired/foreign → ignore, treat as guest; 5f 12-22: an UNKNOWN tombstone read is never a guest (Codex #1045 P2) — refused retryable before any write */ }
   }
   /* checkout:begin gate-create */
   // PLAN-guest-checkout-server r4 §2.3 INVARIANT: createOrder never places a capp-guest order — refused HERE, after identity and
@@ -1632,7 +1632,7 @@ chargeOnlineApp.all('*', async (req, res) => {
         })(),
         new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment
       ]);
-    } catch (_) { customer_uid = null; }   // any error → guest
+    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'chargeOnlineOrder'); customer_uid = null; }   // any other error → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest — refused retryable before any write, hold or charge
   }
   /* checkout:begin gate-charge */
   // PLAN-guest-checkout-server r4 §2.2/§2.3: the capp-guest gate — refusals (payment → scheduling → email → ticket) returned
@@ -7493,10 +7493,10 @@ exports.quoteRedemption = onRequest(
         try {
           const dec = await getAuth().verifyIdToken(idTok);
           if (dec && dec.customer === true && dec.uid) {
-            const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid));   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)
+            const tomb = await require('./member-auth').readTomb(db, dec.uid);   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653); 12-22: an unknown read throws TOMB_UNKNOWN
             customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
           }
-        } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest
+        } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'quoteRedemption', { ok: false }); customerUid = null; }   // malformed/expired/foreign → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest (Codex #1045 P2)
       }
       // 1b-1b: quoteRedemption is NEW to the resolver — the quote must price on the same source as the
       // order it previews, or a customer sees one number and is charged from another.

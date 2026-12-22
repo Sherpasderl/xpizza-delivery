@@ -31,7 +31,7 @@ const TERMINAL_CANCEL = new Set(['cancelled']);
 const LIVE_STATES = new Set(['new', 'preparing', 'ready', 'out_for_delivery', 'scheduled', 'releasing', 'pending_payment']);
 
 async function isDeleted(db, uid) {
-  return (await db.ref(`deleted_uids/${uid}`).get()).val() != null;
+  return (await require('./member-auth').readTomb(db, uid)).exists();   // 5f 12-22 (Codex #1045 P1): THE gated tomb read (SDK #10653 beside cappMemberUid's listener); a failure throws, caught below ⇒ today's {ok:false, reason:'error'}
 }
 
 // Deterministic binding hash: same order_id may be reused ONLY for the exact same {order, reward, version}.

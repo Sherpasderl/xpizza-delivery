@@ -142,9 +142,9 @@ async function quoteDeliveryFor(req, db, rid, body, { getIdentity, getAuth, attr
     const idTok = req.get && req.get('x-firebase-id-token');
     if (idTok) {
       try {
-        const dec = await getAuth().verifyIdToken(idTok);
+        const dec = await getAuth().verifyIdToken(idTok).catch(() => null);   // malformed/expired/foreign → guest (pays envío), as before; 5f 12-22: so only the tombstone reads reach the catch below
         if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, isApp(body) ? 'app' : 'direct', attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only
-      } catch (_) { uid = null; }   // malformed/expired/foreign → guest (pays envío)
+      } catch (_) { return { refuse: { ok: false, error: 'unavailable', retryable: true }, httpStatus: 503 }; }   // 5f 12-22 (Codex #1045 P2): a failed tombstone read (the gated get, or cappMemberUid's TOMB_UNKNOWN) is never a guest — retryable
     }
   }
   let identity = null;

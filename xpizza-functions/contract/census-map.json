@@ -748,6 +748,7 @@
   "index.js#sweepStalePending": "payment",
   "index.js#sweepStuckOrders": "infra",
   "index.js#unauthorized": "intake",
+  "member-auth.js#answerTombUnknown": "intake",
   "index.js#validateOrderPayload": "intake",
   "index.js#verifyOtp": "infra",
   "index.js#verifyOtp>anon": "infra",

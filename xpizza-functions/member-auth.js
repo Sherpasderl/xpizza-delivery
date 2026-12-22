@@ -37,12 +37,37 @@ async function memberUidOf(db, idToken, verifyIdToken) {
   return { uid };
 }
 
+// 5f 12-22 (Codex #1045 P2, rule 6b; advisor ruling B): an UNKNOWN tombstone read is never a guest. A failed read THROWS an error whose
+// code is TOMB_UNKNOWN; every order-identity caller (createOrder, quoteRedemption, quoteDeliveryFor, chargeUidOf, chargeOnlineOrder via
+// cappEligibleUid) maps it to its own retryable answer before any write, hold or charge. A bad / foreign / non-customer token stays a guest.
+const TOMB_UNKNOWN = 'TOMB_UNKNOWN';
+const tombUnknown = () => Object.assign(new Error('tombstone read failed'), { code: TOMB_UNKNOWN });
+const isTombUnknown = (e) => !!e && e.code === TOMB_UNKNOWN;
+// THE retryable answer of an HTTP identity caller (createOrder, chargeOnlineOrder, quoteRedemption): 503 unavailable + retryable +
+// Retry-After 2, before any write, hold or charge — the generic retryable code the capp and the forms already treat as «try again»
+// (capp-api definitive() ⇒ the same id, never guest_cash_not_allowed). `shape`: the endpoint's own envelope ({ ok: false } on the quote).
+// The log line names the endpoint only (rule 20: never a uid).
+function answerTombUnknown(res, endpoint, shape = {}) {
+  console.warn(`${endpoint}: 503 unavailable (tombstone read failed)`);
+  res.set('Retry-After', '2');
+  return res.status(503).json({ ...shape, error: 'unavailable', retryable: true });
+}
+// THE deleted_uids read of the order identity paths and of the redemption reserve (rewards-reserve isDeleted): gated (lib/rtdb-gate —
+// cappMemberUid's gated listener runs on this path in the same instance, SDK #10653) → its snapshot (exists() ⇔ deleted); a failed read
+// throws TOMB_UNKNOWN.
+async function readTomb(db, uid) {
+  let snap;
+  try { snap = await require('./lib/rtdb-gate').gatedGet(db.ref(`deleted_uids/${uid}`)); } catch (_) { throw tombUnknown(); }
+  return snap;
+}
+
 // S-3 (PLAN-capp-C1-account-deletion r3 §4.6): at the capp identity resolvers ONLY (deployment 'orders-app'), a requested, claimed or
 // deleted account resolves to NO member (null) — the existing capp guest gate then refuses it / prices it as a guest. A failed read
-// fails CLOSED (null). Every other caller gets `uid` back with ZERO reads (forms byte-identical).
+// THROWS TOMB_UNKNOWN (5f 12-22: was null ⇒ a live member refused as a guest). Every other caller gets `uid` back with ZERO reads (forms
+// byte-identical).
 async function cappMemberUid(db, mode, uid) {   // mode: the request's RESOLVED entry mode (entry-mode.js) — a client header is never the authority
   if (!uid || mode !== 'app') return uid;
-  try { return (await isMemberTombstoned(db, uid)) ? null : uid; } catch (_) { return null; }
+  try { return (await isMemberTombstoned(db, uid)) ? null : uid; } catch (_) { throw tombUnknown(); }
 }
 
 // S-1 (PLAN-capp-S1-admission r4 §2.2, #664-7 / #666-2): THE identity-eligibility step, extracted LINE FOR LINE from the hosted card
@@ -52,8 +77,8 @@ async function cappMemberUid(db, mode, uid) {   // mode: the request's RESOLVED 
 // deadline and its try / catch ⇒ null.
 async function cappEligibleUid(db, mode, decoded) {
   if (!(decoded && decoded.customer === true && decoded.uid)) return null;
-  const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + decoded.uid));
+  const tomb = await readTomb(db, decoded.uid);   // 5f 12-22: an unknown read throws TOMB_UNKNOWN (the caller's retryable answer)
   return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));
 }
 
-module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid, cappEligibleUid };
+module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid, cappEligibleUid, readTomb, isTombUnknown, answerTombUnknown, TOMB_UNKNOWN };

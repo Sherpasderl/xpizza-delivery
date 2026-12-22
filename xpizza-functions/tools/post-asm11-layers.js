@@ -248,6 +248,13 @@ const INNER = Object.freeze([
   "was": "\n  const att = (await db.ref(`payment_attempts/${order.active_attempt_id}`).once('value')).val();\n"
  },
  {
+  "layer": "duid-gate",
+  "label": "rewards-reserve.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 34 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "rewards-reserve.js",
+  "now": "\n  return (await require('./member-auth').readTomb(db, uid)).exists();   // 5f 12-22 (Codex #1045 P1): THE gated tomb read (SDK #10653 beside cappMemberUid's listener); a failure throws, caught below ⇒ today's {ok:false, reason:'error'}\n",
+  "was": "\n  return (await db.ref(`deleted_uids/${uid}`).get()).val() != null;\n"
+ },
+ {
   "layer": "rtdb-gate",
   "label": "rewards-reserve.js:59 — the RTDB in-flight-get gate wrap (PLAN-rtdb-get-once-race r9, lib/rtdb-gate)",
   "file": "rewards-reserve.js",
@@ -293,7 +300,7 @@ const INNER = Object.freeze([
   "layer": "duid-gate",
   "label": "index.js — 5f deleted_uids gate (advisor 12-21): createOrder's attribution read of deleted_uids through lib/rtdb-gate gatedGet (cappMemberUid's gated listener on this path — SDK #10653)",
   "file": "index.js",
-  "now": "\n        const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)\n",
+  "now": "\n        const tomb = await require('./member-auth').readTomb(getDatabase(), dec.uid);   // H10: a tombstoned account never re-accrues; 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653); 12-22: an unknown read throws TOMB_UNKNOWN\n",
   "was": "\n        const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();   // H10: a tombstoned account never re-accrues\n"
  },
  {
@@ -302,6 +309,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n        customer_uid = await require('./member-auth').cappMemberUid(getDatabase(), entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n        customer_uid = attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 870 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'createOrder'); /* malformed/expired/foreign → ignore, treat as guest; 5f 12-22: an UNKNOWN tombstone read is never a guest (Codex #1045 P2) — refused retryable before any write */ }\n",
+  "was": "\n    } catch (_) { /* malformed/expired/foreign/tomb-read-failure → ignore, treat as guest */ }\n"
  },
  {
   "layer": "entry-mode",
@@ -358,6 +372,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)\n",
   "was": "\n          if (dec && dec.customer === true && dec.uid) {\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n          }\n          return null;\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 1633 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n    } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'chargeOnlineOrder'); customer_uid = null; }   // any other error → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest — refused retryable before any write, hold or charge\n",
+  "was": "\n    } catch (_) { customer_uid = null; }   // any error → guest\n"
  },
  {
   "layer": "entry-mode",
@@ -587,7 +608,7 @@ const INNER = Object.freeze([
   "layer": "duid-gate",
   "label": "index.js — 5f deleted_uids gate (advisor 12-21): quoteRedemption's deleted_uids read through lib/rtdb-gate gatedGet (cappMemberUid's gated listener on this path — SDK #10653)",
   "file": "index.js",
-  "now": "\n            const tomb = await require('./lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid));   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653)\n",
+  "now": "\n            const tomb = await require('./member-auth').readTomb(db, dec.uid);   // 5f 12-21: GATED (cappMemberUid's gated listener on this path runs in this function — SDK #10653); 12-22: an unknown read throws TOMB_UNKNOWN\n",
   "was": "\n            const tomb = await db.ref('deleted_uids/' + dec.uid).get();\n"
  },
  {
@@ -596,6 +617,13 @@ const INNER = Object.freeze([
   "file": "index.js",
   "now": "\n            customerUid = await require('./member-auth').cappMemberUid(db, entryMode.mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)\n",
   "was": "\n            customerUid = attributionUid(dec, tomb.exists());\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 7495 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n        } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'quoteRedemption', { ok: false }); customerUid = null; }   // malformed/expired/foreign → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest (Codex #1045 P2)\n",
+  "was": "\n        } catch (_) { customerUid = null; }   // malformed/expired/foreign/tomb-read-failure → guest\n"
  },
  {
   "layer": "account-delete-s3",
@@ -647,11 +675,25 @@ const INNER = Object.freeze([
   "was": "\n    at = (await db.ref(`payment_attempts/${order.active_attempt_id}`).get()).val();\n"
  },
  {
+  "layer": "duid-gate",
+  "label": "delivery/delivery-wire.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 145 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "delivery/delivery-wire.js",
+  "now": "\n        const dec = await getAuth().verifyIdToken(idTok).catch(() => null);   // malformed/expired/foreign → guest (pays envío), as before; 5f 12-22: so only the tombstone reads reach the catch below\n",
+  "was": "\n        const dec = await getAuth().verifyIdToken(idTok);\n"
+ },
+ {
   "layer": "account-delete-s3",
   "label": "delivery/delivery-wire.js:146 — S-3 deleteAccount refuses mid-order (PLAN-capp-C1-account-deletion r3 §4) · entry-mode r1: reads the RESOLVED mode, not the client header",
   "file": "delivery/delivery-wire.js",
   "now": "\n        if (dec && dec.customer === true && dec.uid) uid = await require('../member-auth').cappMemberUid(db, isApp(body) ? 'app' : 'direct', attributionUid(dec, (await require('../lib/rtdb-gate').gatedGet(db.ref('deleted_uids/' + dec.uid))).exists()));   // S-3: capp only\n",
   "was": "\n        if (dec && dec.customer === true && dec.uid) uid = attributionUid(dec, (await db.ref('deleted_uids/' + dec.uid).get()).exists());\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "delivery/delivery-wire.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 147 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "delivery/delivery-wire.js",
+  "now": "\n      } catch (_) { return { refuse: { ok: false, error: 'unavailable', retryable: true }, httpStatus: 503 }; }   // 5f 12-22 (Codex #1045 P2): a failed tombstone read (the gated get, or cappMemberUid's TOMB_UNKNOWN) is never a guest — retryable\n",
+  "was": "\n      } catch (_) { uid = null; }   // malformed/expired/foreign → guest (pays envío)\n"
  },
  {
   "layer": "entry-mode",
@@ -680,6 +722,13 @@ const INNER = Object.freeze([
   "file": "checkout-guest-gate.js",
   "now": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500, mode }) {   // mode: the resolved entry mode of this request\n",
   "was": "\nasync function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadlineMs = 1500 }) {\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "checkout-guest-gate.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 87 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "checkout-guest-gate.js",
+  "now": "\n          const tomb = await require('./member-auth').readTomb(getDatabase(), dec.uid);   // 5f 12-22: THE gated tomb read; an unknown read throws ⇒ undefined below (never a guest)\n",
+  "was": "\n          const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));\n"
  },
  {
   "layer": "account-delete-s3",

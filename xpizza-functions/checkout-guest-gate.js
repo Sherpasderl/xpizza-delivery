@@ -84,7 +84,7 @@ async function chargeUidOf(req, { getAuth, getDatabase, attributionUid, deadline
       (async () => {
         const dec = await getAuth().verifyIdToken(idTok);
         if (dec && dec.customer === true && dec.uid) {
-          const tomb = await require('./lib/rtdb-gate').gatedGet(getDatabase().ref('deleted_uids/' + dec.uid));
+          const tomb = await require('./member-auth').readTomb(getDatabase(), dec.uid);   // 5f 12-22: THE gated tomb read; an unknown read throws ⇒ undefined below (never a guest)
           return require('./member-auth').cappMemberUid(getDatabase(), mode, attributionUid(dec, tomb.exists()));   // S-3: app orders only (the RESOLVED mode)
         }
         return null;
