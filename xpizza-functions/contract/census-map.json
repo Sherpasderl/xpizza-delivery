@@ -232,9 +232,9 @@
    "class": "io-deadline",
    "reason": "BUILD-stacked-seq-server r5 (r4 P2-4): bounded() races each await of a stack decision (and the post-claim re-check) against the remaining decision budget (≤ 5 s planning, 3 s post-claim) — on expiry the writer goes single / rolls back; REAL"
   },
-  "xpizza-functions/index.js:chargeOnlineApp.all>anon:setTimeout": {
+  "xpizza-functions/member-auth.js:identityDeadline>anon:setTimeout": {
    "class": "io-deadline",
-   "reason": "1500 ms guest-attribution deadline (index.js 'deadline → guest; never delay/fail a payment') — REAL"
+   "reason": "the card charge's identity deadline (re-keyed 12-22 from index.js chargeOnlineApp's inline 1500 ms timer): forms 1500 ms → guest (unchanged); app 8000 ms → TOMB_UNKNOWN ⇒ 503 retryable (owner 12-22: no member friction) — REAL"
   },
   "xpizza-functions/index.js:sleep>anon:setTimeout": {
    "class": "sleep-body",

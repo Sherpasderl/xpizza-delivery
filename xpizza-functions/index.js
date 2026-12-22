@@ -1619,8 +1619,8 @@ chargeOnlineApp.all('*', async (req, res) => {
 
   // Optional verified logged-in attribution (H2) — resolved EARLY here because the redemption path needs the
   // verified uid and both fingerprint sites need the discounted total. Fail-open to guest EXACTLY as before
-  // (missing/malformed/expired/tombstoned/guest/timeout → null → the charge is UNAFFECTED). 1.5s deadline so a
-  // hung verifyIdToken/tomb-read never delays the hosted-checkout mint. A client-supplied uid is never trusted.
+  // (missing/malformed/expired/tombstoned/guest → null → the charge is UNAFFECTED). Deadline: member-auth.identityDeadline — forms 1.5 s
+  // → guest (unchanged); app 8 s → 503 retryable (owner 12-22: latency, never a member's re-sign-in). A client-supplied uid is never trusted.
   let customer_uid = null;
   const idTok = req.get('x-firebase-id-token');
   if (idTok) {
@@ -1630,7 +1630,7 @@ chargeOnlineApp.all('*', async (req, res) => {
           const dec = await getAuth().verifyIdToken(idTok);
           return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)
         })(),
-        new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment
+        require('./member-auth').identityDeadline(entryMode.mode),   // 5f 12-22 (owner: no member friction): app 8 s ⇒ 503 retryable, never a guest; forms 1.5 s ⇒ guest, unchanged
       ]);
     } catch (e) { if (require('./member-auth').isTombUnknown(e)) return require('./member-auth').answerTombUnknown(res, 'chargeOnline'); customer_uid = null; }   // any other error → guest; 5f 12-22: an UNKNOWN tombstone read is never a guest — refused retryable before any write, hold or charge
   }

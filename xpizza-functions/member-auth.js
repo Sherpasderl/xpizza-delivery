@@ -47,8 +47,20 @@ const isTombUnknown = (e) => !!e && e.code === TOMB_UNKNOWN;
 // Retry-After 2, before any write, hold or charge — the generic retryable code the capp and the forms already treat as «try again»
 // (capp-api definitive() ⇒ the same id, never guest_cash_not_allowed). `shape`: the endpoint's own envelope ({ ok: false } on the quote).
 // The log line names the endpoint only (rule 20: never a uid).
+// The card charge's identity deadline, ONE place, keyed on the RESOLVED entry mode (owner 12-22: «members… seamless, no friction»):
+// app — the identity read waits up to APP_IDENTITY_DEADLINE_MS (a cold instance's first RTDB connection + the Google cert fetch fit; a
+//       warm read is tens of ms; the function's 30 s budget keeps the rest of the charge), and only a true timeout is UNKNOWN ⇒ the
+//       503 retryable answer — never a guest (a member with no ticket was refused guest_ticket_invalid ⇒ a forced re-sign-in);
+// forms (direct) — 1.5 s then a guest, EXACTLY as before (owner 12-22: unchanged; the earn is recoverable via claimOrder).
+const APP_IDENTITY_DEADLINE_MS = 8000;
+const FORMS_IDENTITY_DEADLINE_MS = 1500;
+function identityDeadline(mode, { setTimer = null } = {}) {   // setTimer: tests only; production calls setTimeout itself (census timerReview)
+  const app = mode === 'app';
+  const ms = app ? APP_IDENTITY_DEADLINE_MS : FORMS_IDENTITY_DEADLINE_MS;
+  return new Promise((resolve, reject) => { const fire = () => (app ? reject(tombUnknown()) : resolve(null)); if (setTimer) setTimer(fire, ms); else setTimeout(fire, ms); });
+}
 function answerTombUnknown(res, endpoint, shape = {}) {
-  console.warn(`${endpoint}: 503 unavailable (tombstone read failed)`);
+  console.warn(`${endpoint}: 503 unavailable (identity read failed or timed out)`);
   res.set('Retry-After', '2');
   return res.status(503).json({ ...shape, error: 'unavailable', retryable: true });
 }
@@ -81,4 +93,4 @@ async function cappEligibleUid(db, mode, decoded) {
   return cappMemberUid(db, mode, require('./create-order-build').attributionUid(decoded, tomb.exists()));
 }
 
-module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid, cappEligibleUid, readTomb, isTombUnknown, answerTombUnknown, TOMB_UNKNOWN };
+module.exports = { memberUidOf, verifiedMemberUid, isMemberTombstoned, cappMemberUid, cappEligibleUid, readTomb, isTombUnknown, answerTombUnknown, identityDeadline, APP_IDENTITY_DEADLINE_MS, FORMS_IDENTITY_DEADLINE_MS, TOMB_UNKNOWN };

@@ -367,11 +367,32 @@ const INNER = Object.freeze([
   "was": "\n  if (fields.payment_method !== 'online' && clientHdr.deployment === 'orders-app'\n    && (await require('./checkout-guest-gate').chargeUidOf(req, { getAuth, getDatabase, attributionUid })) === null) {\n"
  },
  {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 1620 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n  // (missing/malformed/expired/tombstoned/guest → null → the charge is UNAFFECTED). Deadline: member-auth.identityDeadline — forms 1.5 s\n",
+  "was": "\n  // (missing/malformed/expired/tombstoned/guest/timeout → null → the charge is UNAFFECTED). 1.5s deadline so a\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 1621 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n  // → guest (unchanged); app 8 s → 503 retryable (owner 12-22: latency, never a member's re-sign-in). A client-supplied uid is never trusted.\n",
+  "was": "\n  // hung verifyIdToken/tomb-read never delays the hosted-checkout mint. A client-supplied uid is never trusted.\n"
+ },
+ {
   "layer": "s1-admission",
   "label": "index.js:1621 — S-3 account-delete + S-1 eligibility extraction (PLAN-capp-C1-account-deletion r3 §4.6 · PLAN-capp-S1-admission r4 §2.2.1: the card handler calls member-auth.cappEligibleUid; ONE combined swap, advisor 12-05 option A)",
   "file": "index.js",
   "now": "\n          return require('./member-auth').cappEligibleUid(getDatabase(), entryMode.mode, dec);   // S-1: THE eligibility step (S-3: app orders only, the RESOLVED mode)\n",
   "was": "\n          if (dec && dec.customer === true && dec.uid) {\n            const tomb = await getDatabase().ref('deleted_uids/' + dec.uid).get();\n            return attributionUid(dec, tomb.exists());\n          }\n          return null;\n"
+ },
+ {
+  "layer": "duid-gate",
+  "label": "index.js — 5f deleted_uids gate r2 (Codex #1045, advisor 12-22): line 1631 — THE gated tomb read (member-auth readTomb) / an unknown tombstone read is never a guest",
+  "file": "index.js",
+  "now": "\n        require('./member-auth').identityDeadline(entryMode.mode),   // 5f 12-22 (owner: no member friction): app 8 s ⇒ 503 retryable, never a guest; forms 1.5 s ⇒ guest, unchanged\n",
+  "was": "\n        new Promise((resolve) => setTimeout(() => resolve(null), 1500)),   // deadline → guest; never delay/fail a payment\n"
  },
  {
   "layer": "duid-gate",
