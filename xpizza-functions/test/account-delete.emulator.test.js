@@ -162,25 +162,37 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'capp-del-responses.json');
     assert.strictEqual((await rtdb.ref('orders/s3_o4/customer_uid').get()).val(), L, '🔴 E-CAPP-LIVE');
     ok('E-CAPP-LIVE: a live member on the capp → unchanged');
   }
-  // ═══ E-CAPP-TIMING: the hosted card handler's tombstone reads delayed past the 1.5 s race / failing / answering late ═══
+  // ═══ E-CAPP-TIMING: the hosted card handler's tombstone reads delayed past the 1.5 s forms race / past the app's 8 s / failing ═══
+  // owner 12-22 («members… seamless, no friction»): in the APP the identity read is not raced against the 1.5 s guest timer — it waits
+  // up to member-auth.identityDeadline's 8 s, so a slow cold start costs latency, never a re-sign-in; only a true timeout or failure is
+  // 503 unavailable retryable. (Forms keep the 1.5 s race ⇒ guest: member-auth.test IDENTITY-DEADLINE.)
   {
     const U = 'u_s3_timing_000001'; await profile(U);
     const snapshotWrites = async () => JSON.stringify(((await rtdb.ref('orders').get()).val() || {})) + JSON.stringify(((await rtdb.ref('payment_attempts').get()).val() || {}));
-    for (const [tag, set] of [['delayed', () => Object.assign(TIMING, { delayMs: 2500, fail: false })], ['failing', () => Object.assign(TIMING, { delayMs: 0, fail: true })]]) {
-      set(); TIMING.match = new RegExp(`^(user_profiles/${U}/deleting_at|user_private/${U}/deleted_at)$`); TIMING.late = [];
+    const CASES = [
+      ['delayed', { delayMs: 2500, fail: false }],   // past the old 1.5 s, inside the app's 8 s ⇒ the member, the checkout issued
+      ['timeout', { delayMs: 9000, fail: false }],   // past the app's 8 s ⇒ UNKNOWN ⇒ 503 retryable, never a guest
+      ['failing', { delayMs: 0, fail: true }],       // a failing read ⇒ UNKNOWN ⇒ 503 retryable (Codex #1045 P2)
+    ];
+    for (const [tag, t] of CASES) {
+      Object.assign(TIMING, t); TIMING.match = new RegExp(`^(user_profiles/${U}/deleting_at|user_private/${U}/deleted_at)$`); TIMING.late = [];
       const before = await snapshotWrites();
       const c = capp('x_pizza', `s3_t_${tag}`, { pay: 'online' });
       const r = await charge(c.body, { ...APP_H, ...MEM(U) });
-      // delayed past the 1.5 s race ⇒ a guest (unchanged); a FAILING read ⇒ TOMB_UNKNOWN ⇒ 503 unavailable retryable, never a guest
-      // (5f deleted_uids r2, Codex #1045 P2, advisor B 12-22: was 400 guest_ticket_invalid)
-      const want = tag === 'failing' ? [503, { error: 'unavailable', retryable: true }] : [400, { error: 'guest_ticket_invalid' }];
-      assert.deepStrictEqual([r.status, r.json], want, `🔴 E-CAPP-TIMING ${tag}: ${tag === 'failing' ? 'a failing tombstone read is UNKNOWN (retry), never a guest' : 'a member whose tombstone reads miss the race is a GUEST (no ticket ⇒ refused)'}: ${r.text.slice(0, 200)}`);
-      if (tag === 'delayed') await new Promise((res) => setTimeout(res, 3000));   // let the late reads land: they must change nothing
-      assert.strictEqual(await snapshotWrites(), before, `🔴 E-CAPP-TIMING ${tag}: zero order / payment-attempt writes, also after the late result`);
-      if (tag === 'delayed') assert.ok(TIMING.late.length >= 1, `E-CAPP-TIMING: premise, the late read did land (${TIMING.late})`);
+      if (tag === 'delayed') {
+        // a guest with no ticket is refused 400 guest_ticket_invalid BEFORE any write — a 200 + checkout is the member
+        assert.ok(r.status === 200 && r.json && r.json.checkout_url, `🔴 E-CAPP-TIMING delayed: a member whose identity read takes 2.5 s on the app completes AS THE MEMBER (no guest_ticket_invalid, no re-sign-in): ${r.text.slice(0, 200)}`);
+        assert.ok(TIMING.late.length >= 1, `E-CAPP-TIMING delayed: premise, the delayed read was awaited (${TIMING.late})`);
+        assert.notStrictEqual(await snapshotWrites(), before, 'E-CAPP-TIMING delayed: premise, the charge wrote its attempt');
+      } else {
+        assert.deepStrictEqual([r.status, r.json], [503, { error: 'unavailable', retryable: true }], `🔴 E-CAPP-TIMING ${tag}: ${tag === 'timeout' ? 'an identity read past the app deadline' : 'a failing tombstone read'} is UNKNOWN (retry), never a guest: ${r.text.slice(0, 200)}`);
+        if (tag === 'timeout') await new Promise((res) => setTimeout(res, 2000));   // let the late read land: it must change nothing
+        assert.strictEqual(await snapshotWrites(), before, `🔴 E-CAPP-TIMING ${tag}: zero order / payment-attempt writes, also after the late result`);
+        if (tag === 'timeout') assert.ok(TIMING.late.length >= 1, `E-CAPP-TIMING timeout: premise, the late read did land (${TIMING.late})`);
+      }
       TIMING.match = null;
     }
-    ok('E-CAPP-TIMING: hosted capp member with tombstone reads delayed past the race → refused as a guest; failing → 503 unavailable retryable; zero writes, the late result changes nothing');
+    ok('E-CAPP-TIMING: an app member whose identity read takes 2.5 s completes as the member (no re-sign-in); past 8 s or failing → 503 unavailable retryable with zero writes, the late result changes nothing');
   }
   // ═══ E-HOSTED-UNRESOLVED / E-STUCK-RESOLVED: Q4 on REAL orders (createOrder; the REAL cancel park writer) ═══
   {

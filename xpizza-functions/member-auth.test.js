@@ -3,7 +3,7 @@ const { withPath } = require('./test/_ref-path');   // the SDK's path API on fak
 // PLAN-3a-capp-member-reads r4 §R2.1 — member-auth.memberUidOf: the ONE member predicate of the capp's member reads. Its callers'
 // handler suites (my-orders.test.js M1, …) prove the wiring; this file pins the predicate itself, cell by cell. Run: node member-auth.test.js
 const assert = require('assert');
-const { memberUidOf, verifiedMemberUid, isMemberTombstoned, readTomb, cappMemberUid, cappEligibleUid, isTombUnknown, TOMB_UNKNOWN } = require('./member-auth');
+const { memberUidOf, verifiedMemberUid, isMemberTombstoned, readTomb, cappMemberUid, cappEligibleUid, isTombUnknown, TOMB_UNKNOWN, identityDeadline, APP_IDENTITY_DEADLINE_MS, FORMS_IDENTITY_DEADLINE_MS } = require('./member-auth');
 
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
 let FINISHED = false;
@@ -94,6 +94,20 @@ const UNAUTH = { status: 401, reason: 'unauthenticated' };
   }
   assert.ok(!isTombUnknown(new Error('bad token')) && !isTombUnknown(null), 'TOMB-UNKNOWN: any other error is not an unknown tombstone (a bad token stays a guest)');
   ok('an unknown tombstone read is never a guest: readTomb / cappMemberUid (app) / cappEligibleUid throw TOMB_UNKNOWN on each failing read; live, deleted and non-app unchanged');
+
+  {   // 7 — IDENTITY-DEADLINE (owner 12-22: no member friction in the app): the card charge's ONE deadline, keyed on the resolved mode
+    const fire = (mode) => { const t = []; const p = identityDeadline(mode, { setTimer: (f, ms) => { t.push(ms); f(); } }); return p.then((v) => ({ v, ms: t }), (e) => ({ e, ms: t })); };
+    const app = await fire('app');
+    assert.ok(app.e && isTombUnknown(app.e) && app.v === undefined, `🔴 IDENTITY-DEADLINE app: a timeout is UNKNOWN (the 503 retryable answer), never a guest (${JSON.stringify(app.v)})`);
+    assert.deepStrictEqual(app.ms, [8000], `🔴 IDENTITY-DEADLINE app: 8 s — a cold start's first RTDB connection + cert fetch fit, the function's 30 s keeps the charge (${app.ms})`);
+    for (const mode of ['direct', null, undefined, 'forms']) {
+      const f = await fire(mode);
+      assert.ok(!f.e && f.v === null, `🔴 IDENTITY-DEADLINE ${mode}: forms are unchanged — a timeout is a guest (null), never thrown (${f.e && f.e.message})`);
+      assert.deepStrictEqual(f.ms, [1500], `🔴 IDENTITY-DEADLINE ${mode}: forms keep the 1.5 s race (${f.ms})`);
+    }
+    assert.ok(APP_IDENTITY_DEADLINE_MS === 8000 && FORMS_IDENTITY_DEADLINE_MS === 1500, 'IDENTITY-DEADLINE: the exported constants');
+    ok('IDENTITY-DEADLINE: app 8 s then TOMB_UNKNOWN (503 retryable, never a guest); forms 1.5 s then a guest (unchanged)');
+  }
 
   FINISHED = true;
   console.log(`\nmember-auth: OK (${n})`);
