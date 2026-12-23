@@ -291,6 +291,22 @@ async function mintTicket(b) {
       `REPLACES-READ-FAILS: a read failure ⇒ a sanitized 503, nothing written (${f1.status} ${f1.text.slice(0, 120)})`);
     ok('createOrder: an invalid replaces id is ignored; a failed read of the named order answers a sanitized 503 (fail closed)'); }
 
+  // 8e. METHOD-GUARD (PLAN-createonce r2.1, owner 12-23 quick fix) — through the REAL exports: the member's cash order exists on an id,
+  // then a hosted charge names the same id with the same cart ⇒ 409 order_exists 'method'; no attempt row, no checkout, the cash
+  // order unchanged (before r2.1 the acquire installed a card attempt on the cash order: a silent capture H0 did not flag)
+  { await fresh();
+    const cb = orderBody('x_pizza', { payment_method: 'cash' });
+    const c = await post(app.createOrder, cb, { Authorization: `Bearer ${process.env.MAKE_SECRET}`, 'x-firebase-id-token': 'idt_member' });
+    const cashOrder = await val(`orders/${cb.order_id}`);
+    assert.ok(c.status === 200 && cashOrder && cashOrder.payment_method === 'cash', `METHOD-GUARD premise: the member's cash order is written (${c.text.slice(0, 120)})`);
+    const before = JSON.stringify(cashOrder);
+    const h = await HOSTED_CALL({ ...cb, payment_method: 'online' }, { 'x-firebase-id-token': 'idt_member' });
+    assert.ok(h.status === 409 && h.json && h.json.error === 'order_exists' && h.json.reason === 'method' && HOSTED.length === 0 && !/checkout_url|poll_token/.test(h.text),
+      `METHOD-GUARD: a hosted charge on the cash order's id ⇒ 409 order_exists 'method', no checkout (${h.status} ${h.text.slice(0, 160)})`);
+    assert.ok(JSON.stringify(await val(`orders/${cb.order_id}`)) === before && Object.values((await val('payment_attempts')) || {}).every((a) => a.order_id !== cb.order_id),
+      'METHOD-GUARD: the cash order is byte-identical and no payment_attempts row names it');
+    ok('a hosted charge on an existing cash order\'s id: 409 order_exists method, no attempt, no checkout, the cash order unchanged'); }
+
   // 9. SDK-D4-UNAVAILABLE / SCHEDULED — before any write
   await rtdb.ref('platform_config/sdk_pay/restaurants/x_pizza').remove();
   const ub = sdkBody('x_pizza'); const u = await SDK(ub);
