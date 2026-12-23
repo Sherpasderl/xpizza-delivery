@@ -128,6 +128,24 @@ cell('M6 cash-then-hosted create race (repro case 2)', async () => {
   assert.strictEqual(db.getAt('payment_attempts'), null, 'M6: no payment_attempts row');
 });
 
+// M7 (advisor 12-23): a pending card record with NO payment_method is never refused on recovery — it still installs and claims.
+cell('M7 a record with no payment_method still installs', async () => {
+  const rec = { ...onlineRecord(), payment_fingerprint: FP }; delete rec.payment_method;
+  const db = makeDb({ orders: { [ID]: rec } });
+  const acq = await acquire(db);
+  assert.strictEqual(acq.outcome, 'claimed', `M7: a record with no method installs (got ${acq.outcome}/${acq.reason || ''})`);
+});
+
+// M8 createOrder with no valid method writes payment_method '' (index.js:646-647): still a cash-side record ⇒ refused at the pre-read.
+cell('M8 a createOrder record with an empty method is refused', async () => {
+  const db = makeDb(); const u = cashUpdates('TOK_CASH'); u[`orders/${ID}`].payment_method = ''; await db.ref().update(u);
+  const before = snap(db);
+  const acq = await acquire(db);
+  assert.deepStrictEqual([acq.outcome, acq.reason], ['conflict', 'method'], `M8: conflict/method (got ${acq.outcome}/${acq.reason || ''})`);
+  assert.strictEqual(db.count.orderTx, 0, 'M8: refused at the pre-read');
+  assert.deepStrictEqual(snap(db), before, 'M8: the order is byte-identical');
+});
+
 (async () => {
   let failed = 0;
   for (const [label, fn] of cells) {

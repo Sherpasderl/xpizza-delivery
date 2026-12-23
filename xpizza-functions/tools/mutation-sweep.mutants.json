@@ -64631,5 +64631,20 @@
   "kills_with": [
    "M4 classify parity"
   ]
+ },
+ {
+  "id": "mg-05",
+  "slice": "5f-method-guard",
+  "label": "the guard refuses a record with NO payment_method again (a pending card order refused on recovery)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "function methodRefusal(order) { return order && order.payment_method != null && order.payment_method !== 'online' ? { outcome: 'conflict', reason: 'method' } : null; }\n",
+  "to": "function methodRefusal(order) { return order && order.payment_method !== 'online' ? { outcome: 'conflict', reason: 'method' } : null; }\n",
+  "command": [
+   "node",
+   "hosted-method-guard.test.js"
+  ],
+  "kills_with": [
+   "M7 a record with no payment_method still installs"
+  ]
  }
 ]

@@ -98,9 +98,11 @@ function freshIssueRefusal({ controlRefuseFresh = false, menuRefuseFresh = false
 
 // PLAN-createonce r2.1 (owner 12-23 «quick fix now, full later»): a card attempt is only ever put on an ONLINE order. createOrder's
 // unconditional cash write can land on the same id (before the pre-read, or between it and the CAS); installing / recovering a
-// pointer there would capture a card on a cash order that confirm then cannot materialize and H0 does not flag. 'method' is in
-// order-exists.js ORDER_EXISTS_REASONS ⇒ the charge handler answers 409 order_exists. Pure.
-function methodRefusal(order) { return order && order.payment_method !== 'online' ? { outcome: 'conflict', reason: 'method' } : null; }
+// pointer there would capture a card on a cash order that confirm then cannot materialize and H0 does not flag. A cash-side order always
+// carries its method as a string (createOrder: 'cash' / 'card_delivery', or '' for an unknown one); a record with NO method is never
+// refused (advisor 12-23: a pending card order is never refused on recovery). 'method' is in order-exists.js ORDER_EXISTS_REASONS ⇒
+// the charge handler answers 409 order_exists. Pure.
+function methodRefusal(order) { return order && order.payment_method != null && order.payment_method !== 'online' ? { outcome: 'conflict', reason: 'method' } : null; }
 async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {
   const canon = once(canonicalFp);
   const a8 = once(textBinding && textBinding.a8Fp);
