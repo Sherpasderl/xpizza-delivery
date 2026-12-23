@@ -64570,5 +64570,66 @@
   "kills_with": [
    "RL-BYTES"
   ]
+ },
+ {
+  "id": "mg-01",
+  "slice": "5f-method-guard",
+  "label": "the hosted pre-read installs / recovers on a cash order again (a card attempt on a non-online order)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "      { const m = methodRefusal(order); if (m) return m; }   // r2.1 (a): a non-online order — before any decide, attempt read or CAS\n",
+  "to": "",
+  "command": [
+   "node",
+   "hosted-method-guard.test.js"
+  ],
+  "kills_with": [
+   "M1 cash order: install refused at the pre-read",
+   "M2 cash order with a stale pointer"
+  ]
+ },
+ {
+  "id": "mg-02",
+  "slice": "5f-method-guard",
+  "label": "the hosted CAS installs a pointer on a cash order that landed after the pre-read",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "      if (methodRefusal(c)) return c;                                       // r2.1 (b): a non-online order is never mutated (the re-check below refuses)\n",
+  "to": "",
+  "command": [
+   "node",
+   "hosted-method-guard.test.js"
+  ],
+  "kills_with": [
+   "M3 install race"
+  ]
+ },
+ {
+  "id": "mg-03",
+  "slice": "5f-method-guard",
+  "label": "the committed snapshot no longer refuses a cash order before the attempt claim (recover race)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "    { const m = methodRefusal(committed); if (m) return m; }   // r2.1 (c): the race backstop — a cash write between the pre-read and the CAS; before any claim\n",
+  "to": "",
+  "command": [
+   "node",
+   "hosted-method-guard.test.js"
+  ],
+  "kills_with": [
+   "M5 recover race"
+  ]
+ },
+ {
+  "id": "mg-04",
+  "slice": "5f-method-guard",
+  "label": "the classifier answers a fresh URL on a cash order (parity with the acquire lost)",
+  "file": "pixelpay-hosted-charge.js",
+  "from": "    { const m = methodRefusal(order); if (m) return { willIssueFreshUrl: false, ...m }; }   // r2.1 parity with acquire (a)\n",
+  "to": "",
+  "command": [
+   "node",
+   "hosted-method-guard.test.js"
+  ],
+  "kills_with": [
+   "M4 classify parity"
+  ]
  }
 ]
