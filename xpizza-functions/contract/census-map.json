@@ -801,6 +801,7 @@
   "pixelpay-hosted-charge.js#acquireHostedAttempt>anon": "payment",
   "pixelpay-hosted-charge.js#classifyFromOrder": "payment",
   "pixelpay-hosted-charge.js#malformedBindingOf": "payment",
+  "pixelpay-hosted-charge.js#methodRefusal": "payment",
   "pixelpay-hosted-webhook.js#handleHostedCallback": "payment",
   "pixelpay-hosted-webhook.js#voidPaid>anon": "payment",
   "pixelpay-hosted.js#createHostedCharge": "payment",
