@@ -265,7 +265,7 @@ const seq = (...ids) => { let i = 0; return () => ids[i++]; };
     // prepare step is never reached (its failure would otherwise strand the retry)
     const bound = fp(b);
     const db = makeDb({
-      orders: { O1: { restaurant_id: RID, customer_uid: 'u1', charge_inputs_fp: bound, redemption: { k: 1 }, payment_fingerprint: 'PF', active_attempt_id: 'A1' } },
+      orders: { O1: { restaurant_id: RID, customer_uid: 'u1', payment_method: 'online', charge_inputs_fp: bound, redemption: { k: 1 }, payment_fingerprint: 'PF', active_attempt_id: 'A1' } },   // payment_method: every hosted record carries it (index.js:2033; method guard r2.1)
       payment_attempts: { A1: { hosted_state: 'created', hosted_expires_at: NOW + 60000, hosted_checkout_url: 'https://pay/x', poll_token: 'T1' } },
       user_rewards: { u1: { [RID]: { reservations: { O1: { state: 'reserved', order_fingerprint: 'PF', canonical: { k: 1 }, attempt_id: 'A1' } } } } },
     });

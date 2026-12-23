@@ -96,6 +96,11 @@ function freshIssueRefusal({ controlRefuseFresh = false, menuRefuseFresh = false
   return null;
 }
 
+// PLAN-createonce r2.1 (owner 12-23 «quick fix now, full later»): a card attempt is only ever put on an ONLINE order. createOrder's
+// unconditional cash write can land on the same id (before the pre-read, or between it and the CAS); installing / recovering a
+// pointer there would capture a card on a cash order that confirm then cannot materialize and H0 does not flag. 'method' is in
+// order-exists.js ORDER_EXISTS_REASONS ⇒ the charge handler answers 409 order_exists. Pure.
+function methodRefusal(order) { return order && order.payment_method !== 'online' ? { outcome: 'conflict', reason: 'method' } : null; }
 async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint, now, cartBlocked = [], genId = genAttemptId, genTok = genPollToken, canonicalFp = null, refuseFresh = false, controlRefuseFresh = false, menuRefuseFresh = false, choiceRefuseFresh = false, extrasRefuseFresh = null, textBinding = null, incomingTip = 0, payerRefuseFresh = false, reuseGuard = null, ledgerSnap = null, clock = Date.now) {
   const canon = once(canonicalFp);
   const a8 = once(textBinding && textBinding.a8Fp);
@@ -115,6 +120,7 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
       if (['refunded', 'refund_pending'].includes(order.payment_status) || order.status === 'cancelled') {
         return { outcome: 'closed', reason: order.payment_status || order.status };
       }
+      { const m = methodRefusal(order); if (m) return m; }   // r2.1 (a): a non-online order — before any decide, attempt read or CAS
     }
 
     // Decide intent from the pre-read.
@@ -178,6 +184,7 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
       if (!c) return;
       if (guestForeign(c, pendingOrderRecord)) return c;                    // S2: a foreign guest phone never mutates the order (re-read refuses)
       if (memberForeign(c, pendingOrderRecord)) return c;                   // r1: nor a foreign member (the authoritative re-check below refuses)
+      if (methodRefusal(c)) return c;                                       // r2.1 (b): a non-online order is never mutated (the re-check below refuses)
       if (c.payment_status === 'confirmed') return c;
       if (tipBindingConflict(c, incomingTip) || paymentBindingConflict(c, fingerprint, canon, a8)) return c;     // the CAS: (tip, format, fingerprint) on the record held
       if (parkedForPerson(c)) return c;                                     // a parked order (the sweep / a resolver owns it): no pointer write; refused below
@@ -207,6 +214,7 @@ async function acquireHostedAttempt(db, orderId, pendingOrderRecord, fingerprint
     if (committed.payment_status === 'confirmed') return { outcome: 'already_paid' };
     { const t = tipBindingConflict(committed, incomingTip); if (t) return conflictOutcome(t); }   // S2: post-txn tip
     { const d = paymentBindingConflict(committed, fingerprint, canon, a8); if (d) return conflictOutcome(d); }   // advisory post-txn
+    { const m = methodRefusal(committed); if (m) return m; }   // r2.1 (c): the race backstop — a cash write between the pre-read and the CAS; before any claim
     const winner = committed.active_attempt_id;
     if (parkedForPerson(committed)) return { outcome: 'closed', reason: committed.payment_status };   // Codex #198 P2-2: whichever commits first wins — a parked order issues nothing
 
@@ -308,6 +316,7 @@ async function classifyFromOrder(db, order, fingerprint, now, canonicalFp, a8Fp 
     if (['refunded', 'refund_pending'].includes(order.payment_status) || order.status === 'cancelled') {
       return { willIssueFreshUrl: false, outcome: 'closed' };
     }
+    { const m = methodRefusal(order); if (m) return { willIssueFreshUrl: false, ...m }; }   // r2.1 parity with acquire (a)
   }
 
   if (!order) return certainFresh();                                 // create — certainly a new admission
