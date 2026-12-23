@@ -3202,6 +3202,7 @@
   "xpizza-functions/tools/dirwire-module-inverse.js",
   "xpizza-functions/tools/dpao-module-inverse.js",
   "xpizza-functions/tools/draft-drift-report.js",
+  "xpizza-functions/tools/duid-inverse.js",
   "xpizza-functions/tools/entrymode-module-inverse.js",
   "xpizza-functions/tools/envlim-module-inverse.js",
   "xpizza-functions/tools/extras-baseline-audit.js",
