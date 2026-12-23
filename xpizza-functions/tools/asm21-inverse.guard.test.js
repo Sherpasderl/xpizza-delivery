@@ -18,7 +18,7 @@ const cp = require('child_process');
 const A = require('./asm21-module-inverse');
 const FN = path.join(__dirname, '..');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const disk = (f) => fs.readFileSync(path.join(FN, f), 'utf8');
+const disk = (f) => require('./asm211-module-inverse').peelAsm211(f, fs.readFileSync(path.join(FN, f), 'utf8'));   // asm21.1 (5f): the NEWER layer is peeled first, as peelB5 does (the asm20.1 b5r precedent in b5-inverse.guard), so this judges only the asm21 hunks
 const base = (f) => cp.execFileSync('git', ['show', `${A.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.strictEqual(A.REBASE, true, 'the layer names itself the assembly re-base');
@@ -51,8 +51,8 @@ ok(`${A.FILES.length} files, ${A.HUNKS.length} hunks: each file minus the asm21 
 // REACHED FIRST: peelB5's first statement is peelAsm21, and a raw merged read through peelB5 equals the read peeled here first
 {
   const s = fs.readFileSync(path.join(__dirname, 'b5-module-inverse.js'), 'utf8');
-  const first = /^function peelB5\(file, src\) \{\n([^\n]*)\n/m.exec(s);
-  assert.ok(first && /^\s*src = require\('\.\/asm21-module-inverse'\)\.peelAsm21\(file, src\);/.test(first[1]), '🔴 ASM21-INV-HOOK: peelB5 calls peelAsm21 as its first statement');
+  const first = /^function peelB5\(file, src\) \{\n(?:\s*src = require\('\.\/asm211-module-inverse'\)\.peelAsm211\(file, src\);[^\n]*\n)?([^\n]*)\n/m.exec(s);   // asm21.1 (5f): only the NEWER asm21.1 layer may precede (tools/asm211-inverse.guard pins it first)
+  assert.ok(first && /^\s*src = require\('\.\/asm21-module-inverse'\)\.peelAsm21\(file, src\);/.test(first[1]), '🔴 ASM21-INV-HOOK: peelB5 calls peelAsm21 as its first statement (after only the asm21.1 layer)');
   const B = require('./b5-module-inverse');
   for (const f of A.FILES) assert.strictEqual(B.peelB5(f, disk(f)), B.peelB5(f, A.peelAsm21(f, disk(f))), `🔴 ASM21-INV-HOOK: ${f}: peelB5 on the raw read is peelB5 on the re-based read`);
   ok('peelB5 peels this layer first: on every owned file, peelB5(raw) = peelB5(peelAsm21(raw))');
