@@ -129,6 +129,7 @@ const CAPP_TIP = '752e611c4a08493d820650f5cb6bfb0f64ed1a02';
 // Lanes cut from 31f05c8a4 each carry their own BASE / CAPP_TIP: at the train their pins collide — assembly resolves them here, per
 // ASSEMBLY_STEPS, and the NEWEST lane tip wins the pin (advisor 11-18).
 const ASSEMBLY_STEPS = {
+  '5789db1462ffc3fae95be1156adddb8893327296': ['customer-app/capp-api-sdk.test.mjs'],   // 5f deleted_uids r3 on asm21.1 (advisor 12-22/23): SDK-RIG-PIN KNOWN member-auth.js + delivery/delivery-wire.js gated-tomb blobs (test file only)
   '92bdd0a2ebd766e9851fa6b3f7cb682028c7b062': ['customer-app/fixtures/b5-reorder/b5-reorder.json', 'xpizza-functions/test/b5-reorder-fixture.js'],   // asm21 final chain (2e, advisor 12-23): the B5-RO fixture regen on the assembly line (B12-named categories; test data + its generator only)
   '1f5cb47c5763a349c558d60d5e2d5ae2f22da85b': ['customer-app/capp-api-sdk.test.mjs', 'customer-app/test/weekend-refusal.mjs'],   // asm21 slot A (2e, 12-19): weekend reader re-pinned on B5-B + B12b; SDK rig finish.js pin → commit B blob (test files only)
   'cc2635434638b60d02f5aba853c3930ae61aa676': ['customer-app/capp-api-sdk.test.mjs'],   // one-clock honest-model RIG-PIN known blob (3a, 12-09)
