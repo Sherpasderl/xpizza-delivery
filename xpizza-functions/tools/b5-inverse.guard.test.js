@@ -18,7 +18,7 @@ const disk = (f) => fs.readFileSync(path.join(FN, f), 'utf8');
 // by-name peel guards do: 3a merit's one index.js swap, the Anuncio side's test/p2a-closures.js entries, and (step 4, innermost: it
 // lands after B5) the gcp-cost P1a index.js swaps (tools/gcp-cost-p1a-inverse.js) and (step 5, innermost: it lands last) the driver
 // min-version gate's index.js swaps (tools/minver-inverse.js), both reusing post-asm11-layers INNER. Other files pass through.
-const newer = (f, src) => require('./anuncio-closures-inverse').unapplyAnuncioClosures(f, require('./merit-index-inverse').unapplyMeritIndex(f, require('./gcp-cost-p1a-inverse').unapplyGcpCostP1a(f, require('./minver-inverse').unapplyMinVersion(f, require('./asm21-module-inverse').peelAsm21(f, require('./duid-inverse').unapplyDuidGate(f, src))))));
+const newer = (f, src) => require('./duid-inverse').unapplyDuidGate(f, require('./anuncio-closures-inverse').unapplyAnuncioClosures(f, require('./merit-index-inverse').unapplyMeritIndex(f, require('./gcp-cost-p1a-inverse').unapplyGcpCostP1a(f, require('./minver-inverse').unapplyMinVersion(f, require('./asm21-module-inverse').peelAsm21(f, src))))));
 const base = (f) => cp.execFileSync('git', ['show', `${B.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.ok(B.FILES.length >= 20 && B.HUNKS.length >= 50, `non-vacuity: the layer owns files and hunks (${B.FILES.length} / ${B.HUNKS.length})`);

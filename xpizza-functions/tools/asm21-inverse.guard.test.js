@@ -18,7 +18,7 @@ const cp = require('child_process');
 const A = require('./asm21-module-inverse');
 const FN = path.join(__dirname, '..');
 let n = 0; const ok = (l) => console.log(`  ✓ ${++n} ${l}`);
-const disk = (f) => require('./asm211-module-inverse').peelAsm211(f, fs.readFileSync(path.join(FN, f), 'utf8'));   // asm21.1 (5f): the NEWER layer is peeled first, as peelB5 does (the asm20.1 b5r precedent in b5-inverse.guard), so this judges only the asm21 hunks
+const disk = (f) => require('./asm211-module-inverse').peelAsm211(f, require('./duid-manifest-peel').peelDuidManifest(f, require('./duid-inverse').unapplyDuidGate(f, fs.readFileSync(path.join(FN, f), 'utf8'))));   // deleted_uids r3 on asm21.1: its index.js swaps (duid-gate) and its manifest edits are the newest layer, peeled first   // asm21.1 (5f): the NEWER layer is peeled first, as peelB5 does (the asm20.1 b5r precedent in b5-inverse.guard), so this judges only the asm21 hunks
 const base = (f) => cp.execFileSync('git', ['show', `${A.BASE}:xpizza-functions/${f}`], { cwd: FN, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 assert.strictEqual(A.REBASE, true, 'the layer names itself the assembly re-base');
